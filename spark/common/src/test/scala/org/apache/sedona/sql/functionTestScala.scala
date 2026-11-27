@@ -21,7 +21,7 @@ package org.apache.sedona.sql
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.commons.codec.binary.Hex
 import org.apache.commons.io.FileUtils
-import org.apache.sedona.common.FunctionsGeoTools
+import org.apache.sedona.common.{Functions, FunctionsGeoTools}
 import org.apache.sedona.common.geometryObjects.Box2D
 import org.apache.sedona.sql.implicits._
 import org.apache.spark.sql.catalyst.expressions.GenericRowWithSchema
@@ -2718,7 +2718,7 @@ class functionTestScala
       .collect()
       .toList should contain theSameElementsAs List(
       "POINT (0 2)",
-      mbcCentre.buffer(mbcLineString.getRadius, 8).toText)
+      Functions.asWKT(mbcCentre.buffer(mbcLineString.getRadius, 8)))
 
     circleTableWithSeg
       .selectExpr("ST_AsText(geom)")
@@ -2726,7 +2726,7 @@ class functionTestScala
       .collect()
       .toList should contain theSameElementsAs List(
       "POINT (0 2)",
-      mbcCentre.buffer(mbcLineString.getRadius, 1).toText)
+      Functions.asWKT(mbcCentre.buffer(mbcLineString.getRadius, 1)))
   }
 
   it("Should pass ST_MinimumBoundingRadius") {
@@ -4169,7 +4169,7 @@ class functionTestScala
 
     actual = baseDf.selectExpr("ST_AsText(ST_ScaleGeom(geometry, factor, origin))").first().get(0)
     expected =
-      "POLYGON ((-0.263672 -0.8761313000000002, -0.263672 2.2738687000000004, 2.436328 2.2738687000000004, 2.436328 -0.8761313000000002, -0.263672 -0.8761313000000002))"
+      "POLYGON ((-0.26367199999999996 -0.8761313000000002, -0.26367199999999996 2.2738687000000004, 2.436328 2.2738687000000004, 2.436328 -0.8761313000000002, -0.26367199999999996 -0.8761313000000002))"
     assertEquals(expected, actual)
   }
 
@@ -4265,13 +4265,13 @@ class functionTestScala
         "'POINT (10 10)'",
         "PI()/4",
         "null",
-        "null") -> "'POINT (0.0000000000000009 14.142135623730951)'",
+        "null") -> "'POINT (0.0000000000000008881784197001252 14.142135623730951)'",
       (
         8,
         "'SRID=0;POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))'",
         "PI()/2",
         "5.0",
-        "5.0") -> "'POLYGON ((10 -0.0000000000000003, 10 10, 0 10, 0 0.0000000000000003, 10 -0.0000000000000003))'",
+        "5.0") -> "'POLYGON ((10 -0.0000000000000003061616997868383, 10 10, 0 10, 0 0.0000000000000003061616997868383, 10 -0.0000000000000003061616997868383))'",
       (
         9,
         "'MULTIPOINT ((1 1), (2 2), (3 3))'",
@@ -4289,7 +4289,7 @@ class functionTestScala
         "'MULTIPOLYGON (((0 0, 5 0, 5 5, 0 5, 0 0)), ((10 10, 15 10, 15 15, 10 15, 10 10)))'",
         "PI()/2",
         "null",
-        "null") -> "'MULTIPOLYGON (((0 0, 0.0000000000000003 5, -5 5, -5 0.0000000000000003, 0 0)), ((-10 10, -9.999999999999998 15, -14.999999999999998 15.000000000000002, -15 10.000000000000002, -10 10)))'")
+        "null") -> "'MULTIPOLYGON (((0 0, 0.0000000000000003061616997868383 5, -5 5, -5 0.0000000000000003061616997868383, 0 0)), ((-10 10, -9.999999999999998 15, -14.999999999999998 15.000000000000002, -15 10.000000000000002, -10 10)))'")
 
     for (((index, geom, angle, x, y), expectedResult) <- geomTestCases) {
       val df = sparkSession.sql(s"""
