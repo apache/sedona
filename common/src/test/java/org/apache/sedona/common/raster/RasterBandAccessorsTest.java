@@ -945,10 +945,50 @@ public class RasterBandAccessorsTest extends RasterTestBase {
     assertEquals(sum, stats[1], 0d);
     assertFalse(band.reads.isEmpty());
     Rectangle window = new Rectangle(600, 400, 11, 9);
-    window.grow(2, 2);
     for (Rectangle read : band.reads) {
       assertTrue("read " + read + ", outside " + window, window.contains(read));
     }
+  }
+
+  @Test
+  public void testZonalStatsOfAGeometryThatBurnsManySpans() throws Exception {
+    // The pixels of a geometry are kept as spans, and the mask is as large as they reach. Spans
+    // that would take more memory than a mask of the whole raster are given up for such a mask.
+    // The statistics are the same either way.
+    int width = 20, height = 20;
+    double[] cells = new double[width * height];
+    for (int i = 0; i < cells.length; i++) {
+      cells[i] = i + 1;
+    }
+    GridCoverage2D raster =
+        RasterConstructors.makeNonEmptyRaster(
+            1, "d", width, height, 0, 20, 1, -1, 0, 0, 0, new double[][] {cells});
+    GeometryFactory factory = new GeometryFactory();
+    // One point in each cell of the columns 5, 8 and 11, rows 2 to 17: 48 spans of one pixel.
+    List<Coordinate> many = new ArrayList<>();
+    for (int row = 2; row < 18; row++) {
+      for (int col = 5; col < 12; col += 3) {
+        many.add(new Coordinate(col + 0.5, 20 - row - 0.5));
+      }
+    }
+    Geometry manyPoints = factory.createMultiPointFromCoords(many.toArray(new Coordinate[0]));
+    Geometry fewPoints =
+        factory.createMultiPointFromCoords(many.subList(0, 6).toArray(new Coordinate[0]));
+
+    Rasterization.Selection few = Rasterization.select(fewPoints, raster, false);
+    assertEquals(
+        new Rectangle(5, 2, 7, 2),
+        new Rectangle(few.x, few.y, few.mask.getWidth(), few.mask.getHeight()));
+    Rasterization.Selection whole = Rasterization.select(manyPoints, raster, false);
+    assertEquals(
+        new Rectangle(0, 0, width, height),
+        new Rectangle(whole.x, whole.y, whole.mask.getWidth(), whole.mask.getHeight()));
+
+    assertStatsOfTheFullExtentMask(raster, fewPoints, cells);
+    assertStatsOfTheFullExtentMask(raster, manyPoints, cells);
+    Double[] stats =
+        RasterBandAccessors.getZonalStatsAll(raster, manyPoints, 1, false, false, false);
+    assertEquals(48, stats[0], 0d);
   }
 
   @Test
@@ -967,7 +1007,9 @@ public class RasterBandAccessorsTest extends RasterTestBase {
           // divided
           // by the pixel size in floating point, can come out on either side of the line's index.
           {40, 30, 0, 0, 0.1, -0.1, 0},
-          {40, 30, 0, 0, 0.1, 0.1, 0}
+          {40, 30, 0, 0, 0.1, 0.1, 0},
+          // Northings of ten million and more, where the fill rounds the rows an edge spans.
+          {40, 30, 500000, 11000000, 10, -10, 3857}
         }) {
       int width = (int) grid[0], height = (int) grid[1];
       double[] cells = new double[width * height];
@@ -1102,6 +1144,39 @@ public class RasterBandAccessorsTest extends RasterTestBase {
       Coordinate right = new Coordinate((column + 1) / 10d, -row / 10d);
       Geometry triangle = factory.createPolygon(new Coordinate[] {tip, top, right, tip});
       assertStatsOfTheFullExtentMask(raster, triangle, cells);
+    }
+  }
+
+  @Test
+  public void testZonalStatsWhereTheFillBurnsRowsBeyondThePolygon() throws Exception {
+    // A northing of ten million or more is written with an exponent, 10999960 as 1.099996E7, and
+    // the fill then rounds the rows an edge spans to tens of rows. This square of 4 by 4 pixels is
+    // burned over the ten rows from the raster's top. The statistics have to be those of the pixels
+    // the full-extent mask holds, with those rows as long as the mask has them.
+    int width = 16, height = 16;
+    double[] cells = new double[width * height];
+    for (int i = 0; i < cells.length; i++) {
+      cells[i] = i + 1;
+    }
+    Geometry square =
+        Constructors.geomFromWKT(
+            "POLYGON ((40 10999960, 80 10999960, 80 10999920, 40 10999920, 40 10999960))", 3857);
+    for (boolean bottomUp : new boolean[] {false, true}) {
+      GridCoverage2D raster =
+          RasterConstructors.makeNonEmptyRaster(
+              1,
+              "d",
+              width,
+              height,
+              0,
+              bottomUp ? 11000000 - 10 * height : 11000000,
+              10,
+              bottomUp ? 10 : -10,
+              0,
+              0,
+              3857,
+              new double[][] {cells});
+      assertStatsOfTheFullExtentMask(raster, square, cells);
     }
   }
 

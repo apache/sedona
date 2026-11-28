@@ -392,14 +392,14 @@ public class RasterBandAccessors {
 
     Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(raster, band);
-    // Only the window of the raster that holds the geometry is masked and gone through.
+    // Only the part of the raster that holds the pixels of the geometry is gone through.
     Rasterization.Selection selection = Rasterization.select(roi, raster, allTouched);
     List<Double> pixelData = new ArrayList<>();
     if (selection != null) {
       int width = selection.mask.getWidth(), height = selection.mask.getHeight();
       double[] rasterizedPixelData =
           selection.mask.getSamples(0, 0, width, height, 0, (double[]) null);
-      // The window is placed from the raster's first pixel: the image of a raster whose grid range
+      // The mask is placed from the raster's first pixel: the image of a raster whose grid range
       // does not start at zero, such as a GeoTools crop, does not start at (0, 0) either.
       double[] rasterPixelData =
           rasterData.getSamples(

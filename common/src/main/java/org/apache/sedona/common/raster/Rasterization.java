@@ -21,6 +21,7 @@ package org.apache.sedona.common.raster;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterScaleY;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterUpperLeftY;
 
+import java.awt.image.DataBuffer;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.math.BigDecimal;
@@ -31,7 +32,6 @@ import org.apache.sedona.common.Functions;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
-import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.datum.PixelInCell;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.coverage.grid.GridEnvelope2D;
@@ -70,7 +70,7 @@ public class Rasterization {
             raster,
             pixelType,
             value,
-            useGeometryExtent ? Extent.GEOMETRY : Extent.RASTER,
+            useGeometryExtent ? Output.CROPPED : Output.FULL_EXTENT,
             allTouched,
             backgroundValue);
     if (params == null) {
@@ -95,28 +95,23 @@ public class Rasterization {
   }
 
   /**
-   * The pixels of a raster that a geometry selects, as a mask over the window of the raster that
+   * The pixels of a raster that a geometry selects, as a mask over the part of the raster that
    * holds them.
    *
-   * <p>This is for a function that reads the raster's pixels under a geometry. The mask is as large
-   * as the geometry, not as the raster, and it comes with its place in the raster in whole pixels.
-   * The place of a raster cropped to the geometry would have to be found again from its
-   * georeference, which is a rounded number for a grid line that is not a double.
-   *
-   * <p>The pixels are those the geometry burns on an output at the raster's full extent, see {@link
-   * Extent#WINDOW}.
+   * <p>This is for a function that reads the raster's pixels under a geometry: it goes through the
+   * mask and the same part of the raster's band, not through the whole raster.
    */
   static final class Selection {
     /**
-     * One sample per pixel of the window, non-zero where the geometry selects the pixel. Rows are
-     * in the raster's own pixel order, and the first sample is at (0, 0).
+     * One sample per pixel, non-zero where the geometry selects the pixel. Rows are in the raster's
+     * own pixel order, and the first sample is at (0, 0).
      */
     final Raster mask;
 
-    /** The column of the window's first pixel, counted from the raster's first pixel. */
+    /** The column of the mask's first pixel, counted from the raster's first pixel. */
     final int x;
 
-    /** The row of the window's first pixel, counted from the raster's first pixel in its order. */
+    /** The row of the mask's first pixel, counted from the raster's first pixel in its order. */
     final int y;
 
     private Selection(Raster mask, int x, int y) {
@@ -127,65 +122,51 @@ public class Rasterization {
   }
 
   /**
-   * Selects the pixels of a raster under a geometry: the pixels that {@link #rasterize} burns.
+   * Selects the pixels of a raster under a geometry: the pixels that {@link #rasterize} burns at
+   * the raster's full extent, see {@link Output#SPANS}.
    *
    * @param geom the geometry, in any CRS
    * @param raster the raster
    * @param allTouched whether to select every pixel the geometry touches
-   * @return the selection, or null when the geometry selects no pixel and overlaps none
+   * @return the selection, or null when the geometry selects no pixel
    * @throws IllegalArgumentException if the geometry does not intersect the raster
    */
   static Selection select(Geometry geom, GridCoverage2D raster, boolean allTouched)
       throws FactoryException {
-    RasterizationParams params = burn(geom, raster, "B", 1, Extent.WINDOW, allTouched, null);
-    if (params == null) {
-      return null;
-    }
-    int height = params.writableRaster.getHeight();
-    // Row offsets count from the raster's geographic top, and the rows of the mask are in the
-    // raster's own order, as in outputGridGeometry.
-    int firstRow =
-        params.bottomUp ? params.rasterHeight - params.rowOffset - height : params.rowOffset;
-    return new Selection(params.writableRaster, params.colOffset, firstRow);
+    return burn(geom, raster, "B", 1, Output.SPANS, allTouched, null).spans.selection();
   }
 
-  /** What the band a geometry is burned into covers. */
-  private enum Extent {
-    /** The reference raster. */
-    RASTER,
+  /** Where the pixels that a geometry burns go. */
+  private enum Output {
+    /** Into a band as large as the reference raster. */
+    FULL_EXTENT,
+
+    /** Into a band as large as the geometry's window, for an output raster of its own. */
+    CROPPED,
 
     /**
-     * The geometry's window, for an output raster of its own: the band starts on grid lines that a
-     * stored raster can start on, see {@link #startOnStorableLines}.
+     * Into no band. The geometry is burned as for {@link #FULL_EXTENT}, by the same code at the
+     * same columns and rows, and the pixels are kept as a list of spans, see {@link Spans}.
      */
-    GEOMETRY,
-
-    /**
-     * The geometry's window with a column before and a column after it, for a mask that is placed
-     * in the reference raster by whole pixels. The band is sized and placed by the cells of the
-     * window, and the polygon fill is computed as for {@link #RASTER}, so the mask holds the pixels
-     * that an output at full extent holds, see {@link #windowParams}.
-     */
-    WINDOW
+    SPANS
   }
 
   /**
-   * Burns a geometry into a new band on the grid of a raster.
+   * Burns a geometry on the grid of a raster.
    *
-   * @param extent what the band covers
-   * @return the band and its place in the raster, or null when the band would cover the geometry's
-   *     window and the geometry neither burns nor overlaps any pixel
+   * @return the band or the spans it was burned into, or null when the output would be cropped to
+   *     the geometry's window and the geometry neither burns nor overlaps any pixel
    */
   private static RasterizationParams burn(
       Geometry geom,
       GridCoverage2D raster,
       String pixelType,
       double value,
-      Extent extent,
+      Output output,
       boolean allTouched,
       Double backgroundValue)
       throws FactoryException {
-    boolean useGeometryExtent = extent != Extent.RASTER;
+    boolean useGeometryExtent = output == Output.CROPPED;
 
     // Validate the input geometry and raster metadata
     double[] rasterMetadata = RasterAccessors.metadata(raster);
@@ -201,28 +182,23 @@ public class Rasterization {
         new ReferencedEnvelope(
             outline.getEnvelopeInternal(), raster.getCoordinateReferenceSystem2D());
 
-    CellWindow window = cellWindow(geom, grid, allTouched);
-    if (window == null && useGeometryExtent) {
+    ReferencedEnvelope geomExtent = rasterizeGeomExtent(geom, raster, grid, allTouched);
+    if (geomExtent == null && useGeometryExtent) {
       // The geometry's window holds no cell of the raster, for example a point on the raster's
       // right or bottom edge or a polygon that only touches one of its edges, so there is no
       // extent to crop the output to.
       return null;
     }
-    ReferencedEnvelope geomExtent =
-        window == null ? null : window.envelope(grid, raster.getCoordinateReferenceSystem2D());
 
     // The geometry is burned within its window. The output can start a cell before it.
-    RasterizationParams params;
-    if (extent == Extent.WINDOW) {
-      params = windowParams(grid, window, pixelType);
-    } else {
-      ReferencedEnvelope outputExtent =
-          extent == Extent.GEOMETRY ? startOnStorableLines(geomExtent, grid) : geomExtent;
-      params =
-          calculateRasterizationParams(raster, useGeometryExtent, grid, outputExtent, pixelType);
-    }
+    ReferencedEnvelope outputExtent =
+        useGeometryExtent ? startOnStorableLines(geomExtent, grid) : geomExtent;
+    RasterizationParams params =
+        calculateRasterizationParams(raster, output, grid, outputExtent, pixelType);
 
-    fillBackground(params.writableRaster, backgroundValue);
+    if (params.writableRaster != null) {
+      fillBackground(params.writableRaster, backgroundValue);
+    }
 
     rasterizeGeometry(raster, grid, geom, params, geomExtent, value, allTouched);
 
@@ -492,63 +468,6 @@ public class Rasterization {
   }
 
   /**
-   * The band for a mask over a geometry's window of the reference raster, and the frame its polygon
-   * fill is computed in, see {@link Extent#WINDOW}.
-   *
-   * <p><b>Whole cells.</b> The band is as large as the window is in cells and it is placed at the
-   * window's first cell. Neither is measured back from the window's envelope. An edge of that
-   * envelope is a grid line rounded to a double, and where the pixel size is close to the spacing
-   * of doubles the rounding is a large part of a pixel: at 1e15 doubles are 0.125 apart, and the
-   * two lines of a row of 0.15 are 0.125 or 0.25 apart as doubles. A height measured between them
-   * comes out as two rows for one, and a mask that high in the raster's last row would be read from
-   * beyond the raster.
-   *
-   * <p><b>A column either side.</b> The polygon fill burns an unpaired x-intercept of a scanline as
-   * the single pixel it falls in, by the floor of an x computed in floating point, see {@link
-   * #fillPolygon}. For a vertex on the window's last column line that pixel is in the column after
-   * the window. For a vertex on its first column line it is in the column before, when the x comes
-   * out a rounding error below the line's index: 0.3 / 0.1 is 2.9999999999999996. Both pixels are
-   * outside the polygon. An output at full extent holds them, and a mask that has to select the
-   * pixels of the full extent needs room for them.
-   *
-   * <p><b>The raster's frame.</b> The fill selects a pixel when its centre is between two
-   * x-intercepts of the polygon's edges, and it computes an intercept in floating point from the
-   * origin of its frame. When a pixel centre lies exactly on an edge, the intercept comes out a
-   * rounding error to one side or the other, and which side depends on that origin. So the fill of
-   * one polygon can differ by such a pixel between a band cropped to the geometry and a band at
-   * full extent. The mask is filled in the frame of the whole raster.
-   */
-  private static RasterizationParams windowParams(
-      ReferenceGrid grid, CellWindow window, String pixelType) {
-    double[] metadata = grid.metadata;
-    int left = Math.max(window.left - 1, 0);
-    int right = Math.min(window.right + 1, (int) metadata[2]);
-    WritableRaster band =
-        RasterFactory.createBandedRaster(
-            RasterUtils.getDataTypeCode(pixelType),
-            right - left,
-            window.bottom - window.top,
-            1,
-            null);
-    double upperLeftX = metadata[0];
-    double upperLeftY = getRasterUpperLeftY(metadata);
-    RasterizationParams params =
-        new RasterizationParams(
-            band,
-            pixelType,
-            metadata[4],
-            getRasterScaleY(metadata),
-            upperLeftX,
-            upperLeftY,
-            upperLeftX,
-            upperLeftY,
-            metadata[5] > 0,
-            grid);
-    params.placeInRasterFrame(left, window.top);
-    return params;
-  }
-
-  /**
    * The last grid line at or before the given one, in pixel order, that a stored raster can start
    * on. A line that is not a double is left as it is: the raster's corner is not a short decimal
    * then, and no line of its grid is one. Line 0 is the raster's own origin.
@@ -663,11 +582,13 @@ public class Rasterization {
     // Where the output grid sits within the reference raster's grid: zero unless the output was
     // cropped to the geometry extent. The cell is resolved on the reference grid and only the
     // write index is crop-local, so a cropped output burns the same cell as a full-extent one.
-    int col = cell[0] - params.colOffset;
-    int row = cell[1] - params.rowOffset;
+    int colOffset = (int) Math.round((params.upperLeftX - params.rasterUpperLeftX) / params.scaleX);
+    int rowOffset = (int) Math.round((params.upperLeftY - params.rasterUpperLeftY) / params.scaleY);
+    int col = cell[0] - colOffset;
+    int row = cell[1] - rowOffset;
 
-    int width = params.writableRaster.getWidth();
-    int height = params.writableRaster.getHeight();
+    int width = params.width;
+    int height = params.height;
     if (col < 0 || col >= width || row < 0 || row >= height) {
       return;
     }
@@ -752,76 +673,27 @@ public class Rasterization {
 
   private static ReferencedEnvelope rasterizeGeomExtent(
       Geometry geom, GridCoverage2D raster, ReferenceGrid grid, boolean allTouched) {
-    CellWindow window = cellWindow(geom, grid, allTouched);
-    return window == null ? null : window.envelope(grid, raster.getCoordinateReferenceSystem2D());
-  }
-
-  /**
-   * A window of the reference raster in whole cells: the columns from {@code left} up to {@code
-   * right} and the rows from {@code top} up to {@code bottom}, both without the last one, the rows
-   * counted down from the raster's geographic top.
-   */
-  private static final class CellWindow {
-    final int left;
-    final int top;
-    final int right;
-    final int bottom;
-
-    CellWindow(int left, int top, int right, int bottom) {
-      this.left = left;
-      this.top = top;
-      this.right = right;
-      this.bottom = bottom;
-    }
-
-    CellWindow union(CellWindow other) {
-      return new CellWindow(
-          Math.min(left, other.left),
-          Math.min(top, other.top),
-          Math.max(right, other.right),
-          Math.max(bottom, other.bottom));
-    }
-
-    /**
-     * The window in world coordinates. Its edges are lines of the raster's grid, each rounded to a
-     * double.
-     */
-    ReferencedEnvelope envelope(ReferenceGrid grid, CoordinateReferenceSystem crs) {
-      double[] metadata = grid.metadata;
-      double upperLeftX = metadata[0];
-      double upperLeftY = getRasterUpperLeftY(metadata);
-      double scaleX = metadata[4];
-      double scaleY = getRasterScaleY(metadata);
-      return new ReferencedEnvelope(
-          toWorldCoordinate(left, scaleX, upperLeftX),
-          toWorldCoordinate(right, scaleX, upperLeftX),
-          toWorldCoordinate(bottom, scaleY, upperLeftY),
-          toWorldCoordinate(top, scaleY, upperLeftY),
-          crs);
-    }
-  }
-
-  /**
-   * The cells of the raster that a geometry is burned within, or null when the window holds no cell
-   * of the raster.
-   */
-  private static CellWindow cellWindow(Geometry geom, ReferenceGrid grid, boolean allTouched) {
     double[] metadata = grid.metadata;
 
     // A point burns exactly the half-open cell it lies in, so its extent is that cell.
     if (geom instanceof Puntal) {
-      return pointCells(geom, grid);
+      return pointCellsExtent(geom, raster, grid);
     }
     // A mixed collection's window is the union of its members' windows, so each member keeps the
     // cells it burns.
     if (geom.getClass() == GeometryCollection.class) {
-      CellWindow union = null;
+      ReferencedEnvelope union = null;
       for (int i = 0; i < geom.getNumGeometries(); i++) {
-        CellWindow member = cellWindow(geom.getGeometryN(i), grid, allTouched);
+        ReferencedEnvelope member =
+            rasterizeGeomExtent(geom.getGeometryN(i), raster, grid, allTouched);
         if (member == null) {
           continue;
         }
-        union = union == null ? member : union.union(member);
+        if (union == null) {
+          union = new ReferencedEnvelope(member);
+        } else {
+          union.expandToInclude(member);
+        }
       }
       return union;
     }
@@ -899,16 +771,31 @@ public class Rasterization {
       return null;
     }
 
-    // The window, kept within the raster. Its rows are counted down from the raster's geographic
-    // top, as the output grid counts them. The edges of the raster are lines of the same grid as
-    // the rest of the window. The raster's envelope is not used for them: it starts at the corner
-    // the raster has in memory, which is not always the corner the grid starts at, see
-    // ReferenceGrid.
+    // The window in world coordinates, kept within the raster. Its rows are counted down from the
+    // raster's geographic top, as the output grid counts them. The edges of the raster are lines
+    // of the same grid as the rest of the window. The raster's envelope is not used for them: it
+    // starts at the corner the raster has in memory, which is not always the corner the grid
+    // starts at, see ReferenceGrid.
+    double upperLeftX = metadata[0];
+    double upperLeftY = getRasterUpperLeftY(metadata);
+    double scaleX = metadata[4];
+    double scaleY = getRasterScaleY(metadata);
     long left = Math.max(columns.first, 0);
     long right = Math.min(columns.last, width);
     long top = Math.max(bottomUp ? height - rows.last : rows.first, 0);
     long bottom = Math.min(bottomUp ? height - rows.first : rows.last, height);
-    return new CellWindow((int) left, (int) top, (int) right, (int) bottom);
+    double alignedMinX = toWorldCoordinate(left, scaleX, upperLeftX);
+    double alignedMaxX = toWorldCoordinate(right, scaleX, upperLeftX);
+    double alignedMaxY = toWorldCoordinate(top, scaleY, upperLeftY);
+    double alignedMinY = toWorldCoordinate(bottom, scaleY, upperLeftY);
+
+    // Create the aligned raster extent
+    return new ReferencedEnvelope(
+        alignedMinX,
+        alignedMaxX,
+        alignedMinY,
+        alignedMaxY,
+        raster.getCoordinateReferenceSystem2D());
   }
 
   /**
@@ -993,20 +880,33 @@ public class Rasterization {
   }
 
   /**
-   * The window of the half-open cells the points fall in, or null when none of them lies on the
+   * The extent of the half-open cells the points fall in, or null when none of them lies on the
    * raster. See {@link #halfOpenCell}.
    */
-  private static CellWindow pointCells(Geometry geom, ReferenceGrid grid) {
-    CellWindow cells = null;
+  private static ReferencedEnvelope pointCellsExtent(
+      Geometry geom, GridCoverage2D raster, ReferenceGrid grid) {
+    double[] metadata = grid.metadata;
+    double upperLeftX = metadata[0];
+    double upperLeftY = getRasterUpperLeftY(metadata);
+    double scaleX = metadata[4];
+    double scaleY = getRasterScaleY(metadata);
+
+    Envelope cells = new Envelope();
     for (Coordinate coord : geom.getCoordinates()) {
       int[] cell = halfOpenCell(coord, grid);
       if (cell == null) {
         continue;
       }
-      CellWindow one = new CellWindow(cell[0], cell[1], cell[0] + 1, cell[1] + 1);
-      cells = cells == null ? one : cells.union(one);
+      cells.expandToInclude(
+          toWorldCoordinate(cell[0], scaleX, upperLeftX),
+          toWorldCoordinate(cell[1], scaleY, upperLeftY));
+      cells.expandToInclude(
+          toWorldCoordinate(cell[0] + 1, scaleX, upperLeftX),
+          toWorldCoordinate(cell[1] + 1, scaleY, upperLeftY));
     }
-    return cells;
+    return cells.isNull()
+        ? null
+        : new ReferencedEnvelope(cells, raster.getCoordinateReferenceSystem2D());
   }
 
   private static double toWorldCoordinate(double pixelIndex, double scale, double upperLeft) {
@@ -1018,12 +918,13 @@ public class Rasterization {
 
   private static RasterizationParams calculateRasterizationParams(
       GridCoverage2D raster,
-      boolean useGeometryExtent,
+      Output output,
       ReferenceGrid grid,
       ReferencedEnvelope geomExtent,
       String pixelType) {
 
     double[] metadata = grid.metadata;
+    boolean useGeometryExtent = output == Output.CROPPED;
     double upperLeftX = 0;
     double upperLeftY = 0;
     if (useGeometryExtent) {
@@ -1034,27 +935,28 @@ public class Rasterization {
       upperLeftY = getRasterUpperLeftY(metadata);
     }
 
-    WritableRaster writableRaster;
+    int width;
+    int height;
     if (useGeometryExtent) {
-      int geomExtentWidth = (int) (Math.round(geomExtent.getWidth() / metadata[4]));
-      int geomExtentHeight =
-          (int) (Math.round(geomExtent.getHeight() / -getRasterScaleY(metadata)));
-
-      writableRaster =
-          RasterFactory.createBandedRaster(
-              RasterUtils.getDataTypeCode(pixelType), geomExtentWidth, geomExtentHeight, 1, null);
+      width = (int) (Math.round(geomExtent.getWidth() / metadata[4]));
+      height = (int) (Math.round(geomExtent.getHeight() / -getRasterScaleY(metadata)));
     } else {
-      int rasterWidth = (int) raster.getGridGeometry().getGridRange2D().getWidth();
-      int rasterHeight = (int) raster.getGridGeometry().getGridRange2D().getHeight();
-      writableRaster =
-          RasterFactory.createBandedRaster(
-              RasterUtils.getDataTypeCode(pixelType), rasterWidth, rasterHeight, 1, null);
+      width = (int) raster.getGridGeometry().getGridRange2D().getWidth();
+      height = (int) raster.getGridGeometry().getGridRange2D().getHeight();
     }
+    // Spans are burned as on a band of the full extent, which is not made for them.
+    WritableRaster writableRaster =
+        output == Output.SPANS
+            ? null
+            : RasterFactory.createBandedRaster(
+                RasterUtils.getDataTypeCode(pixelType), width, height, 1, null);
 
     boolean bottomUp = metadata[5] > 0;
 
     return new RasterizationParams(
         writableRaster,
+        width,
+        height,
         pixelType,
         metadata[4],
         getRasterScaleY(metadata),
@@ -1086,8 +988,97 @@ public class Rasterization {
     }
   }
 
+  /**
+   * The pixels a geometry burns on a raster, as horizontal spans instead of samples of a band as
+   * large as the raster.
+   *
+   * <p>The spans come from the code that burns a band at full extent, called with the size and the
+   * origin of that band, so they are its pixels whatever the geometry and the grid are. That
+   * includes the pixels the polygon fill burns beside a polygon: the pixel of an unpaired
+   * x-intercept, and rows beyond the ends of an edge whose northings are ten million or more, which
+   * are written with an exponent and make the fill round the rows of the edge to tens of rows.
+   * Nothing is assumed about where the pixels of a geometry are. The mask of a {@link Selection} is
+   * as large as the spans reach.
+   *
+   * <p>A span takes three integers. Once the spans would take more memory than a mask of the whole
+   * raster, such a mask is made, the spans are written into it, and the rest is burned into it as
+   * into a band.
+   */
+  private static final class Spans {
+    private final int rasterWidth;
+    private final int rasterHeight;
+    // The first column, the last column and the row of each span, one span after the other.
+    private int[] spans = new int[3 * 16];
+    private int used;
+    private int minX = Integer.MAX_VALUE;
+    private int minY = Integer.MAX_VALUE;
+    private int maxX = Integer.MIN_VALUE;
+    private int maxY = Integer.MIN_VALUE;
+    // The mask of the whole raster, once the spans have been given up for it.
+    private WritableRaster whole;
+
+    Spans(int rasterWidth, int rasterHeight) {
+      this.rasterWidth = rasterWidth;
+      this.rasterHeight = rasterHeight;
+    }
+
+    /** Adds the pixels from xStart to xEnd, both included, of row y. */
+    void add(int xStart, int xEnd, int y) {
+      if (whole == null && used == spans.length) {
+        if ((long) spans.length * 2 * Integer.BYTES > (long) rasterWidth * rasterHeight) {
+          whole = mask(0, 0, rasterWidth, rasterHeight);
+          spans = null;
+        } else {
+          spans = Arrays.copyOf(spans, spans.length * 2);
+        }
+      }
+      if (whole != null) {
+        for (int x = xStart; x <= xEnd; x++) {
+          whole.setSample(x, y, 0, 1);
+        }
+        return;
+      }
+      spans[used++] = xStart;
+      spans[used++] = xEnd;
+      spans[used++] = y;
+      minX = Math.min(minX, xStart);
+      maxX = Math.max(maxX, xEnd);
+      minY = Math.min(minY, y);
+      maxY = Math.max(maxY, y);
+    }
+
+    /** The pixels of the spans, or null when there is none. */
+    Selection selection() {
+      if (whole != null) {
+        return new Selection(whole, 0, 0);
+      }
+      if (used == 0) {
+        return null;
+      }
+      return new Selection(mask(minX, minY, maxX - minX + 1, maxY - minY + 1), minX, minY);
+    }
+
+    /** A mask of the given part of the raster with the pixels of the spans set. */
+    private WritableRaster mask(int x0, int y0, int width, int height) {
+      WritableRaster mask =
+          RasterFactory.createBandedRaster(DataBuffer.TYPE_BYTE, width, height, 1, null);
+      for (int i = 0; i < used; i += 3) {
+        for (int x = spans[i]; x <= spans[i + 1]; x++) {
+          mask.setSample(x - x0, spans[i + 2] - y0, 0, 1);
+        }
+      }
+      return mask;
+    }
+  }
+
   private static class RasterizationParams {
+    // The band the geometry is burned into, or null when its pixels are kept as spans.
     WritableRaster writableRaster;
+    final Spans spans;
+    // The size of the band, or of the band the spans are burned as on.
+    final int width;
+    final int height;
+    final ReferenceGrid grid;
     String pixelType;
     double scaleX;
     double scaleY;
@@ -1114,48 +1105,7 @@ public class Rasterization {
     // Whether any cell has been burned; a cropped output with nothing burned may have nothing in
     // it.
     boolean anyBurned;
-    // The grid of the reference raster that cells are located on.
-    final ReferenceGrid grid;
-    // The frame the polygon fill computes its scanlines in: its origin is (upperLeftX,
-    // upperLeftY), this is its size in pixels, and the band starts at this column and row of it,
-    // the row counted from the frame's geographic top. The frame is the band itself unless
-    // placeInRasterFrame has been called.
-    int frameWidth;
-    int frameHeight;
-    int frameCol;
-    int frameRow;
     private GridLineWalker lineWalker;
-
-    /**
-     * Makes the band a window of the reference raster that starts at the given column and at the
-     * given row from the raster's geographic top, and the frame of the polygon fill the whole
-     * reference raster, as for an output at full extent. For params made with the raster's own
-     * origin, see {@link #windowParams}.
-     */
-    void placeInRasterFrame(int col, int row) {
-      colOffset = col;
-      rowOffset = row;
-      frameWidth = rasterWidth;
-      frameHeight = rasterHeight;
-      frameCol = col;
-      frameRow = row;
-    }
-
-    /**
-     * Burns an inclusive span of a row of the fill's frame, as far as the band holds it. The row is
-     * counted from the frame's geographic top.
-     */
-    void burnFrameSpan(int xStart, int xEnd, int rowFromTop, double value) {
-      int height = writableRaster.getHeight();
-      int row = rowFromTop - frameRow;
-      if (row < 0 || row >= height) {
-        return;
-      }
-      int first = Math.max(xStart - frameCol, 0);
-      int last = Math.min(xEnd - frameCol, writableRaster.getWidth() - 1);
-      // Rows are written in the raster's own order; reverse them for bottom-up rasters.
-      burnSpan(first, last, bottomUp ? height - 1 - row : row, value);
-    }
 
     /** The walker for line segments over the reference raster's grid. */
     GridLineWalker lineWalker() {
@@ -1183,8 +1133,7 @@ public class Rasterization {
       int rowFromTop = bottomUp ? rasterHeight - 1 - row : row;
       int x = col - colOffset;
       int y = rowFromTop - rowOffset;
-      int height = writableRaster.getHeight();
-      if (x < 0 || x >= writableRaster.getWidth() || y < 0 || y >= height) {
+      if (x < 0 || x >= width || y < 0 || y >= height) {
         return;
       }
       // Rows are written in the raster's own order; reverse them for bottom-up rasters.
@@ -1193,7 +1142,11 @@ public class Rasterization {
 
     /** Burns one cell of the output raster. */
     void burn(int x, int y, double value) {
-      writableRaster.setSample(x, y, 0, value);
+      if (spans != null) {
+        spans.add(x, x, y);
+      } else {
+        writableRaster.setSample(x, y, 0, value);
+      }
       anyBurned = true;
     }
 
@@ -1202,14 +1155,20 @@ public class Rasterization {
       if (xStart > xEnd) {
         return;
       }
-      for (int x = xStart; x <= xEnd; x++) {
-        writableRaster.setSample(x, y, 0, value);
+      if (spans != null) {
+        spans.add(xStart, xEnd, y);
+      } else {
+        for (int x = xStart; x <= xEnd; x++) {
+          writableRaster.setSample(x, y, 0, value);
+        }
       }
       anyBurned = true;
     }
 
     RasterizationParams(
         WritableRaster writableRaster,
+        int width,
+        int height,
         String pixelType,
         double scaleX,
         double scaleY,
@@ -1229,6 +1188,10 @@ public class Rasterization {
       this.colOffset = (int) Math.round((upperLeftX - rasterUpperLeftX) / scaleX);
       this.rowOffset = (int) Math.round((upperLeftY - rasterUpperLeftY) / scaleY);
       this.writableRaster = writableRaster;
+      this.spans = writableRaster == null ? new Spans(width, height) : null;
+      this.width = width;
+      this.height = height;
+      this.grid = grid;
       this.pixelType = pixelType;
       this.scaleX = scaleX;
       this.scaleY = scaleY;
@@ -1237,9 +1200,6 @@ public class Rasterization {
       this.rasterUpperLeftX = rasterUpperLeftX;
       this.rasterUpperLeftY = rasterUpperLeftY;
       this.bottomUp = bottomUp;
-      this.grid = grid;
-      this.frameWidth = writableRaster.getWidth();
-      this.frameHeight = writableRaster.getHeight();
     }
   }
 
@@ -1406,7 +1366,7 @@ public class Rasterization {
 
         // Contain y range within geomExtent; Use centroid y line as scan line
         yEnd = Math.max(0.5, Math.abs(yEnd) + 0.5);
-        yStart = Math.min((params.frameHeight - 0.5), Math.abs(yStart) - 0.5);
+        yStart = Math.min((params.height - 0.5), Math.abs(yStart) - 0.5);
 
         double p1X = (worldP1.x - params.upperLeftX) / params.scaleX;
         double p1Y = (worldP1.y - params.upperLeftY) / params.scaleY;
@@ -1570,9 +1530,15 @@ public class Rasterization {
       Map<Integer, List<int[]>> scanlineFillRanges, RasterizationParams params, double value) {
 
     for (Map.Entry<Integer, List<int[]>> entry : scanlineFillRanges.entrySet()) {
-      // The scanline's row in the fill's frame, counted from its geographic top.
       int y = entry.getKey();
-      int width = params.frameWidth;
+
+      // Adjust for bottom-up rasters
+      // Reverse the y index
+      if (params.bottomUp) {
+        y = params.height - 1 - y;
+      }
+
+      int width = params.width;
 
       for (int[] range : entry.getValue()) {
         if (range.length == 1) {
@@ -1582,14 +1548,14 @@ public class Rasterization {
           // edge pixel: unlike the point path there is no per-cell intersection test here, so
           // folding would burn a pixel the polygon does not reach.
           if (range[0] >= 0 && range[0] < width) {
-            params.burnFrameSpan(range[0], range[0], y, value);
+            params.burn(range[0], y, value);
           }
           continue;
         }
         int xStart = clampToGrid(range[0], width);
         int xEnd = clampToGrid(range[1], width);
 
-        params.burnFrameSpan(xStart, xEnd, y, value);
+        params.burnSpan(xStart, xEnd, y, value);
       }
     }
   }
