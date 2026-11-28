@@ -25,8 +25,7 @@ import scala.util.control.NonFatal
 import org.apache.spark.sql.sedona_sql.UDT.Box2DUDT
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.{DoubleType, FloatType, StructType}
-import org.datasyslab.proj4sedona.core.Proj
-import org.datasyslab.proj4sedona.parser.CRSSerializer
+import org.datasyslab.proj4sedona.defs.Defs
 import org.json4s.jackson.JsonMethods.parse
 import org.json4s.jackson.compactJson
 import org.json4s.{DefaultFormats, Extraction, JArray, JField, JInt, JNothing, JNull, JObject, JString, JValue}
@@ -341,13 +340,7 @@ object GeoParquetMetaData {
   def sridToProjJson(srid: Int): Option[JValue] = {
     if (srid == 0 || srid == DEFAULT_SRID) return None
     try {
-      val proj = new Proj("EPSG:" + srid)
-      val projjsonStr = CRSSerializer.toProjJson(proj)
-      if (projjsonStr != null && projjsonStr.nonEmpty) {
-        Some(parse(projjsonStr))
-      } else {
-        None
-      }
+      Option(Defs.getProjJson(s"EPSG:$srid")).map(json => parse(json))
     } catch {
       case NonFatal(_) => None
     }
