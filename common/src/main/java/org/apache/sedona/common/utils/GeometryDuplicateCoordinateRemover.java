@@ -89,14 +89,43 @@ public class GeometryDuplicateCoordinateRemover {
             .sorted()
             .toArray(Coordinate[]::new);
 
-    // Preserve the existing comparison behavior for non-positive or non-finite values.
-    if (!(TOLERANCE > 0)
-        || !Double.isFinite(TOLERANCE)
-        || Arrays.stream(deduplicated)
-            .anyMatch(c -> !Double.isFinite(c.x) || !Double.isFinite(c.y))) {
-      return removeDuplicatePointsByScanning(deduplicated);
+    // A negative or NaN tolerance never removes a point.
+    if (!(TOLERANCE > 0)) return deduplicated;
+
+    // The distance from a point with a NaN or infinite ordinate to any other point is never
+    // below the tolerance, so those points are kept and only finite points are searched.
+    List<Coordinate> finitePoints = new ArrayList<>(deduplicated.length);
+    double previousX = Double.NEGATIVE_INFINITY;
+    for (Coordinate point : deduplicated) {
+      if (Double.isNaN(point.x)) continue;
+      // Coordinate.compareTo does not order NaN X values, so other points can be out of X order.
+      if (point.x < previousX) return removeDuplicatePointsByScanning(deduplicated);
+      previousX = point.x;
+      if (isFinite(point)) finitePoints.add(point);
+    }
+    if (finitePoints.size() == deduplicated.length) {
+      return removeDuplicatePointsByIndex(deduplicated);
     }
 
+    Coordinate[] kept = removeDuplicatePointsByIndex(finitePoints.toArray(new Coordinate[0]));
+    List<Coordinate> result = new ArrayList<>();
+    int nextKept = 0;
+    for (Coordinate point : deduplicated) {
+      if (!isFinite(point)) {
+        result.add(point);
+      } else if (nextKept < kept.length && kept[nextKept] == point) {
+        result.add(point);
+        nextKept++;
+      }
+    }
+    return result.toArray(new Coordinate[0]);
+  }
+
+  private static boolean isFinite(Coordinate point) {
+    return Double.isFinite(point.x) && Double.isFinite(point.y);
+  }
+
+  private static Coordinate[] removeDuplicatePointsByIndex(Coordinate[] deduplicated) {
     Deque<Coordinate> active = new ArrayDeque<>();
     NavigableMap<Double, Deque<Coordinate>> byY = new TreeMap<>();
     List<Coordinate> result = new ArrayList<>();

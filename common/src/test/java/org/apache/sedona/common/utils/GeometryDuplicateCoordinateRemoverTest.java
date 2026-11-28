@@ -47,14 +47,29 @@ public class GeometryDuplicateCoordinateRemoverTest {
 
   @Test
   public void narrowPointSetDoesNotCompareEveryPair() {
+    assertNarrowPointSetComparisons(1, false);
+  }
+
+  @Test
+  public void narrowPointSetWithInfinitePointDoesNotCompareEveryPair() {
+    assertNarrowPointSetComparisons(1, true);
+  }
+
+  @Test
+  public void narrowPointSetWithNaNToleranceDoesNotCompareEveryPair() {
+    assertNarrowPointSetComparisons(Double.NaN, false);
+  }
+
+  private static void assertNarrowPointSetComparisons(double tolerance, boolean infinitePoint) {
     for (int size : new int[] {10000, 20000}) {
-      Coordinate[] points = new Coordinate[size];
+      Coordinate[] points = new Coordinate[infinitePoint ? size + 1 : size];
       for (int i = 0; i < size; i++) points[i] = new CountingCoordinate(0, 2.0 * i);
-      GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), 1);
+      if (infinitePoint) points[size] = new CountingCoordinate(Double.POSITIVE_INFINITY, 0);
+      GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), tolerance);
       CountingCoordinate.comparisons = 0;
       Coordinate[] result =
           GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false);
-      assertEquals(size, result.length);
+      assertEquals(points.length, result.length);
       assertTrue(
           "distance comparisons: " + CountingCoordinate.comparisons,
           CountingCoordinate.comparisons <= 4L * size);
