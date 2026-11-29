@@ -445,7 +445,7 @@ public class RasterOutputs {
 
   public static String asMatrix(GridCoverage2D raster, int band, int postDecimalPrecision) {
     RasterUtils.ensureBand(raster, band);
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     int dataTypeCode = rasterData.getDataBuffer().getDataType();
     int width = rasterData.getWidth(), height = rasterData.getHeight();
     if (RasterUtils.isDataTypeIntegral(dataTypeCode)) {
