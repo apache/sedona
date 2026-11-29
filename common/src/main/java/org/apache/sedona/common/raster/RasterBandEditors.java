@@ -105,7 +105,7 @@ public class RasterBandEditors {
     bands[bandIndex - 1] =
         RasterUtils.createSampleDimensionWithNoDataValue(bands[bandIndex - 1], noDataValue);
 
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     int dataTypeCode = rasterData.getDataBuffer().getDataType();
     int numBands = RasterAccessors.numBands(raster);
     int height = RasterAccessors.getHeight(raster);
@@ -150,11 +150,10 @@ public class RasterBandEditors {
 
     int width = RasterAccessors.getWidth(toRaster), height = RasterAccessors.getHeight(toRaster);
 
-    Raster rasterData = RasterUtils.getRaster(fromRaster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(fromRaster);
 
     // get datatype of toRaster to preserve data type
-    int dataTypeCode =
-        RasterUtils.getRaster(toRaster.getRenderedImage()).getDataBuffer().getDataType();
+    int dataTypeCode = RasterUtils.getRaster(toRaster).getDataBuffer().getDataType();
     int numBands = RasterAccessors.numBands(toRaster);
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(fromRaster, fromBand);
 
@@ -366,7 +365,7 @@ public class RasterBandEditors {
 
     double[] rasterMetadata = RasterAccessors.metadata(raster);
     int rasterWidth = (int) rasterMetadata[2], rasterHeight = (int) rasterMetadata[3];
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
 
     // create a new raster and set a default value that's the no-data value
     String bandType = RasterBandAccessors.getBandType(raster, band);
@@ -412,7 +411,7 @@ public class RasterBandEditors {
           noDataValue,
           true);
     }
-    Raster maskData = RasterUtils.getRaster(maskRaster.getRenderedImage());
+    Raster maskData = RasterUtils.getRaster(maskRaster);
     double[] maskMetadata = RasterAccessors.metadata(maskRaster);
     int maskWidth = (int) maskMetadata[2], maskHeight = (int) maskMetadata[3];
 

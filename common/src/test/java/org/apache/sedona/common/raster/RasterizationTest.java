@@ -1299,10 +1299,9 @@ public class RasterizationTest extends RasterTestBase {
   public void testReferenceRasterWhoseGridRangeDoesNotStartAtZero() throws Exception {
     // A GeoTools crop keeps the grid-to-world transform of its source and starts its grid range at
     // the first cell it keeps: here the cells 2..7 of a 10x10 unit raster, the square from (2, 2)
-    // to (8, 8). The origin the metadata report is still the corner of grid cell (0, 0), which is
-    // (0, 10). Cells have to be located from the corner of the raster's first cell, (2, 8), and the
-    // output has to start there: located from (0, 10), the output covered the square from (0, 4)
-    // to (6, 10).
+    // to (8, 8). Metadata report the corner of that first cell, (2, 8), and the output starts
+    // there. Located from the source's grid origin (0, 10), the output would cover the square from
+    // (0, 4) to (6, 10).
     double[][] values = new double[1][100];
     for (int i = 0; i < 100; i++) {
       values[0][i] = i + 1;
@@ -1353,10 +1352,9 @@ public class RasterizationTest extends RasterTestBase {
         Assert.assertArrayEquals(expected[0], full, placed, 0d);
       }
 
-      // RS_ZonalStats reads the raster's pixels under the mask. The image of this raster starts at
-      // (2, 2) like its grid range, and, cropped by envelope, it is a view of the source image:
-      // read from (0, 0), it gives the source's cell (1, 1), which holds 12, for the mask's cell
-      // (1, 1). The point is in row 3 and column 3 of the source, which holds 34.
+      // RS_ZonalStats reads the raster's pixels under the mask. The point is in row 3 and column 3
+      // of the source, which holds 34. Reading the envelope crop's source image from (0, 0) would
+      // give the source's cell (1, 1), which holds 12, for the mask's cell (1, 1).
       Geometry point = wktReader.read("POINT (3.5 6.5)");
       for (GridCoverage2D source : new GridCoverage2D[] {raster, serialized(raster)}) {
         Assert.assertEquals(

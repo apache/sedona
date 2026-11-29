@@ -76,12 +76,14 @@ public class RasterAccessors {
 
   public static double getUpperLeftX(GridCoverage2D raster) {
     AffineTransform2D affine = RasterUtils.getGDALAffineTransform(raster);
-    return affine.getTranslateX();
+    GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
+    return RasterUtils.translateAffineTransform(affine, range.x, range.y).getTranslateX();
   }
 
   public static double getUpperLeftY(GridCoverage2D raster) {
     AffineTransform2D affine = RasterUtils.getGDALAffineTransform(raster);
-    return affine.getTranslateY();
+    GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
+    return RasterUtils.translateAffineTransform(affine, range.x, range.y).getTranslateY();
   }
 
   public static double getScaleX(GridCoverage2D raster) {
@@ -273,9 +275,9 @@ public class RasterAccessors {
     AffineTransform2D affine = RasterUtils.getGDALAffineTransform(raster);
     RenderedImage image = raster.getRenderedImage();
 
-    // Get the affine parameters
-    double upperLeftX = affine.getTranslateX();
-    double upperLeftY = affine.getTranslateY();
+    // Upper-left of this raster's first cell, not of grid (0, 0) when the range starts elsewhere.
+    double upperLeftX = getUpperLeftX(raster);
+    double upperLeftY = getUpperLeftY(raster);
     double scaleX = affine.getScaleX();
     double scaleY = affine.getScaleY();
     double skewX = affine.getShearX();
