@@ -10,3 +10,7 @@ GeoSpark development team
 Copyright 2015-2020
 
 This product was derived from the GeoSpark project.
+
+The Web Mercator and NAD83 PROJJSON resources for GeoParquet were exported
+with PROJ 9.7.1 from the EPSG Geodetic Parameter Dataset v12.029.
+Source: IOGP, https://epsg.org/. Terms of use: https://epsg.org/terms-of-use.html.
