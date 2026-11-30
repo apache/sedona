@@ -374,10 +374,6 @@ object StacUtils {
             math.max(query.getMaxX, math.min(query.getMaxX + reach, 180)),
             math.min(query.getMinY, math.max(query.getMinY - reach, -90)),
             math.max(query.getMaxY, math.min(query.getMaxY + reach, 90)))
-        // A service compares its box with the items on the plane, and the box of this filter is
-        // one of geographies, whose edges are elsewhere. Every item is asked for.
-        case _: GeoParquetSpatialFilter.GeometryAsGeographyLeafFilter =>
-          new Envelope(-180, 180, -90, 90)
       }
     }
 

@@ -866,6 +866,34 @@ class GeoParquetSpatialFilterPushDownSuite extends TestBaseScala with TableDrive
       }
     }
 
+    it("Pushes no filter for a geometry column whose SRID a geography of Spark does not take") {
+      // Where the type of Spark is the type of a geography, ST_GeomToGeography fails at a row
+      // whose SRID is none of a geographic CRS. A file that a filter leaves out has no row to
+      // fail at, so the query would give no rows where it fails without the filter.
+      withFile("SELECT id, ST_Point(10.0, 20.0) AS geom FROM range(3)") { data =>
+        val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+        Seq("ST_GeomToGeography(geom)", "ST_GeomToGeography(ST_SetSRID(geom, 3857))").foreach {
+          geography =>
+            val filtered = data.where(s"ST_DWithin($geography, $origin, 10.0)")
+            val filter = getPushedDownSpatialFilter(filtered)
+            if (SpatialTypeSupport.usesNativeTypes) {
+              assert(filter.isEmpty, geography)
+              val failure = intercept[Exception](filtered.collect())
+              val messages =
+                Iterator
+                  .iterate[Throwable](failure)(_.getCause)
+                  .takeWhile(_ != null)
+                  .map(_.getMessage)
+              assert(messages.exists(_.contains("ST_INVALID_SRID_VALUE")), geography)
+            } else {
+              // The type of Sedona takes every SRID, and the coordinates are as they were
+              assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]), geography)
+              assert(filtered.collect().isEmpty, geography)
+            }
+        }
+      }
+    }
+
     it("Pushes no filter for the geography of anything but a geometry column") {
       withFile("SELECT id, ST_SetSRID(ST_Point(0.001, 0.0), 4326) AS geom FROM range(3)") {
         data =>

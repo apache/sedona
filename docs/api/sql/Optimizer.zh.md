@@ -480,7 +480,7 @@ WHERE ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (-122.33 47.61)
 
 `ST_GeomToGeography(geom)` 与查询的地理对象之间的 [ST_Intersects](Predicates/ST_Intersects.md)、[ST_Contains](Predicates/ST_Contains.md)、[ST_Within](Predicates/ST_Within.md) 和 [ST_Equals](Predicates/ST_Equals.md) 也以同样的方式跳过数据。
 
-在 Spark 4.2 及以上版本中，地理对象带有 SRID，对没有 SRID 的几何列调用 `ST_GeomToGeography` 会失败。请在查询中设置 SRID，例如 `ST_GeomToGeography(ST_SetSRID(geom, 4326))`。这种写法同样会下推过滤条件。
+在 Spark 4.2 及以上版本中，地理对象带有 SRID，如果几何对象的 SRID 不属于地理坐标参考系（例如没有 SRID 的几何列），调用 `ST_GeomToGeography` 会失败。请在查询中设置 SRID，例如 `ST_GeomToGeography(ST_SetSRID(geom, 4326))`。这种写法同样会下推过滤条件。只有在已知所有几何对象都具有同一个地理类型接受的 SRID 时，才会下推过滤条件。对于其他 SRID（例如 3857），查询会像没有过滤器时一样失败；对于包含多个 SRID 的列，则会读取每个文件。
 
 ## 将地理谓词下推到 GeoParquet
 

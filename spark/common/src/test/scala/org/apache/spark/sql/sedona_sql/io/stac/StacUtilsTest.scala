@@ -634,18 +634,6 @@ class StacUtilsTest extends AnyFunSuite {
     Seq(south(2) + 135, south(3) + 45).foreach(grown => assert(grown > 0 && grown < 1e-6))
   }
 
-  test("getFilterBBox asks for every item for a geometry that a query reads as a geography") {
-    // The edges of a geography are not where a service has those of the geometry of an item
-    val filter =
-      GeoParquetSpatialFilter.GeometryAsGeographyLeafFilter("geometry", 10, 20, 30, 40)
-    assert(getFilterBBox(filter) == "bbox=-180.0%2C-90.0%2C180.0%2C90.0")
-    val window = wktReader.read("POLYGON((10 10, 20 10, 20 20, 10 20, 10 10))")
-    val both = GeoParquetSpatialFilter.AndFilter(
-      GeoParquetSpatialFilter.LeafFilter("geometry", SpatialPredicate.INTERSECTS, window),
-      filter)
-    assert(getFilterBBox(both) == "bbox=-180.0%2C-90.0%2C180.0%2C90.0")
-  }
-
   test("getFilterBBox with AndFilter") {
     val queryWindow1: Polygon =
       wktReader.read("POLYGON((10 10, 20 10, 20 20, 10 20, 10 10))").asInstanceOf[Polygon]

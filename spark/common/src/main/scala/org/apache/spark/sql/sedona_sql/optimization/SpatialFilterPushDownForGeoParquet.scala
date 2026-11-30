@@ -93,6 +93,12 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
     lr.relation.isInstanceOf[HadoopFsRelation] &&
       lr.relation.asInstanceOf[HadoopFsRelation].fileFormat.isInstanceOf[GeoParquetFileFormatBase]
 
+  /**
+   * Whether a filter is pushed down for the geography that a query makes of a geometry column. It
+   * is a filter for the bounding boxes that GeoParquet has of a file and of a row group.
+   */
+  protected def pushesGeographyOfGeometry: Boolean = true
+
   def translateToGeoParquetSpatialFilters(
       predicates: Seq[Expression]): Seq[GeoParquetSpatialFilter] = {
     val pushableColumn = new SpatialPushableColumn(
@@ -127,7 +133,7 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
      */
     def geographyOfGeometry(expression: Expression): Option[String] =
       function(SpatialTypeSupport.unwrapGeographyInput(expression)) match {
-        case ST_GeomToGeography(Seq(geometry)) =>
+        case ST_GeomToGeography(Seq(geometry)) if hasGeographyOfEveryRow(geometry) =>
           // A geometry with another SRID has the same coordinates. A query sets one where a
           // geography needs it, with the function of Sedona or with that of Spark.
           function(SpatialTypeSupport.unwrapGeometryInput(geometry)) match {
@@ -138,6 +144,18 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
           }
         case _ => None
       }
+
+    /**
+     * Whether ST_GeomToGeography gives a geography for every row of `geometry`. Where the type of
+     * Spark is the type of a geography, it fails at a geometry whose SRID is none of a geographic
+     * CRS, as 0 and 3857. A file or a row group that a filter leaves out has no row to fail at,
+     * so a filter is pushed down only for a type that has one SRID, which a geography takes.
+     */
+    private def hasGeographyOfEveryRow(geometry: Expression): Boolean =
+      !SpatialTypeSupport.usesNativeTypes ||
+        SpatialTypeSupport
+          .geometrySrid(SpatialTypeSupport.unwrapGeometryInput(geometry).dataType)
+          .exists(SpatialTypeSupport.supportsGeographySrid)
 
     private def function(expression: Expression): Expression =
       SpatialTypeSupport.unwrapResult(expression)
@@ -181,8 +199,9 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
         .flatMap(GeographyLeafFilter.within(_, query, meters))
         // A geometry column that the query reads as geographies has a planar bounding box
         .orElse(
-          pushableColumn
-            .geographyOfGeometry(column)
+          Some(column)
+            .filter(_ => pushesGeographyOfGeometry)
+            .flatMap(pushableColumn.geographyOfGeometry)
             .flatMap(GeometryAsGeographyLeafFilter.within(_, query, meters)))
     }
   }

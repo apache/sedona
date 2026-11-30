@@ -498,7 +498,7 @@ Sedona reads the planar bounding box of the geometry column for this filter: the
 
 [ST_Intersects](Predicates/ST_Intersects.md), [ST_Contains](Predicates/ST_Contains.md), [ST_Within](Predicates/ST_Within.md) and [ST_Equals](Predicates/ST_Equals.md) between `ST_GeomToGeography(geom)` and a geography of the query skip data in the same way.
 
-On Spark 4.2 and later a geography has an SRID, and `ST_GeomToGeography` fails for a geometry column that has none. Set the SRID in the query, as in `ST_GeomToGeography(ST_SetSRID(geom, 4326))`. The filter is pushed down for that as well.
+On Spark 4.2 and later a geography has an SRID, and `ST_GeomToGeography` fails for a geometry whose SRID is not that of a geographic coordinate reference system, such as a geometry column that has no SRID. Set the SRID in the query, as in `ST_GeomToGeography(ST_SetSRID(geom, 4326))`. The filter is pushed down for that as well. It is pushed down only where every geometry is known to have one SRID that a geography takes. With another SRID, such as 3857, the query fails as it does without the filter, and for a column of more than one SRID every file is read.
 
 ## Push geography predicates to GeoParquet
 
