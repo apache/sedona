@@ -90,7 +90,7 @@ object GeoParquetRowGroupFilter {
       read: Seq[StructField] = Nil): Option[String] =
     Try {
       val fileSchema = fileMetaData.getSchema
-      columns(field, fileSchema, conf) match {
+      columns(Seq(field), fileSchema, conf) match {
         case Seq(column) if named(column, field, read, fileSchema, conf) => Some(column.getName)
         case _ => None
       }
@@ -114,8 +114,9 @@ object GeoParquetRowGroupFilter {
     val sensitive = caseSensitive(conf)
     def ofField(name: String) =
       if (sensitive) name == field.name else name.equalsIgnoreCase(field.name)
-    ofField(column.getName) && read
-      .flatMap(columns(_, fileSchema, conf))
+    // The columns of the read are found in one pass over the columns of the file, which may be
+    // many
+    ofField(column.getName) && columns(read, fileSchema, conf)
       .map(_.getName)
       .filter(ofField)
       .forall(_ == column.getName)
@@ -179,7 +180,7 @@ object GeoParquetRowGroupFilter {
     val fileSchema = fileMetaData.getSchema
     if (!native(field.dataType)) Some(Nil)
     else
-      columns(field, fileSchema, conf) match {
+      columns(Seq(field), fileSchema, conf) match {
         // No value is read for a field that the file has no column for
         case Seq() => Some(Nil)
         case Seq(column) if named(column, field, read, fileSchema, conf) =>
@@ -301,14 +302,14 @@ object GeoParquetRowGroupFilter {
     }
 
   /**
-   * The columns of a file that the reader of the file finds for `field`, with the fields that the
-   * read takes of them.
+   * The columns of a file that the reader of the file finds for `fields`, with the fields that
+   * the read takes of them.
    */
-  private def columns(field: StructField, fileSchema: MessageType, conf: Configuration) =
+  private def columns(fields: Seq[StructField], fileSchema: MessageType, conf: Configuration) =
     ParquetReadSupport
       .getRequestedSchema(
         fileSchema,
-        GeoParquetSchemaConverter.physicalSchema(StructType(Seq(field))),
+        GeoParquetSchemaConverter.physicalSchema(StructType(fields)),
         conf,
         enableVectorizedReader = false)
       .getFields
