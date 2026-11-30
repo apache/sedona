@@ -41,12 +41,15 @@ import org.geotools.geometry.jts.JTS;
 import org.geotools.geometry.jts.ReferencedEnvelope;
 import org.junit.Assert;
 import org.junit.Test;
+import org.locationtech.jts.algorithm.locate.IndexedPointInAreaLocator;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LineString;
+import org.locationtech.jts.geom.Location;
+import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 
@@ -2807,5 +2810,247 @@ public class RasterizationTest extends RasterTestBase {
     assertBurnedPixels(cropped, "[]");
     assertBurnedPixels(
         RasterConstructors.asRaster(small, raster, "D", true, 150, null, true), "[(0,0)]");
+  }
+
+  // The scanlines of a polygon edge. A scanline is the centre line of a pixel row, and an edge is
+  // given the scanlines between its two ends: the ones after its upper end, up to and including
+  // one its lower end is on. The row of an end is its y from the top of the output divided by the
+  // pixel height, and which scanline comes first or last depends on that quotient exactly.
+
+  /** A raster of size by size square pixels whose top-left corner is at (left, top). */
+  private static GridCoverage2D squarePixels(
+      int size, double left, double top, double pixel, boolean bottomUp) throws FactoryException {
+    return bottomUp
+        ? RasterConstructors.makeEmptyRaster(
+            1, "d", size, size, left, top - size * pixel, pixel, pixel, 0, 0, 0)
+        : RasterConstructors.makeEmptyRaster(1, "d", size, size, left, top, pixel, -pixel, 0, 0, 0);
+  }
+
+  /** A polygon from x and y offsets, to the right of and down from (left, top). */
+  private static Polygon polygonFromTopLeft(double left, double top, double... offsets) {
+    Coordinate[] ring = new Coordinate[offsets.length / 2 + 1];
+    for (int i = 0; i < offsets.length / 2; i++) {
+      ring[i] =
+          new Coordinate(
+              worldCoordinate(left, 1, offsets[2 * i]),
+              worldCoordinate(top, -1, offsets[2 * i + 1]));
+    }
+    ring[ring.length - 1] = ring[0];
+    return new GeometryFactory().createPolygon(ring);
+  }
+
+  /**
+   * The band of a {@link #squarePixels} raster in which a pixel is 1 when its centre is inside the
+   * polygon and 0 when it is outside, which is what a polygon burns without allTouched. A pixel
+   * whose centre is on the polygon's outline is -1: the rule does not say whether it is burned.
+   */
+  private static double[] pixelsWithTheirCentreInside(
+      Polygon polygon, int size, double left, double top, double pixel, boolean bottomUp) {
+    IndexedPointInAreaLocator locator = new IndexedPointInAreaLocator(polygon);
+    double[] band = new double[size * size];
+    for (int row = 0; row < size; row++) {
+      // Row 0 of a bottom-up raster is its lowest one.
+      int rowFromTop = bottomUp ? size - 1 - row : row;
+      for (int col = 0; col < size; col++) {
+        int location =
+            locator.locate(
+                new Coordinate(
+                    worldCoordinate(left, pixel, col + 0.5),
+                    worldCoordinate(top, -pixel, rowFromTop + 0.5)));
+        band[row * size + col] =
+            location == Location.BOUNDARY ? -1 : location == Location.INTERIOR ? 1 : 0;
+      }
+    }
+    return band;
+  }
+
+  /**
+   * Asserts that a polygon burns the pixels whose centre is inside it and no other, at full extent
+   * and cropped to the polygon, on a north-up and on a bottom-up raster.
+   *
+   * @return the number of pixels it burns
+   */
+  private static int assertBurnsThePixelsWithTheirCentreInside(
+      Polygon polygon, int size, double left, double top, double pixel) throws FactoryException {
+    int burned = 0;
+    for (boolean bottomUp : new boolean[] {false, true}) {
+      String label =
+          polygon
+              + " on pixels of "
+              + pixel
+              + " from ("
+              + left
+              + ", "
+              + top
+              + ")"
+              + (bottomUp ? ", bottom-up" : "");
+      GridCoverage2D raster = squarePixels(size, left, top, pixel, bottomUp);
+      double[] expected = pixelsWithTheirCentreInside(polygon, size, left, top, pixel, bottomUp);
+      double[] actual = burn(polygon, raster, false);
+      burned = 0;
+      boolean centreOnOutline = false;
+      for (int i = 0; i < expected.length; i++) {
+        if (expected[i] < 0) {
+          centreOnOutline = true;
+        } else {
+          Assert.assertEquals(
+              label + ", pixel (" + i % size + ", " + i / size + ")", expected[i], actual[i], 0d);
+        }
+        burned += (int) actual[i];
+      }
+      if (!centreOnOutline) {
+        GridCoverage2D cropped = RasterConstructors.asRaster(polygon, raster, "d", false, 1d, 0d);
+        Assert.assertEquals(
+            label + ", cropped",
+            burned,
+            cropped == null ? 0 : countBurned(MapAlgebra.bandAsArray(cropped, 1)));
+      }
+    }
+    return burned;
+  }
+
+  @Test
+  public void testPolygonAtNorthingsOfTenMillionAndMoreBurnsItsOwnRows() throws Exception {
+    // A double of ten million or more is written with an exponent, 10999960 as 1.099996E7, so as a
+    // decimal it has a negative scale: it counts in tens, and 11000000 in millions. The row of a
+    // northing was rounded at the scale of that northing, to a multiple of ten rows here, and the
+    // edges of this square were given the scanlines of rows 0 to 9 instead of those of rows 4 to
+    // 7. A northing that is not a multiple of ten was rounded to a whole row.
+    double[][] shapes = {
+      {40, 40, 80, 40, 80, 80, 40, 80},
+      {40, 40, 120, 40, 40, 80},
+      {40, 43, 80, 43, 80, 77, 40, 77},
+      {40, 46, 120, 46, 40, 86}
+    };
+    int[] pixels = {16, 16, 16, 12};
+    for (double top : new double[] {10000000, 11000000, 13800640, 123456700}) {
+      for (int i = 0; i < shapes.length; i++) {
+        Polygon polygon = polygonFromTopLeft(0, top, shapes[i]);
+        Assert.assertEquals(
+            polygon.toText(),
+            pixels[i],
+            assertBurnsThePixelsWithTheirCentreInside(polygon, 16, 0, top, 10));
+        Assert.assertEquals(
+            polygon.toText(),
+            pixels[i],
+            RasterBandAccessors.getZonalStats(
+                squarePixels(16, 0, top, 10, false), polygon, 1, "count", false),
+            0d);
+      }
+    }
+  }
+
+  @Test
+  public void testPolygonEdgeEndingJustBeforeTheCentreLineOfARow() throws Exception {
+    // Pixels of 30 from a top at 3000: the centre line of row 7 is at 2775. An edge that comes
+    // down to 2776 ends at row 7.4667, before that line. Rounded up to the one decimal its
+    // northing has, that is 7.5, and the edge was given the scanline of row 7 as well.
+    //
+    // The two upright sides of a rectangle ending there both got it, and the row was filled.
+    Assert.assertEquals(
+        36,
+        assertBurnsThePixelsWithTheirCentreInside(
+            polygonFromTopLeft(0, 3000, 30, 100, 300, 100, 300, 224, 30, 224), 40, 0, 3000, 30));
+    // Where a side bends there, the scanline got an intercept from the edge above the bend and
+    // one from the edge below it. With the intercept of the other side that made three, and the
+    // row was left unfilled but for one pixel.
+    Assert.assertEquals(
+        62,
+        assertBurnsThePixelsWithTheirCentreInside(
+            polygonFromTopLeft(0, 3000, 30, 100, 300, 100, 300, 300, 60, 300, 30, 224),
+            40,
+            0,
+            3000,
+            30));
+    // Below a tip there, the two edges that meet in it were continued past it to the scanline,
+    // and the pixels between them were burned.
+    Assert.assertEquals(
+        80,
+        assertBurnsThePixelsWithTheirCentreInside(
+            polygonFromTopLeft(0, 3000, 30, 100, 630, 100, 630, 220, 330, 224, 30, 220),
+            40,
+            0,
+            3000,
+            30));
+    // Coordinates in tenths on pixels of 10: row 7.43 was rounded up to 7.5 as well.
+    Assert.assertEquals(
+        24,
+        assertBurnsThePixelsWithTheirCentreInside(
+            polygonFromTopLeft(500000, 4649000, 20, 30.5, 80, 30.5, 80, 74.3, 20, 74.3),
+            40,
+            500000,
+            4649000,
+            10));
+  }
+
+  @Test
+  public void testPolygonVertexBesideTheCentreLineOfARowOfAGeoTiff() throws Exception {
+    // In pixels of test1.tiff this is (491.5, 19.5), (490.5, 11.5), (495, 9), (500, 9), (500, 15).
+    // The double nearest to the y of the centre line of row 11 is a little before that line, and
+    // was rounded onto it for the edge that ends there. Row 11 got an intercept from both edges
+    // of the vertex, and held only pixel 500, outside the polygon, instead of 491 to 499.
+    GridCoverage2D raster = rasterFromGeoTiff(resourceFolder + "raster/test1.tiff");
+    Geometry polygon =
+        Constructors.geomFromWKT(
+            "POLYGON ((-13060268.29632965 4019852.3408444976,"
+                + " -13060340.62494237 4020430.9697462684,"
+                + " -13060015.146185124 4020611.7912780717,"
+                + " -13059653.503121518 4020611.7912780717,"
+                + " -13059653.503121518 4020177.8196017435,"
+                + " -13060268.29632965 4019852.3408444976))",
+            3857);
+    int width = RasterAccessors.getWidth(raster);
+    double[] band = burn(polygon, raster, false);
+    for (int col = 485; col < 505; col++) {
+      Assert.assertEquals(
+          "column " + col, col >= 491 && col <= 499 ? 1d : 0d, band[11 * width + col], 0d);
+    }
+    Assert.assertEquals(70, countBurned(band));
+    Assert.assertEquals(
+        70, RasterBandAccessors.getZonalStats(raster, polygon, 1, "count", false, false), 0d);
+  }
+
+  @Test
+  public void testPolygonsWithRoundCoordinatesBurnThePixelsWithTheirCentreInside()
+      throws Exception {
+    // Convex polygons with whole-number vertices, on grids whose pixel does not divide them and
+    // on grids with northings of ten million and more. A vertex on the centre line of a row is
+    // left out: what the fill does with it is another matter (GH-3595).
+    double[][] grids = {
+      {0, 3000, 30},
+      {500000, 4649000, 30},
+      {0, 4000, 100},
+      {0, 280, 7},
+      {0, 400, 10},
+      {0, 11000000, 10},
+      {0, 11000000, 30},
+      {300000, 13800640, 100}
+    };
+    int size = 40;
+    GeometryFactory factory = new GeometryFactory();
+    Random random = new Random(11);
+    for (double[] grid : grids) {
+      double left = grid[0];
+      double top = grid[1];
+      double pixel = grid[2];
+      int polygons = 0;
+      while (polygons < 150) {
+        Coordinate[] vertices = new Coordinate[3 + random.nextInt(4)];
+        for (int i = 0; i < vertices.length; i++) {
+          long down = Math.round(pixel * (2 + random.nextDouble() * (size - 4)));
+          if (2 * down % (long) pixel == 0 && 2 * down % (2 * (long) pixel) != 0) {
+            down++;
+          }
+          vertices[i] =
+              new Coordinate(
+                  left + Math.round(pixel * (2 + random.nextDouble() * (size - 4))), top - down);
+        }
+        Geometry hull = factory.createMultiPointFromCoords(vertices).convexHull();
+        if (hull instanceof Polygon && hull.getArea() >= 4 * pixel * pixel) {
+          assertBurnsThePixelsWithTheirCentreInside((Polygon) hull, size, left, top, pixel);
+          polygons++;
+        }
+      }
+    }
   }
 }

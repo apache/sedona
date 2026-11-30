@@ -1349,24 +1349,12 @@ public class Rasterization {
         }
 
         // Calculate scan line limits to iterate between for each segment
-        // Using BigDecimal to avoid floating point errors
-        double yStart =
-            Math.round(
-                (BigDecimal.valueOf(worldP1.y)
-                        .subtract(BigDecimal.valueOf(params.upperLeftY))
-                        .divide(BigDecimal.valueOf(params.scaleY), RoundingMode.CEILING))
-                    .doubleValue());
-
-        double yEnd =
-            Math.round(
-                (BigDecimal.valueOf(worldP2.y)
-                        .subtract(BigDecimal.valueOf(params.upperLeftY))
-                        .divide(BigDecimal.valueOf(params.scaleY), RoundingMode.FLOOR))
-                    .doubleValue());
+        double yStart = nearestRowLine(worldP1.y, params);
+        double yEnd = nearestRowLine(worldP2.y, params);
 
         // Contain y range within geomExtent; Use centroid y line as scan line
-        yEnd = Math.max(0.5, Math.abs(yEnd) + 0.5);
-        yStart = Math.min((params.height - 0.5), Math.abs(yStart) - 0.5);
+        yEnd = Math.max(0.5, yEnd + 0.5);
+        yStart = Math.min((params.height - 0.5), yStart - 0.5);
 
         double p1X = (worldP1.x - params.upperLeftX) / params.scaleX;
         double p1Y = (worldP1.y - params.upperLeftY) / params.scaleY;
@@ -1398,6 +1386,25 @@ public class Rasterization {
       }
     }
     return scanlineIntersections;
+  }
+
+  /**
+   * The row line nearest to a world y, counted from the top of the output, and the later one of two
+   * that are as near. An edge that ends at this y has its last scanline, the centre line of a row,
+   * half a row before that line, and one that starts here has its first scanline half a row after
+   * it.
+   *
+   * <p>The quotient of the two decimals is rounded once, to a whole number. Rounded first at the
+   * scale of the y, as {@link BigDecimal#divide(BigDecimal, RoundingMode)} does, a row a little
+   * before a centre line becomes one on it, and a y of ten million or more, which is written with
+   * an exponent and has a negative scale, gives a multiple of ten rows.
+   */
+  private static double nearestRowLine(double worldY, RasterizationParams params) {
+    return BigDecimal.valueOf(worldY)
+        .subtract(BigDecimal.valueOf(params.upperLeftY))
+        .divide(BigDecimal.valueOf(params.scaleY), 0, RoundingMode.HALF_UP)
+        .abs()
+        .doubleValue();
   }
 
   /** Burns the outline of every polygon of a polygonal geometry, for allTouched. */
