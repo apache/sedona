@@ -484,7 +484,7 @@ WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
 
 A query can also convert the geometry of each row with the same function, as in `ST_DWithin(ST_GeomToGeography(geom), ...)`. It keeps the same rows and skips nothing: a filter is pushed down for a column, not for the result of a function, and the bounding boxes of a geometry column are those of a plane.
 
-On Spark 3.5 and 4.0, where a GeoParquet file has no geography column, put a predicate on the plane next to the distance in meters, such as `ST_Intersects` with a box that covers the area of the query. Sedona skips files by that predicate.
+On Spark 3.5 and 4.0, where a GeoParquet file has no geography column, a column of points can take a predicate on the plane next to the distance in meters, such as `ST_Intersects` with a box that covers every point within the distance. Sedona skips files by that predicate. Do this for a column of points only. The distance in meters of any other geometry is that of its centroid, and the centroid of a multipoint, a line or a polygon can be in the box while the geometry is outside of it. The predicate on the plane then leaves out rows that the distance keeps.
 
 ## Push geography predicates to GeoParquet
 
