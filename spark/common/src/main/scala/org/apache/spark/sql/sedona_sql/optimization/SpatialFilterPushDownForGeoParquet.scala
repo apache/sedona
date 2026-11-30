@@ -30,6 +30,7 @@ import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.catalyst.expressions.Not
 import org.apache.spark.sql.catalyst.expressions.Or
 import org.apache.spark.sql.catalyst.expressions.SubqueryExpression
+import org.apache.spark.sql.catalyst.expressions.objects.StaticInvoke
 import org.apache.spark.sql.catalyst.plans.logical.Filter
 import org.apache.spark.sql.catalyst.plans.logical.LogicalPlan
 import org.apache.spark.sql.catalyst.rules.Rule
@@ -45,11 +46,13 @@ import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFi
 import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.Box2DPredicateKind
 import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.DistanceLeafFilter
 import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeographyLeafFilter
+import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeometryAsGeographyLeafFilter
 import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.LeafFilter
 import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.OrFilter
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.sedona_sql.UDT.{Box2DUDT, Box3DUDT, GeometryUDT}
-import org.apache.spark.sql.sedona_sql.expressions.{ST_AsEWKT, ST_Contains, ST_CoveredBy, ST_Covers, ST_Crosses, ST_DWithin, ST_Distance, ST_Equals, ST_Intersects, ST_OrderingEquals, ST_Overlaps, ST_Touches, ST_Within}
+import org.apache.spark.sql.sedona_sql.expressions.{ST_AsEWKT, ST_Contains, ST_CoveredBy, ST_Covers, ST_Crosses, ST_DWithin, ST_Distance, ST_Equals, ST_Intersects, ST_OrderingEquals, ST_Overlaps, ST_SetSRID, ST_Touches, ST_Within}
+import org.apache.spark.sql.sedona_sql.expressions.geography.ST_GeomToGeography
 import org.apache.spark.sql.sedona_sql.optimization.ExpressionUtils.splitConjunctivePredicates
 import org.apache.spark.sql.types.{BooleanType, DoubleType}
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
@@ -117,6 +120,27 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
     def geography(expression: Expression): Option[String] =
       if (!SpatialTypeSupport.isGeography(expression.dataType)) None
       else underlying.unapply(SpatialTypeSupport.unwrapGeographyInput(expression))
+
+    /**
+     * The name of a geometry column that `expression` makes geographies of, and that a filter can
+     * be pushed down for.
+     */
+    def geographyOfGeometry(expression: Expression): Option[String] =
+      function(SpatialTypeSupport.unwrapGeographyInput(expression)) match {
+        case ST_GeomToGeography(Seq(geometry)) =>
+          // A geometry with another SRID has the same coordinates. A query sets one where a
+          // geography needs it, with the function of Sedona or with that of Spark.
+          function(SpatialTypeSupport.unwrapGeometryInput(geometry)) match {
+            case ST_SetSRID(Seq(column, _)) => unapply(column)
+            case invoke: StaticInvoke if invoke.functionName == "stGeomSetSrid" =>
+              invoke.arguments.headOption.flatMap(unapply)
+            case _ => unapply(geometry)
+          }
+        case _ => None
+      }
+
+    private def function(expression: Expression): Expression =
+      SpatialTypeSupport.unwrapResult(expression)
   }
 
   /** A geography of the query. */
@@ -147,13 +171,20 @@ class SpatialFilterPushDownForGeoParquet(sparkSession: SparkSession) extends Rul
       case _ => (Nil, 0.0)
     }
     val found = operands match {
-      case Seq(column, GeographyLiteral(query)) =>
-        pushableColumn.geography(column).map(_ -> query)
-      case Seq(GeographyLiteral(query), column) =>
-        pushableColumn.geography(column).map(_ -> query)
+      case Seq(column, GeographyLiteral(query)) => Some(column -> query)
+      case Seq(GeographyLiteral(query), column) => Some(column -> query)
       case _ => None
     }
-    found.flatMap { case (name, query) => GeographyLeafFilter.within(name, query, meters) }
+    found.flatMap { case (column, query) =>
+      pushableColumn
+        .geography(column)
+        .flatMap(GeographyLeafFilter.within(_, query, meters))
+        // A geometry column that the query reads as geographies has a planar bounding box
+        .orElse(
+          pushableColumn
+            .geographyOfGeometry(column)
+            .flatMap(GeometryAsGeographyLeafFilter.within(_, query, meters)))
+    }
   }
 
   private def translateToGeoParquetSpatialFilter(

@@ -111,7 +111,8 @@ so queries that use it fail until rewritten:
   are applied to every row of a GeoParquet dataset, and of a STAC collection. They used to skip
   files by a planar bounding box, which could lose rows across the antimeridian and for
   geometries that are not points. Store the column as a geography column and filter it with `ST_DWithin`
-  to skip data by a distance in meters. See
+  to skip data by a distance in meters, or read the geometry column as geographies in the query,
+  as in `ST_DWithin(ST_GeomToGeography(geom), ...)`. See
   [Filter by a distance](../api/sql/Optimizer.md#filter-by-a-distance).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.

@@ -40,7 +40,7 @@ import org.apache.spark.sql.execution.{FileSourceScanExec, SparkPlan}
 import org.apache.spark.sql.execution.adaptive.AdaptiveSparkPlanExec
 import org.apache.spark.sql.execution.datasources.geoparquet.{GeoParquetFileFormat, GeoParquetRowGroupFilter, GeoParquetSpatialFilter, ParquetGeospatialTypes}
 import org.apache.sedona.core.spatialOperator.SpatialPredicate
-import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.{AndFilter, GeographyLeafFilter, LeafFilter, OrFilter, RowGroupBoxes}
+import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.{AndFilter, GeographyLeafFilter, GeometryAsGeographyLeafFilter, LeafFilter, OrFilter, RowGroupBoxes}
 
 import org.apache.spark.sql.functions.{col, expr}
 import org.apache.spark.sql.sedona_sql.types.{GeographyBounds, SpatialTypeSupport}
@@ -1045,9 +1045,7 @@ class GeoParquetRowGroupPruningSuite extends TestBaseScala {
           Seq(
             "ST_DWithin(geom, ST_Point(55, 27.5), 50000.0, true)",
             "ST_DistanceSphere(geom, ST_Point(55, 27.5)) <= 50000.0",
-            "ST_DistanceSpheroid(geom, ST_Point(55, 27.5)) <= 50000.0",
-            // Nor is the distance to a geography that the query makes of each geometry
-            s"ST_DWithin($geography, $point, 50000.0)").foreach { condition =>
+            "ST_DistanceSpheroid(geom, ST_Point(55, 27.5)) <= 50000.0").foreach { condition =>
             val df = read(geometries, condition)
             assert(pushed(df).isEmpty, condition)
             val (ids, rows) = run(df)
@@ -1225,6 +1223,132 @@ class GeoParquetRowGroupPruningSuite extends TestBaseScala {
               assert(df.count() == 201, s"$ignoreCorruptFiles $push")
             }
           }
+        }
+      }
+
+      it("skips row groups for the geography that a query makes of a geometry column") {
+        withDirectory { directory =>
+          val path = new File(directory, "data").getPath
+          write(planar, path)
+          val groups = blocks(path)
+          assert(groups.size > 4)
+
+          // The column has no SRID, and a geography has one where the type of Spark is its type
+          val geog = "ST_GeomToGeography(ST_SetSRID(geom, 4326))"
+          // Some 100 kilometers around the point of the id 1000
+          val near = "ST_GeogFromWKT('POINT (50 25)', 4326)"
+          Seq(
+            s"ST_DWithin($geog, $near, 100000.0)",
+            s"ST_DWithin($near, $geog, 100000.0)",
+            s"ST_Intersects($geog, $window)",
+            s"ST_Within($geog, $window)",
+            s"ST_Contains($window, $geog)").foreach { condition =>
+            val df = read(path, condition)
+            val filter = pushed(df).get
+            assert(filter.isInstanceOf[GeometryAsGeographyLeafFilter], condition)
+            val kept = GeoParquetRowGroupFilter.select(groups, filter)
+            assert(kept.nonEmpty && kept.size < groups.size / 2, condition)
+            val (ids, rows) = run(df)
+            assert(ids.nonEmpty && ids == expected(path, condition), condition)
+            assert(rows == kept.map(_.getRowCount).sum, condition)
+          }
+          // Inside of the bounding box of the file, and away from its points
+          val aside = "ST_GeogFromWKT('POINT (105 15)', 4326)"
+          assert(scanned(path, s"ST_DWithin($geog, $aside, 100000.0)") == 0)
+          // Every row group is read without the filter
+          withConf(PUSH_DOWN -> "false") {
+            val df = read(path, s"ST_DWithin($geog, $near, 100000.0)")
+            assert(pushed(df).isEmpty)
+            assert(run(df)._2 == ROWS)
+          }
+        }
+      }
+
+      it("keeps the row groups whose geographies are near the query between their vertices") {
+        withDirectory { directory =>
+          val path = new File(directory, "data").getPath
+          // Lines at one latitude on the plane, which go north of it on the sphere: the line of
+          // the id 2400 is at the latitude of 60 and reaches that of 84 in its middle
+          write(
+            sparkSession.sql(s"""SELECT id, ST_GeomFromWKT(concat(
+                |  'LINESTRING (-80 ', CAST(id * 0.025 AS DOUBLE), ', 80 ',
+                |  CAST(id * 0.025 AS DOUBLE), ')'), 4326) AS geom
+                |FROM range($ROWS)""".stripMargin),
+            path)
+          assert(blocks(path).size > 4)
+          val condition = "ST_DWithin(ST_GeomToGeography(geom), " +
+            "ST_GeogFromWKT('POINT (0 84.3)', 4326), 20000.0)"
+          val rows = scanned(path, condition)
+          val ids = expected(path, condition)
+          assert(ids.nonEmpty && ids.contains(2400L))
+          assert(rows < ROWS / 2)
+        }
+      }
+
+      it(
+        "keeps the rows that the predicates keep, for geometries that a query reads as geographies") {
+        withDirectory { directory =>
+          val random = new Random(59)
+          def wrap(longitude: Double): Double =
+            if (longitude > 180) longitude - 360
+            else if (longitude < -180) longitude + 360
+            else longitude
+          def text(points: Seq[(Double, Double)]): String =
+            points.map { case (x, y) => s"${wrap(x)} $y" }.mkString("(", ", ", ")")
+          // Points, lines and triangles, in the order of the cell of 30 degrees that they are in.
+          // Some are across the antimeridian, with vertices on both ends of the plane.
+          val geometries = Seq
+            .fill(ROWS.toInt) {
+              val (x, y) = (random.nextDouble() * 360 - 180, random.nextDouble() * 160 - 80)
+              val (dx, dy) = (random.nextDouble() * 4 + 0.1, random.nextDouble() * 4 + 0.1)
+              val wkt = random.nextInt(3) match {
+                case 0 => s"POINT ${text(Seq((x, y)))}"
+                case 1 => s"LINESTRING ${text(Seq((x, y), (x + dx, y + dy)))}"
+                case _ => s"POLYGON (${text(Seq((x, y), (x + dx, y), (x, y + dy), (x, y)))})"
+              }
+              ((math.floor(x / 30), math.floor(y / 30)), wkt)
+            }
+            .sortBy(_._1)
+            .map(_._2)
+            .zipWithIndex
+            .map { case (wkt, id) => Row(id.toLong, wkt) }
+          val schema =
+            StructType(Seq(StructField("id", LongType), StructField("wkt", StringType)))
+          val path = new File(directory, "data").getPath
+          write(
+            sparkSession
+              .createDataFrame(sparkSession.sparkContext.parallelize(geometries, 1), schema)
+              .selectExpr("id", "ST_GeomFromWKT(wkt, 4326) AS geom"),
+            path)
+
+          val geog = "ST_GeomToGeography(geom)"
+          var read = 0L
+          var matched = 0L
+          (1 to 40).foreach { _ =>
+            val (x, y) = (random.nextDouble() * 360 - 180, random.nextDouble() * 140 - 70)
+            val (dx, dy) = (random.nextDouble() * 15 + 1, random.nextDouble() * 15 + 1)
+            val box = "POLYGON (" +
+              text(Seq((x, y), (x + dx, y), (x + dx, y + dy), (x, y + dy), (x, y))) + ")"
+            val query = random.nextInt(3) match {
+              case 0 => s"ST_GeogFromWKT('POINT ${text(Seq((x, y)))}', 4326)"
+              case 1 =>
+                s"ST_GeogFromWKT('LINESTRING ${text(Seq((x, y), (x + dx, y + dy)))}', 4326)"
+              case _ => s"ST_GeogFromWKT('$box', 4326)"
+            }
+            val meters = math.pow(10, random.nextDouble() * 4 + 2)
+            val condition = random.nextInt(5) match {
+              case 0 => s"ST_Intersects($geog, $query)"
+              case 1 => s"ST_Within($geog, ST_GeogFromWKT('$box', 4326))"
+              case 2 => s"ST_Contains(ST_GeogFromWKT('$box', 4326), $geog)"
+              case 3 => s"ST_DWithin($geog, $query, $meters)"
+              case _ => s"ST_DWithin($query, $geog, $meters)"
+            }
+            read += scanned(path, condition)
+            matched += expected(path, condition).size
+          }
+          assert(matched > 0)
+          // Less than half of the rows is read
+          assert(read < 40 * ROWS / 2)
         }
       }
     }

@@ -482,9 +482,23 @@ FROM geoparquet_dataset
 WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
 ```
 
-A query can also convert the geometry of each row with the same function, as in `ST_DWithin(ST_GeomToGeography(geom), ...)`. It keeps the same rows and skips nothing: a filter is pushed down for a column, not for the result of a function, and the bounding boxes of a geometry column are those of a plane.
+#### A dataset that is stored as geometries
 
-On Spark 3.5 and 4.0, where a GeoParquet file has no geography column, a column of points can take a predicate on the plane next to the distance in meters, such as `ST_Intersects` with a box that covers every point within the distance. Sedona skips files by that predicate. Do this for a column of points only. The distance in meters of any other geometry is that of its centroid, and the centroid of a multipoint, a line or a polygon can be in the box while the geometry is outside of it. The predicate on the plane then leaves out rows that the distance keeps.
+A query can also read a geometry column as geographies, with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md), and Sedona skips files and row groups for it:
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+This is the way to filter a dataset by a distance in meters without writing it again, on every Spark version and for GeoParquet 1.x files as well. It keeps the rows that the same filter on a geography column keeps: the distance is the shortest one between the two geographies. The coordinates of the column have to be longitudes and latitudes.
+
+Sedona reads the planar bounding box of the geometry column for this filter: the `bbox` of a file, and the box of a row group of a GeoParquet 2.0 file on Spark 4.1 and later. The edges of a geography leave the planar box of its vertices towards the poles, so Sedona makes the box larger by that before it compares it with the geography of the query. A geography column skips more, because its boxes are those of the geographies. A file or a row group is always read when its planar box spans half of all longitudes or more, as that of geometries on both sides of the antimeridian does, when the box reaches a pole, and when its bounds are no longitudes and latitudes.
+
+[ST_Intersects](Predicates/ST_Intersects.md), [ST_Contains](Predicates/ST_Contains.md), [ST_Within](Predicates/ST_Within.md) and [ST_Equals](Predicates/ST_Equals.md) between `ST_GeomToGeography(geom)` and a geography of the query skip data in the same way.
+
+On Spark 4.2 and later a geography has an SRID, and `ST_GeomToGeography` fails for a geometry column that has none. Set the SRID in the query, as in `ST_GeomToGeography(ST_SetSRID(geom, 4326))`. The filter is pushed down for that as well.
 
 ## Push geography predicates to GeoParquet
 

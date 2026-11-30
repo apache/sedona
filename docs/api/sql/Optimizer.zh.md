@@ -464,9 +464,23 @@ FROM geoparquet_dataset
 WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
 ```
 
-查询也可以用同样的函数逐行转换几何对象，例如 `ST_DWithin(ST_GeomToGeography(geom), ...)`。这样得到的行相同，但不会跳过任何数据：过滤条件只对列下推，不对函数的结果下推，而且几何列的边界框是平面上的边界框。
+#### 以几何列存储的数据集
 
-在 Spark 3.5 和 4.0 中，GeoParquet 文件没有地理列。此时对于点数据列，可以在以米为单位的距离谓词旁边加上一个平面谓词，例如用覆盖该距离内所有点的矩形做 `ST_Intersects`。Sedona 会按这个谓词跳过文件。这种做法只适用于点数据列。对其他几何对象，以米为单位的距离是按质心度量的，而多点、线或多边形的质心可能落在矩形内，几何对象本身却在矩形之外。这时平面谓词会漏掉距离谓词保留的行。
+查询也可以用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 把几何列当作地理对象读取，Sedona 同样会为它跳过文件和行组：
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+这样无需重写数据集，就能按以米为单位的距离过滤，适用于所有 Spark 版本，也适用于 GeoParquet 1.x 文件。它保留的行与地理列上同样的过滤条件保留的行相同：距离是两个地理对象之间的最短距离。该列的坐标必须是经度和纬度。
+
+对这种过滤条件，Sedona 读取几何列在平面上的边界框：文件的 `bbox`，以及在 Spark 4.1 及以上版本中 GeoParquet 2.0 文件行组的边界框。地理对象的边会朝两极方向超出其顶点的平面边界框，因此 Sedona 先把边界框相应扩大，再与查询的地理对象比较。地理列能跳过更多数据，因为它的边界框就是地理对象的边界框。如果文件或行组的平面边界框跨越一半或更多的经度（例如几何对象分布在 180° 经线两侧时），或者边界框到达极点，或者其边界不是经度和纬度，该文件或行组总是会被读取。
+
+`ST_GeomToGeography(geom)` 与查询的地理对象之间的 [ST_Intersects](Predicates/ST_Intersects.md)、[ST_Contains](Predicates/ST_Contains.md)、[ST_Within](Predicates/ST_Within.md) 和 [ST_Equals](Predicates/ST_Equals.md) 也以同样的方式跳过数据。
+
+在 Spark 4.2 及以上版本中，地理对象带有 SRID，对没有 SRID 的几何列调用 `ST_GeomToGeography` 会失败。请在查询中设置 SRID，例如 `ST_GeomToGeography(ST_SetSRID(geom, 4326))`。这种写法同样会下推过滤条件。
 
 ## 将地理谓词下推到 GeoParquet
 
