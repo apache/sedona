@@ -28,6 +28,12 @@ A contributor who contributes enough code to Sedona will be promoted to a commit
 
 A committer will be promoted to a PMC member when the community thinks he/she is able to be in charge at least a major component of this project.
 
+### PMC Chair
+
+The current PMC Chair is Jia Yu ([jiayuasu](https://github.com/jiayuasu), `jiayu@apache.org`).
+
+### PMC members
+
 Current Sedona PMC members are as follows:
 
 |         Name         |  GitHub ID   |        Apache ID        |
