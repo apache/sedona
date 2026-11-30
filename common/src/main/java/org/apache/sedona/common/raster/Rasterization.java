@@ -1232,9 +1232,8 @@ public class Rasterization {
 
     if (allTouched) {
       // Where the polygon continues beyond the window, the clip closes it with edges along the
-      // window's sides. The polygon overlaps the cells beside those edges, and the scanline fill
-      // below can leave some of them out, for example when a vertex lies on a scanline at the
-      // window's side.
+      // window's sides. The polygon overlaps the cells beside those edges, and they are burned
+      // here whether or not the scanline fill below reaches them.
       burnWindowEdges(clippedGeom, geomExtent, params, value);
     }
 
@@ -1247,8 +1246,8 @@ public class Rasterization {
       Polygon polygon = (Polygon) clippedGeom;
 
       // Compute scanline X-intercepts
-      Map<Double, TreeSet<Double>> scanlineIntersections =
-          computeScanlineIntersections(polygon, params, geomExtent);
+      Map<Double, List<Double>> scanlineIntersections =
+          computeScanlineIntersections(polygon, params);
 
       // Process intersections to get startXs and endXs for each scanline
       Map<Integer, List<int[]>> scanlineFillRanges = computeFillRanges(scanlineIntersections);
@@ -1316,11 +1315,20 @@ public class Rasterization {
     return geom.getFactory().buildGeometry(polygons);
   }
 
-  /** Computes scanline intersections by iterating over polygon edges. */
-  private static Map<Double, TreeSet<Double>> computeScanlineIntersections(
-      Polygon polygon, RasterizationParams params, ReferencedEnvelope geomExtent) {
+  /**
+   * Computes scanline intersections by iterating over polygon edges.
+   *
+   * <p>Every intercept of an edge is kept, also one that equals another and one at the side of the
+   * window the polygon was clipped to. An edge has the scanlines after its upper end, up to and
+   * including one its lower end is on, so the edges of a ring give a scanline an even number of
+   * intercepts: one where the outline passes through a vertex on it, two where it turns back there
+   * from above, none where it turns back from below. A scanline that loses one of them is left with
+   * an unpaired intercept, and its pixels after that one are not filled.
+   */
+  private static Map<Double, List<Double>> computeScanlineIntersections(
+      Polygon polygon, RasterizationParams params) {
 
-    Map<Double, TreeSet<Double>> scanlineIntersections = new HashMap<>();
+    Map<Double, List<Double>> scanlineIntersections = new HashMap<>();
     List<LineString> allRings = new ArrayList<>();
     allRings.add(polygon.getExteriorRing());
 
@@ -1349,24 +1357,12 @@ public class Rasterization {
         }
 
         // Calculate scan line limits to iterate between for each segment
-        // Using BigDecimal to avoid floating point errors
-        double yStart =
-            Math.round(
-                (BigDecimal.valueOf(worldP1.y)
-                        .subtract(BigDecimal.valueOf(params.upperLeftY))
-                        .divide(BigDecimal.valueOf(params.scaleY), RoundingMode.CEILING))
-                    .doubleValue());
-
-        double yEnd =
-            Math.round(
-                (BigDecimal.valueOf(worldP2.y)
-                        .subtract(BigDecimal.valueOf(params.upperLeftY))
-                        .divide(BigDecimal.valueOf(params.scaleY), RoundingMode.FLOOR))
-                    .doubleValue());
+        double yStart = nearestRowLine(worldP1.y, params);
+        double yEnd = nearestRowLine(worldP2.y, params);
 
         // Contain y range within geomExtent; Use centroid y line as scan line
-        yEnd = Math.max(0.5, Math.abs(yEnd) + 0.5);
-        yStart = Math.min((params.height - 0.5), Math.abs(yStart) - 0.5);
+        yEnd = Math.max(0.5, yEnd + 0.5);
+        yStart = Math.min((params.height - 0.5), yStart - 0.5);
 
         double p1X = (worldP1.x - params.upperLeftX) / params.scaleX;
         double p1Y = (worldP1.y - params.upperLeftY) / params.scaleY;
@@ -1376,12 +1372,10 @@ public class Rasterization {
           // calculating slope
           for (double y = yStart; y >= yEnd; y--) {
             double xIntercept = p1X; // Vertical line, xIntercept is constant
-            scanlineIntersections.computeIfAbsent(y, k -> new TreeSet<>()).add(xIntercept);
+            scanlineIntersections.computeIfAbsent(y, k -> new ArrayList<>()).add(xIntercept);
           }
         } else {
           double slope = (worldP2.y - worldP1.y) / (worldP2.x - worldP1.x);
-          double xMin = (geomExtent.getMinX() - params.upperLeftX) / params.scaleX;
-          double xMax = (geomExtent.getMaxX() - params.upperLeftX) / params.scaleX;
 
           for (double y = yStart; y >= yEnd; y--) {
             // p1X, p1Y and y are in pixel units while slope is world-units dy
@@ -1389,15 +1383,31 @@ public class Rasterization {
             // the resulting world dx back to pixels (scaleX) keeps the
             // intercept in pixel space for any pixel aspect ratio.
             double xIntercept = p1X + ((y - p1Y) * params.scaleY / slope / params.scaleX);
-            if ((xIntercept < xMin) || (xIntercept >= xMax)) {
-              continue; // Skip xIntercepts outside geomExtent
-            }
-            scanlineIntersections.computeIfAbsent(y, k -> new TreeSet<>()).add(xIntercept);
+            scanlineIntersections.computeIfAbsent(y, k -> new ArrayList<>()).add(xIntercept);
           }
         }
       }
     }
     return scanlineIntersections;
+  }
+
+  /**
+   * The row line nearest to a world y, counted from the top of the output, and the later one of two
+   * that are as near. An edge that ends at this y has its last scanline, the centre line of a row,
+   * half a row before that line, and one that starts here has its first scanline half a row after
+   * it.
+   *
+   * <p>The quotient of the two decimals is rounded once, to a whole number. Rounded first at the
+   * scale of the y, as {@link BigDecimal#divide(BigDecimal, RoundingMode)} does, a row a little
+   * before a centre line becomes one on it, and a y of ten million or more, which is written with
+   * an exponent and has a negative scale, gives a multiple of ten rows.
+   */
+  private static double nearestRowLine(double worldY, RasterizationParams params) {
+    return BigDecimal.valueOf(worldY)
+        .subtract(BigDecimal.valueOf(params.upperLeftY))
+        .divide(BigDecimal.valueOf(params.scaleY), 0, RoundingMode.HALF_UP)
+        .abs()
+        .doubleValue();
   }
 
   /** Burns the outline of every polygon of a polygonal geometry, for allTouched. */
@@ -1487,13 +1497,14 @@ public class Rasterization {
 
   /** Computes startX and endX pairs for each scanline by leveraging sorted X-intercepts. */
   private static Map<Integer, List<int[]>> computeFillRanges(
-      Map<Double, TreeSet<Double>> scanlineIntersections) {
+      Map<Double, List<Double>> scanlineIntersections) {
 
     Map<Integer, List<int[]>> scanlineFillRanges = new HashMap<>();
 
-    for (Map.Entry<Double, TreeSet<Double>> entry : scanlineIntersections.entrySet()) {
+    for (Map.Entry<Double, List<Double>> entry : scanlineIntersections.entrySet()) {
       double y = entry.getKey();
-      TreeSet<Double> xIntercepts = entry.getValue();
+      List<Double> xIntercepts = entry.getValue();
+      Collections.sort(xIntercepts);
       List<int[]> ranges = new ArrayList<>();
 
       Iterator<Double> it = xIntercepts.iterator();
@@ -1543,10 +1554,10 @@ public class Rasterization {
       for (int[] range : entry.getValue()) {
         if (range.length == 1) {
           // A scanline with an odd number of intercepts leaves an unpaired one, burned as a single
-          // pixel. Vertical edges keep their x-intercept unfiltered, so an edge touching only at
-          // the extent maximum lands one past the grid. Discard it rather than folding it onto the
-          // edge pixel: unlike the point path there is no per-cell intersection test here, so
-          // folding would burn a pixel the polygon does not reach.
+          // pixel. The rings of a polygon give a scanline an even number, so none is expected.
+          // One at the extent maximum lands one past the grid. Discard it rather than folding it
+          // onto the edge pixel: unlike the point path there is no per-cell intersection test
+          // here, so folding would burn a pixel the polygon does not reach.
           if (range[0] >= 0 && range[0] < width) {
             params.burn(range[0], y, value);
           }
