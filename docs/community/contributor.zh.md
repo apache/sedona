@@ -28,6 +28,12 @@ Sedona 收到了来自社区的诸多帮助。本页列出了 Apache Sedona 的 
 
 当社区认为某位 committer 能够至少负责本项目的一个主要组件时，他/她会被晋升为 PMC 成员。
 
+### PMC 主席
+
+当前 PMC 主席（PMC Chair）为 Jia Yu（[jiayuasu](https://github.com/jiayuasu)，`jiayu@apache.org`）。
+
+### PMC 成员
+
 当前 Sedona PMC 成员如下：
 
 |         姓名         |  GitHub ID   |        Apache ID        |
