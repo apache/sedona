@@ -269,13 +269,16 @@ public class FunctionEditorsTest extends RasterTestBase {
         };
     assertArrayEquals(expected, actual, 0.1d);
 
-    // Polygon
+    // Polygon. In pixels it is the triangle (0, 0), (5, 5), (3, 0), and the raster ends at x = 4.
+    // The centre of pixel (3, 2), at (3.5, 2.5), is inside it: the right edge crosses that row's
+    // centre line at x = 4. That intercept is at the raster's edge and used to be dropped, which
+    // left the pixel out (GH-3595).
     geom = Constructors.geomFromWKT("POLYGON((1 -1, 3 -3, 6 -6, 4 -1, 1 -1))", 0);
     raster = PixelFunctionEditors.setValues(emptyRaster, 1, geom, 255, false);
     actual = MapAlgebra.bandAsArray(raster, 1);
     expected =
         new double[] {
-          255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 0.0, 0.0, 0.0, 0.0,
+          255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0,
           255.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         };
     assertArrayEquals(expected, actual, 0.1d);

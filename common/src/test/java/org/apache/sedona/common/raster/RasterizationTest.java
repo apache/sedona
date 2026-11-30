@@ -488,9 +488,10 @@ public class RasterizationTest extends RasterTestBase {
 
   @Test
   public void testUnpairedInterceptPastGridIsDiscardedNotFolded() throws Exception {
-    // The bottom scanline of this triangle touches only at x == 2, on a 2px wide raster. The
-    // vertical edge leaves an unpaired intercept one past the grid; folding it onto the edge pixel
-    // would burn a pixel the polygon never reaches, so it has to be discarded.
+    // The bottom scanline of this triangle touches only at x == 2, on a 2px wide raster. The two
+    // edges that end there give it two intercepts at x == 2, one past the grid, and there is no
+    // pixel centre between them. Folding an intercept there onto the edge pixel would burn a pixel
+    // the polygon never reaches.
     GridCoverage2D testRaster =
         RasterConstructors.makeEmptyRaster(1, "D", 2, 2, 0, 2, 1, -1, 0, 0, 0);
     Geometry zone = wktReader.read("POLYGON ((1 1, 2 1, 2 0.5, 1 1))");
@@ -2842,23 +2843,27 @@ public class RasterizationTest extends RasterTestBase {
   /**
    * The band of a {@link #squarePixels} raster in which a pixel is 1 when its centre is inside the
    * polygon and 0 when it is outside, which is what a polygon burns without allTouched. A pixel
-   * whose centre is on the polygon's outline is -1: the rule does not say whether it is burned.
+   * whose centre is on the polygon's outline, or within a millionth of a pixel of it, is -1: the
+   * rule does not say whether it is burned.
    */
   private static double[] pixelsWithTheirCentreInside(
       Polygon polygon, int size, double left, double top, double pixel, boolean bottomUp) {
     IndexedPointInAreaLocator locator = new IndexedPointInAreaLocator(polygon);
+    Geometry outline = polygon.getBoundary();
     double[] band = new double[size * size];
     for (int row = 0; row < size; row++) {
       // Row 0 of a bottom-up raster is its lowest one.
       int rowFromTop = bottomUp ? size - 1 - row : row;
       for (int col = 0; col < size; col++) {
-        int location =
-            locator.locate(
-                new Coordinate(
-                    worldCoordinate(left, pixel, col + 0.5),
-                    worldCoordinate(top, -pixel, rowFromTop + 0.5)));
-        band[row * size + col] =
-            location == Location.BOUNDARY ? -1 : location == Location.INTERIOR ? 1 : 0;
+        Coordinate centre =
+            new Coordinate(
+                worldCoordinate(left, pixel, col + 0.5),
+                worldCoordinate(top, -pixel, rowFromTop + 0.5));
+        if (outline.distance(polygon.getFactory().createPoint(centre)) < 1e-6 * pixel) {
+          band[row * size + col] = -1;
+        } else {
+          band[row * size + col] = locator.locate(centre) == Location.INTERIOR ? 1 : 0;
+        }
       }
     }
     return band;
@@ -3010,21 +3015,104 @@ public class RasterizationTest extends RasterTestBase {
         70, RasterBandAccessors.getZonalStats(raster, polygon, 1, "count", false, false), 0d);
   }
 
+  // The intercepts of a scanline (GH-3595). The edges of a ring cross a scanline an even number of
+  // times, counting a vertex on it once where the outline passes through and twice or not at all
+  // where it turns back, and the pixels between the first and the second crossing, the third and
+  // the fourth, and so on, are inside. That takes every intercept: a scanline that loses one is
+  // left with an unpaired intercept, which was burned as the single pixel it falls in, and with
+  // its pixels after that unburned.
+
+  @Test
+  public void testPolygonVertexOnAScanlineAtTheEdgeOfItsWindow() throws Exception {
+    // The vertex (10, 1.5) is on the scanline of a row and on the right edge of the polygon's
+    // window on the larger raster. The intercept of the edge that ends there was dropped for being
+    // at that edge, and the polygon lost (4,4) and (5,4) of the four pixels it has in the columns
+    // and rows of the smaller raster, which ends at x = 6. GDAL 3.12.1 burns the four on both.
+    Geometry polygon = wktReader.read("POLYGON ((2.5 1, 10 1.5, 6.5 3.75, 2.5 1))");
+    GridCoverage2D tile = RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 6, 1, -1, 0, 0, 0);
+    GridCoverage2D larger =
+        RasterConstructors.makeEmptyRaster(1, "d", 18, 18, -6, 12, 1, -1, 0, 0, 0);
+    double[] onTile = burn(polygon, tile, false);
+    double[] onLarger = burn(polygon, larger, false);
+    for (int row = 0; row < 6; row++) {
+      for (int col = 0; col < 6; col++) {
+        boolean inside = (row == 3 && col == 5) || (row == 4 && col >= 3);
+        String label = "pixel (" + col + ", " + row + ")";
+        Assert.assertEquals(label, inside ? 1d : 0d, onTile[row * 6 + col], 0d);
+        Assert.assertEquals(label, inside ? 1d : 0d, onLarger[(row + 6) * 18 + col + 6], 0d);
+      }
+    }
+    assertBurnsThePixelsWithTheirCentreInside((Polygon) polygon, 18, -6, 12, 1);
+
+    // On a raster of one arc second the vertex (37, 22.5) of this polygon is in the same place.
+    // The double nearest to its y is a little before the centre line of row 22, so the edge that
+    // ends in it does not reach that scanline, and the edge that starts in it crosses the scanline
+    // at the edge of the window.
+    assertBurnsThePixelsWithTheirCentreInside(
+        (Polygon)
+            wktReader.read(
+                "POLYGON ((-122.49416666666667 47.24201388888889,"
+                    + " -122.49784722222222 47.24715277777778,"
+                    + " -122.49006944444444 47.24611111111111, -122.48972222222223 47.24375,"
+                    + " -122.49416666666667 47.24201388888889))"),
+        40,
+        -122.5,
+        47.25,
+        0.000277777777777778);
+  }
+
+  @Test
+  public void testPolygonWhoseOutlineTurnsBackOnAScanline() throws Exception {
+    // The two edges that meet in a lowest vertex both end on its scanline, at the same x. Kept as
+    // a set, their intercepts were one, and that one was burned as the pixel the vertex falls in:
+    // (2, 5) for this triangle, which covers no pixel centre. 0.3 / 0.1 is 2.9999999999999996, so
+    // that pixel is even in the column before the triangle.
+    GridCoverage2D tenths =
+        RasterConstructors.makeEmptyRaster(1, "d", 8, 8, 0, 0, 0.1, -0.1, 0, 0, 0);
+    Assert.assertEquals(
+        0,
+        countBurned(
+            burn(
+                wktReader.read("POLYGON ((0.3 -0.55, 0.3 -0.5, 0.4 -0.5, 0.3 -0.55))"),
+                tenths,
+                false)));
+    // The lowest vertex of this polygon is at row 37.5 of pixels of 30, and burned a pixel of row
+    // 37.
+    assertBurnsThePixelsWithTheirCentreInside(
+        polygonFromTopLeft(0, 3000, 1064, 1125, 501, 1045, 74, 882, 368, 91, 934, 655),
+        40,
+        0,
+        3000,
+        30);
+    // The lowest vertex of the hole is at row 15.5. With its two intercepts as one, the scanline
+    // had three, and the pixels of row 15 after the hole were left out.
+    Polygon withHole =
+        (Polygon)
+            wktReader.read(
+                "POLYGON ((226 61, 60 368, 298 335, 226 61),"
+                    + " (228 249, 186 245, 200 272, 228 249))");
+    assertBurnsThePixelsWithTheirCentreInside(withHole, 40, 0, 400, 10);
+  }
+
   @Test
   public void testPolygonsWithRoundCoordinatesBurnThePixelsWithTheirCentreInside()
       throws Exception {
-    // Convex polygons with whole-number vertices, on grids whose pixel does not divide them and
-    // on grids with northings of ten million and more. A vertex on the centre line of a row is
-    // left out: what the fill does with it is another matter (GH-3595).
+    // Convex polygons with vertices on a lattice of round numbers: whole numbers on grids whose
+    // pixel does not divide them and on grids with northings of ten million and more, tenths on
+    // pixels of 10, and quarter pixels, where many vertices are on the centre line of a row.
+    // Each row is left, top, pixel and the step of the lattice.
     double[][] grids = {
-      {0, 3000, 30},
-      {500000, 4649000, 30},
-      {0, 4000, 100},
-      {0, 280, 7},
-      {0, 400, 10},
-      {0, 11000000, 10},
-      {0, 11000000, 30},
-      {300000, 13800640, 100}
+      {0, 3000, 30, 1},
+      {500000, 4649000, 30, 1},
+      {0, 4000, 100, 1},
+      {0, 280, 7, 1},
+      {0, 400, 10, 1},
+      {0, 11000000, 10, 1},
+      {0, 11000000, 30, 1},
+      {300000, 13800640, 100, 1},
+      {500000, 4649000, 10, 0.1},
+      {0, 40, 1, 0.25},
+      {0, 4, 0.1, 0.025}
     };
     int size = 40;
     GeometryFactory factory = new GeometryFactory();
@@ -3033,17 +3121,18 @@ public class RasterizationTest extends RasterTestBase {
       double left = grid[0];
       double top = grid[1];
       double pixel = grid[2];
+      double step = grid[3];
+      int stepsAcross = (int) Math.round((size - 4) * pixel / step);
       int polygons = 0;
       while (polygons < 150) {
         Coordinate[] vertices = new Coordinate[3 + random.nextInt(4)];
         for (int i = 0; i < vertices.length; i++) {
-          long down = Math.round(pixel * (2 + random.nextDouble() * (size - 4)));
-          if (2 * down % (long) pixel == 0 && 2 * down % (2 * (long) pixel) != 0) {
-            down++;
-          }
           vertices[i] =
               new Coordinate(
-                  left + Math.round(pixel * (2 + random.nextDouble() * (size - 4))), top - down);
+                  worldCoordinate(
+                      worldCoordinate(left, pixel, 2), step, random.nextInt(stepsAcross + 1)),
+                  worldCoordinate(
+                      worldCoordinate(top, -pixel, 2), -step, random.nextInt(stepsAcross + 1)));
         }
         Geometry hull = factory.createMultiPointFromCoords(vertices).convexHull();
         if (hull instanceof Polygon && hull.getArea() >= 4 * pixel * pixel) {
