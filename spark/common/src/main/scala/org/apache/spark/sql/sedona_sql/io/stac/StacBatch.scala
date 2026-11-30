@@ -391,21 +391,18 @@ case class StacBatch(
         if (extentNode.isMissingNode) {
           false
         } else {
-          val bbox = extentNode
+          // A bounding box of an extent has four values, or six with an elevation: the minimum
+          // of every dimension and then the maximum of every dimension, as the bbox of a
+          // GeoParquet column. The filter reads the X and Y bounds of either, and keeps a
+          // collection whose bounding box has another number of values.
+          val bboxes = extentNode
             .elements()
             .asScala
-            .map { bboxNode =>
-              val minX = bboxNode.get(0).asDouble()
-              val minY = bboxNode.get(1).asDouble()
-              val maxX = bboxNode.get(2).asDouble()
-              val maxY = bboxNode.get(3).asDouble()
-              (minX, minY, maxX, maxY)
-            }
+            .map(_.elements().asScala.map(_.asDouble()).toList)
             .toList
 
-          !bbox.exists { case (minX, minY, maxX, maxY) =>
+          !bboxes.exists { bbox =>
             val geometryTypes = Seq("Polygon")
-            val bbox = Seq(minX, minY, maxX, maxY)
 
             val geometryFieldMetaData = GeometryFieldMetaData(
               encoding = "WKB",
