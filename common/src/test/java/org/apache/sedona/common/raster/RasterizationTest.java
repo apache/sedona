@@ -131,10 +131,15 @@ public class RasterizationTest extends RasterTestBase {
         metadata_neg,
         false);
 
-    // horizontal line
+    // Line tests: without allTouched a line burns cells between the cells of its vertices, and a
+    // vertex on a grid line is in the cell after it in pixel order, right of it and, on this
+    // north-up raster, below it. The extent is the cells from the one that holds the line's
+    // smallest pixel coordinates to the one that holds its largest.
+
+    // horizontal line along a row line: the two cells of its ends, in the row below the line
     String wktLine = "LINESTRING (5.0 2.0, 6.0 2.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {5.0, 6.0, 1.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 7.0, 1.0, 2.0}, testRaster, metadata, false);
 
     // horizontal line at the top-left edge
     wktLine = "LINESTRING (4.0 4.0, 5.5 4.0)";
@@ -146,30 +151,29 @@ public class RasterizationTest extends RasterTestBase {
     validateRasterizeGeomExtent(
         wktLine, new double[] {6.0, 8.0, 3.0, 4.0}, testRaster, metadata, false);
 
-    // horizontal line at the bottom edge
+    // horizontal line at the bottom edge, the raster's last row line: its cells are below the
+    // raster
     wktLine = "LINESTRING (4.0 0.0, 8.0 0.0)";
-    validateRasterizeGeomExtent(
-        wktLine, new double[] {4.0, 8.0, 0.0, 1.0}, testRaster, metadata, false);
+    validateRasterizeGeomExtent(wktLine, null, testRaster, metadata, false);
 
-    // vertical line
+    // vertical line along a column line: the cells right of the line, and both rows of its ends
     wktLine = "LINESTRING (5.0 2.0, 5.0 3.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {4.0, 6.0, 2.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 6.0, 1.0, 3.0}, testRaster, metadata, false);
 
-    // vertical line at the right edge
+    // vertical line at the right edge, the raster's last column line
     wktLine = "LINESTRING (8.0 0.0, 8.0 3.5)";
-    validateRasterizeGeomExtent(
-        wktLine, new double[] {7.0, 8.0, 0.0, 4.0}, testRaster, metadata, false);
+    validateRasterizeGeomExtent(wktLine, null, testRaster, metadata, false);
 
     // vertical line at the left edge
     wktLine = "LINESTRING (4.0 0.0, 4.0 3.5)";
     validateRasterizeGeomExtent(
         wktLine, new double[] {4.0, 5.0, 0.0, 4.0}, testRaster, metadata, false);
 
-    // diagonal line
+    // diagonal line between two grid corners: the cells after each corner
     wktLine = "LINESTRING (5.0 2.0, 6.0 3.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {5.0, 6.0, 2.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 7.0, 1.0, 3.0}, testRaster, metadata, false);
 
     // point tests: a point burns exactly the one cell that contains it under GDAL's half-open
     // rule, so its extent is that cell. On a grid corner that is the cell after both lines
@@ -264,45 +268,46 @@ public class RasterizationTest extends RasterTestBase {
         metadata_neg,
         false);
 
-    // horizontal line
+    // Line tests: as on the north-up raster, with a vertex on a row line in the cell above it,
+    // which is the cell after the line in the pixel order of a bottom-up raster.
+
+    // horizontal line along a row line: the two cells of its ends, in the row above the line
     String wktLine = "LINESTRING (5.0 2.0, 6.0 2.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {5.0, 6.0, 1.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 7.0, 2.0, 3.0}, testRaster, metadata, false);
 
-    // horizontal line at the upper left edge
+    // horizontal line at the upper left edge, the raster's last row line: its cells are above
+    // the raster
     wktLine = "LINESTRING (4.0 4.0, 5.5 4.0)";
-    validateRasterizeGeomExtent(
-        wktLine, new double[] {4.0, 6.0, 3.0, 4.0}, testRaster, metadata, false);
+    validateRasterizeGeomExtent(wktLine, null, testRaster, metadata, false);
 
     // horizontal line at the top-right edge
     wktLine = "LINESTRING (6.5 4.0, 8.0 4.0)";
-    validateRasterizeGeomExtent(
-        wktLine, new double[] {6.0, 8.0, 3.0, 4.0}, testRaster, metadata, false);
+    validateRasterizeGeomExtent(wktLine, null, testRaster, metadata, false);
 
-    // horizontal line at the bottom edge
+    // horizontal line at the bottom edge, the raster's first row line
     wktLine = "LINESTRING (4.0 0.0, 8.0 0.0)";
     validateRasterizeGeomExtent(
         wktLine, new double[] {4.0, 8.0, 0.0, 1.0}, testRaster, metadata, false);
 
-    // vertical line
+    // vertical line along a column line: the cells right of the line, and both rows of its ends
     wktLine = "LINESTRING (5.0 2.0, 5.0 3.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {4.0, 6.0, 2.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 6.0, 2.0, 4.0}, testRaster, metadata, false);
 
-    // vertical line at the right edge
+    // vertical line at the right edge, the raster's last column line
     wktLine = "LINESTRING (8.0 0.0, 8.0 3.5)";
-    validateRasterizeGeomExtent(
-        wktLine, new double[] {7.0, 8.0, 0.0, 4.0}, testRaster, metadata, false);
+    validateRasterizeGeomExtent(wktLine, null, testRaster, metadata, false);
 
     // vertical line at the left edge
     wktLine = "LINESTRING (4.0 0.0, 4.0 3.5)";
     validateRasterizeGeomExtent(
         wktLine, new double[] {4.0, 5.0, 0.0, 4.0}, testRaster, metadata, false);
 
-    // diagonal line
+    // diagonal line between two grid corners: the cells after each corner
     wktLine = "LINESTRING (5.0 2.0, 6.0 3.0)";
     validateRasterizeGeomExtent(
-        wktLine, new double[] {5.0, 6.0, 2.0, 3.0}, testRaster, metadata, false);
+        wktLine, new double[] {5.0, 7.0, 2.0, 4.0}, testRaster, metadata, false);
 
     // point tests: a point burns exactly the one cell that contains it under GDAL's half-open
     // rule, so its extent is that cell. On a grid corner that is the cell after both lines
@@ -504,25 +509,35 @@ public class RasterizationTest extends RasterTestBase {
 
   @Test
   public void testLineTraversalDirectionIndependence() throws ParseException, FactoryException {
-    // Rasterizing a segment must not depend on which endpoint comes first. This segment has slope
-    // -5 and passes exactly through the lattice points (2, 15) and (3, 10); at those corners the
-    // traversal must burn only the two cells the segment crosses, identically in both directions.
+    // With allTouched, rasterizing a segment must not depend on which endpoint comes first. This
+    // segment has slope -5 and passes exactly through the lattice points (2, 15) and (3, 10); the
+    // traversal burns the same cells at those corners in both directions.
     GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 0, 20, 1, -1, 0, 0, 0);
     Geometry forward = Constructors.geomFromWKT("LINESTRING (1.25 18.75, 3.75 6.25)", 0);
     Geometry reverse = Constructors.geomFromWKT("LINESTRING (3.75 6.25, 1.25 18.75)", 0);
-    double[] a =
-        MapAlgebra.bandAsArray(
-            RasterConstructors.asRaster(forward, raster, "d", false, 1d, 0d, false), 1);
-    double[] b =
-        MapAlgebra.bandAsArray(
-            RasterConstructors.asRaster(reverse, raster, "d", false, 1d, 0d, false), 1);
-    Assert.assertArrayEquals(a, b, 0d);
+    Assert.assertArrayEquals(burn(forward, raster, true), burn(reverse, raster, true), 0d);
+
+    // Without allTouched the two directions differ, as in GDAL, which walks the integer line
+    // between the cells (1,1) and (3,13) from the line's last point: after three of the twelve rows
+    // that line is exactly between two columns, and after nine again, and it stays in the column
+    // it comes from.
+    assertBurnedCells(
+        raster,
+        forward,
+        false,
+        "(1,1) (1,2) (1,3) (2,4) (2,5) (2,6) (2,7) (2,8) (2,9) (3,10) (3,11) (3,12) (3,13)");
+    assertBurnedCells(
+        raster,
+        reverse,
+        false,
+        "(1,1) (1,2) (1,3) (1,4) (2,5) (2,6) (2,7) (2,8) (2,9) (2,10) (3,11) (3,12) (3,13)");
   }
 
   @Test
   public void testLineTraversalCornerCrossingSymmetry() throws ParseException, FactoryException {
-    // North-up raster with unit pixels, so integer world coordinates land on grid corners.
+    // North-up raster with unit pixels, so integer world coordinates land on grid corners. The
+    // traversal of a line with allTouched burns the same cells in both directions.
     GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 0, 20, 1, -1, 0, 0, 0);
 
@@ -571,8 +586,9 @@ public class RasterizationTest extends RasterTestBase {
   public void testLineEndpointOnGridLineBurnsOnlyCrossedCells()
       throws ParseException, FactoryException {
     // GH-3120: the segment's end vertex (3.8 3.0) sits exactly on the horizontal grid line y = 3.
-    // The row below is touched only at that single point, so it must not be burned; GDAL
-    // (rasterio all_touched) agrees. The reversed segment must burn the identical set.
+    // With allTouched the row below is touched only at that single point, the segment's last in
+    // pixel order, so it must not be burned; GDAL (rasterio all_touched) agrees. The reversed
+    // segment must burn the identical set.
     GridCoverage2D raster = unitGrid6x6();
     double[] expected = {
       0, 0, 0, 0, 0, 0,
@@ -582,8 +598,8 @@ public class RasterizationTest extends RasterTestBase {
       0, 0, 0, 0, 0, 0,
       0, 0, 0, 0, 0, 0,
     };
-    assertRasterizedGrid(raster, "LINESTRING (1.5 4.5, 3.8 3.0)", expected);
-    assertRasterizedGrid(raster, "LINESTRING (3.8 3.0, 1.5 4.5)", expected);
+    assertRasterizedGrid(raster, "LINESTRING (1.5 4.5, 3.8 3.0)", true, expected);
+    assertRasterizedGrid(raster, "LINESTRING (3.8 3.0, 1.5 4.5)", true, expected);
 
     // Leaving the grid line instead of arriving at it: the start vertex's row has positive-length
     // overlap and is burned, and only that side of the line.
@@ -595,29 +611,37 @@ public class RasterizationTest extends RasterTestBase {
       0, 0, 0, 0, 1, 0,
       0, 0, 0, 0, 0, 0,
     };
-    assertRasterizedGrid(raster, "LINESTRING (3.8 3.0, 4.5 1.6)", expectedLeaving);
-    assertRasterizedGrid(raster, "LINESTRING (4.5 1.6, 3.8 3.0)", expectedLeaving);
+    assertRasterizedGrid(raster, "LINESTRING (3.8 3.0, 4.5 1.6)", true, expectedLeaving);
+    assertRasterizedGrid(raster, "LINESTRING (4.5 1.6, 3.8 3.0)", true, expectedLeaving);
+
+    // Without allTouched the vertex is in the cell after the grid line, (3,3), whichever side the
+    // segment comes from, and the segment burns the integer line between that cell and the cell
+    // of its other end, as GDAL does.
+    assertLineCells(raster, "LINESTRING (1.5 4.5, 3.8 3.0)", "(1,1) (2,2) (3,3)");
+    assertLineCells(raster, "LINESTRING (3.8 3.0, 1.5 4.5)", "(1,1) (2,2) (3,3)");
+    assertLineCells(raster, "LINESTRING (3.8 3.0, 4.5 1.6)", "(3,3) (4,4)");
+    assertLineCells(raster, "LINESTRING (4.5 1.6, 3.8 3.0)", "(3,3) (4,4)");
   }
 
   @Test
   public void testLineEndingAtLatticeCornerDoesNotStreak() throws ParseException, FactoryException {
     // GH-3120: this slope -1 segment ends exactly on the lattice corner (3, 3). The floor()-derived
     // end cell used to sit diagonally off the traversal's path, so the termination check never
-    // fired and the walk burned an anti-diagonal streak across the raster. Only the two cells the
-    // segment passes through may be burned, in both directions.
+    // fired and the walk burned an anti-diagonal streak across the raster. With allTouched the
+    // walk burns the two cells the segment passes through and the cell after the corner (2, 2)
+    // that it crosses between them, in both directions, as GDAL does.
     GridCoverage2D raster = unitGrid6x6();
-    double[] expected = {
-      0, 0, 0, 0, 0, 0,
-      0, 0, 0, 0, 0, 0,
-      0, 0, 0, 0, 0, 0,
-      0, 0, 1, 0, 0, 0,
-      0, 1, 0, 0, 0, 0,
-      0, 0, 0, 0, 0, 0,
-    };
-    assertRasterizedGrid(raster, "LINESTRING (1.5 1.5, 3.0 3.0)", expected);
-    assertRasterizedGrid(raster, "LINESTRING (3.0 3.0, 1.5 1.5)", expected);
+    assertAllTouchedLine(
+        raster, "LINESTRING (1.5 1.5, 3.0 3.0)", new int[][] {{2, 3}, {1, 4}, {2, 4}});
 
-    // A segment contained in one cell that ends on the cell's corner burns only that cell.
+    // Without allTouched the end on the corner is in the cell after it, (3,3), and the segment
+    // burns the integer line between that cell and (1,4): three cells, the middle one in the row
+    // of the line's last point.
+    assertLineCells(raster, "LINESTRING (1.5 1.5, 3.0 3.0)", "(2,3) (3,3) (1,4)");
+    assertLineCells(raster, "LINESTRING (3.0 3.0, 1.5 1.5)", "(3,3) (1,4) (2,4)");
+
+    // A segment contained in one cell that ends on the cell's corner burns only that cell with
+    // allTouched, and the cell after the corner as well without it.
     double[] expectedSingle = {
       0, 0, 0, 0, 0, 0,
       0, 0, 0, 0, 0, 0,
@@ -626,7 +650,8 @@ public class RasterizationTest extends RasterTestBase {
       0, 0, 0, 0, 0, 0,
       0, 0, 0, 0, 0, 0,
     };
-    assertRasterizedGrid(raster, "LINESTRING (2.2 2.2, 3.0 3.0)", expectedSingle);
+    assertRasterizedGrid(raster, "LINESTRING (2.2 2.2, 3.0 3.0)", true, expectedSingle);
+    assertLineCells(raster, "LINESTRING (2.2 2.2, 3.0 3.0)", "(2,3) (3,3)");
   }
 
   @Test
@@ -792,16 +817,12 @@ public class RasterizationTest extends RasterTestBase {
     };
     assertRasterizedGrid(raster, "LINESTRING (-1 2.5, 7 2.5)", row3);
     assertRasterizedGrid(raster, "LINESTRING (7 2.5, -1 2.5)", row3);
-    double[] diagonal = {
-      0, 0, 0, 0, 0, 1,
-      0, 0, 0, 0, 1, 0,
-      0, 0, 0, 1, 0, 0,
-      0, 0, 1, 0, 0, 0,
-      0, 1, 0, 0, 0, 0,
-      1, 0, 0, 0, 0, 0,
-    };
-    assertRasterizedGrid(raster, "LINESTRING (-1 -1, 7 7)", diagonal);
-    assertRasterizedGrid(raster, "LINESTRING (7 7, -1 -1)", diagonal);
+    // This one runs through grid corners all the way, and passes through the cells of one
+    // diagonal. Its ends are in the cells after the corners they are on, (-1,7) and (7,-1), and
+    // the integer line between those, which is what a line burns without allTouched, is the
+    // diagonal beside it. GDAL burns the same five cells.
+    assertLineCells(raster, "LINESTRING (-1 -1, 7 7)", "(5,1) (4,2) (3,3) (2,4) (1,5)");
+    assertLineCells(raster, "LINESTRING (7 7, -1 -1)", "(5,1) (4,2) (3,3) (2,4) (1,5)");
     // A middle segment with both vertices outside, between two that end inside.
     double[] zigzag = {
       0, 0, 0, 0, 0, 0,
@@ -824,19 +845,24 @@ public class RasterizationTest extends RasterTestBase {
     Assert.assertArrayEquals(
         new double[] {1, 1, 1, 1, 1, 1}, MapAlgebra.bandAsArray(cropped, 1), 0d);
 
-    // Meeting the raster only at a corner, or only along a far edge, still burns nothing.
+    // Meeting the raster only at its last corner, or only along a far edge, still burns nothing.
     double[] nothing = new double[36];
-    assertRasterizedGrid(raster, "LINESTRING (-1 5, 1 7)", nothing);
     assertRasterizedGrid(raster, "LINESTRING (5 -1, 7 1)", nothing);
     assertRasterizedGrid(raster, "LINESTRING (6 -1, 6 7)", nothing);
     assertRasterizedGrid(raster, "LINESTRING (-1 0, 7 0)", nothing);
+    // This segment meets the raster only at its first corner, and burns nothing with allTouched.
+    // Without it, its ends are in the cells (-1,1) and (1,-1), and the integer line between them
+    // has the raster's first cell, as in GDAL.
+    assertRasterizedGrid(raster, "LINESTRING (-1 5, 1 7)", true, nothing);
+    assertLineCells(raster, "LINESTRING (-1 5, 1 7)", "(0,0)");
   }
 
   @Test
   public void testClippedLineKeepsItsSideOfAGridLine() throws ParseException, FactoryException {
     // GH-3255: inside the raster this line runs strictly above y = 3 until its last point. Where it
     // crosses the raster's left edge, y rounds to exactly 3 in double precision; taking that
-    // rounded point as the start used to move the line to the row below.
+    // rounded point as the start used to move the line to the row below. With allTouched a line
+    // burns the cells it passes through.
     GridCoverage2D raster = unitGrid6x6();
     double[] rowAbove = new double[36];
     rowAbove[2 * 6] = 1;
@@ -844,54 +870,86 @@ public class RasterizationTest extends RasterTestBase {
     rowBelow[3 * 6] = 1;
     String above = Double.toString(Math.nextUp(3.0));
     String below = Double.toString(Math.nextDown(3.0));
-    assertRasterizedGrid(raster, "LINESTRING (-1 " + above + ", 1 3.0)", rowAbove);
-    assertRasterizedGrid(raster, "LINESTRING (1 3.0, -1 " + above + ")", rowAbove);
-    assertRasterizedGrid(raster, "LINESTRING (-1 " + below + ", 1 3.0)", rowBelow);
-    assertRasterizedGrid(raster, "LINESTRING (1 3.0, -1 " + below + ")", rowBelow);
+    assertRasterizedGrid(raster, "LINESTRING (-1 " + above + ", 1 3.0)", true, rowAbove);
+    assertRasterizedGrid(raster, "LINESTRING (1 3.0, -1 " + above + ")", true, rowAbove);
+    assertRasterizedGrid(raster, "LINESTRING (-1 " + below + ", 1 3.0)", true, rowBelow);
+    assertRasterizedGrid(raster, "LINESTRING (1 3.0, -1 " + below + ")", true, rowBelow);
     // Exactly on the grid line, the half-open row after it.
-    assertRasterizedGrid(raster, "LINESTRING (-1 3.0, 1 3.0)", rowBelow);
+    assertRasterizedGrid(raster, "LINESTRING (-1 3.0, 1 3.0)", true, rowBelow);
+
+    // Without allTouched a segment is not clipped. It burns the integer line between the cells of
+    // its two ends: (1,3), the cell after the grid line that one end is on, and (-1,2) or (-1,3).
+    // From (-1,2) the line changes rows, and where depends on the end it is walked from.
+    assertLineCells(raster, "LINESTRING (-1 " + above + ", 1 3.0)", "(0,3) (1,3)");
+    assertLineCells(raster, "LINESTRING (1 3.0, -1 " + above + ")", "(0,2) (1,3)");
+    assertLineCells(raster, "LINESTRING (-1 " + below + ", 1 3.0)", "(0,3) (1,3)");
+    assertLineCells(raster, "LINESTRING (1 3.0, -1 " + below + ")", "(0,3) (1,3)");
+    assertLineCells(raster, "LINESTRING (-1 3.0, 1 3.0)", "(0,3) (1,3)");
   }
 
   @Test
   public void testLineWithExtremeFiniteEndpoints() throws FactoryException {
     // GH-3255: the difference of these endpoints overflows in double precision. They are valid
-    // coordinates, and the line still crosses the raster along one row or one column.
+    // coordinates, and the line still crosses the raster along one row or one column, which it
+    // burns with allTouched.
     GridCoverage2D raster = unitGrid6x6();
     GeometryFactory factory = new GeometryFactory();
-    for (boolean allTouched : new boolean[] {false, true}) {
-      double[] band = burn(line(factory, -1e308, 2.5, 1e308, 2.5), raster, allTouched);
-      double[] reversed = burn(line(factory, 1e308, 2.5, -1e308, 2.5), raster, allTouched);
-      double[] column = burn(line(factory, 2.5, -1e308, 2.5, 1e308), raster, allTouched);
-      for (int i = 0; i < 6; i++) {
-        Assert.assertEquals(1d, band[3 * 6 + i], 0d);
-        Assert.assertEquals(1d, column[i * 6 + 2], 0d);
-      }
-      Assert.assertEquals(6, Arrays.stream(band).filter(v -> v != 0).count());
-      Assert.assertEquals(6, Arrays.stream(column).filter(v -> v != 0).count());
-      Assert.assertArrayEquals(band, reversed, 0d);
+    double[] expectedRow = new double[36];
+    double[] expectedColumn = new double[36];
+    for (int i = 0; i < 6; i++) {
+      expectedRow[3 * 6 + i] = 1;
+      expectedColumn[i * 6 + 2] = 1;
     }
+    Assert.assertArrayEquals(
+        expectedRow, burn(line(factory, -1e308, 2.5, 1e308, 2.5), raster, true), 0d);
+    Assert.assertArrayEquals(
+        expectedRow, burn(line(factory, 1e308, 2.5, -1e308, 2.5), raster, true), 0d);
+    Assert.assertArrayEquals(
+        expectedColumn, burn(line(factory, 2.5, -1e308, 2.5, 1e308), raster, true), 0d);
+
+    // Without allTouched a segment burns the integer line between the cells of its two ends, which
+    // is found without walking the cells outside the raster: here from 2^40 cells away.
+    double far = 0x1p40;
+    Assert.assertArrayEquals(
+        expectedRow, burn(line(factory, -far, 2.5, far, 2.5), raster, false), 0d);
+    Assert.assertArrayEquals(
+        expectedColumn, burn(line(factory, 2.5, far, 2.5, -far), raster, false), 0d);
+    // A segment with an end 2^60 cells or more from the raster is skipped. GDAL skips one with an
+    // end beyond the range of an int.
+    Assert.assertEquals(
+        0, countBurned(burn(line(factory, -1e308, 2.5, 1e308, 2.5), raster, false)));
   }
 
   @Test
   public void testLineOnDecimalGridLines() throws ParseException, FactoryException {
     // GH-3256: a coordinate is on a grid line when it is in decimal, as for points and extents.
     // (0.3 - 0.6) / -0.1 is 2.9999999999999996 in binary floating point, but 0.3 is the grid line
-    // 3 of this raster: the line ends on the corner (0.3, 0.3) and does not reach the row above.
+    // 3 of this raster: with allTouched the line ends on the corner (0.3, 0.3) and does not reach
+    // the row above.
     GridCoverage2D tenths =
         RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 0.6, 0.1, -0.1, 0, 0, 0);
     double[] oneCell = new double[36];
     oneCell[3 * 6 + 2] = 1;
-    assertRasterizedGrid(tenths, "LINESTRING (0.22 0.22, 0.3 0.3)", oneCell);
-    assertRasterizedGrid(tenths, "LINESTRING (0.3 0.3, 0.22 0.22)", oneCell);
-    Assert.assertArrayEquals(
-        oneCell, burn(wktReader.read("LINESTRING (0.22 0.22, 0.3 0.3)"), tenths, true), 0d);
+    assertRasterizedGrid(tenths, "LINESTRING (0.22 0.22, 0.3 0.3)", true, oneCell);
+    assertRasterizedGrid(tenths, "LINESTRING (0.3 0.3, 0.22 0.22)", true, oneCell);
+    // Without allTouched that end is in the cell after the corner, (3,3), and not in the row
+    // above it, where 2.9999999999999996 would put it.
+    assertLineCells(tenths, "LINESTRING (0.22 0.22, 0.3 0.3)", "(2,3) (3,3)");
+    assertLineCells(tenths, "LINESTRING (0.3 0.3, 0.22 0.22)", "(2,3) (3,3)");
 
     // 0.30000000000000004 is the next double above 0.3, and what 0.1 + 2 * 0.1 evaluates to. It is
-    // a different stored value, past the line: a line ending there reaches the next column.
+    // a different stored value, past the line: with allTouched a line ending there reaches the
+    // next column, and one ending at 0.3 does not.
     double[] twoCells = oneCell.clone();
     twoCells[3 * 6 + 3] = 1;
-    assertRasterizedGrid(tenths, "LINESTRING (0.22 0.25, 0.3 0.25)", oneCell);
-    assertRasterizedGrid(tenths, "LINESTRING (0.22 0.25, 0.30000000000000004 0.25)", twoCells);
+    assertRasterizedGrid(tenths, "LINESTRING (0.22 0.25, 0.3 0.25)", true, oneCell);
+    assertRasterizedGrid(
+        tenths, "LINESTRING (0.22 0.25, 0.30000000000000004 0.25)", true, twoCells);
+    // Without allTouched an end on the column line is in the column after it, as an end past the
+    // line is. An end at the double before 0.3 is in the column before.
+    assertLineCells(tenths, "LINESTRING (0.22 0.25, 0.3 0.25)", "(2,3) (3,3)");
+    assertLineCells(tenths, "LINESTRING (0.22 0.25, 0.30000000000000004 0.25)", "(2,3) (3,3)");
+    assertLineCells(tenths, "LINESTRING (0.22 0.25, " + Math.nextDown(0.3) + " 0.25)", "(2,3)");
 
     // 0.030000000000000002 is the next double above 0.03, a real crossing into column 3. The
     // double-precision quotient 0.030000000000000002 / 0.01 rounds to exactly 3, which used to stop
@@ -912,8 +970,13 @@ public class RasterizationTest extends RasterTestBase {
     beforeLine[1 * 6 + 2] = 1;
     double[] afterLine = new double[36];
     afterLine[1 * 6 + 3] = 1;
-    assertRasterizedGrid(offset, "LINESTRING (1000000.025 50.015, 1000000.03 50.015)", beforeLine);
-    assertRasterizedGrid(offset, "LINESTRING (1000000.03 50.015, 1000000.035 50.015)", afterLine);
+    assertRasterizedGrid(
+        offset, "LINESTRING (1000000.025 50.015, 1000000.03 50.015)", true, beforeLine);
+    assertRasterizedGrid(
+        offset, "LINESTRING (1000000.03 50.015, 1000000.035 50.015)", true, afterLine);
+    // Without allTouched the end on the line is in the column after it.
+    assertLineCells(offset, "LINESTRING (1000000.025 50.015, 1000000.03 50.015)", "(2,1) (3,1)");
+    assertLineCells(offset, "LINESTRING (1000000.03 50.015, 1000000.035 50.015)", "(3,1)");
   }
 
   @Test
@@ -1184,39 +1247,56 @@ public class RasterizationTest extends RasterTestBase {
 
     // A cropped output starts on a grid line of the reference raster, and no stored raster has the
     // corner 0.1 with a pixel size of 0.1: the output would report 0.10000000000000002 once stored,
-    // and the line on row line 2 of this raster would be before row line 1 of the output. The
-    // window of this line starts on row line 1, at 0.1, so the output starts a row earlier.
+    // and the line on row line 2 of this raster would be before row line 1 of the output. With
+    // allTouched the window of this line starts on row line 1, at 0.1, so the output starts a row
+    // earlier.
     GridCoverage2D fromZero =
         RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 0, 1, 0.1, 0, 0, 0);
     Geometry onRowLine2 = wktReader.read("LINESTRING (1.2 0.2, 4.5 0.2)");
-    for (boolean allTouched : new boolean[] {false, true}) {
-      GridCoverage2D cropped =
-          RasterConstructors.asRaster(onRowLine2, fromZero, "d", allTouched, 1d, 0d, true);
-      Assert.assertArrayEquals(
-          new double[] {1, 0, 4, 3, 1, 0.1},
-          Arrays.copyOf(RasterAccessors.metadata(cropped), 6),
-          0d);
-      Assert.assertTrue(keepsItsGridWhenStored(cropped));
-      // The line burns the last of the three rows.
-      double[] expected = new double[12];
-      Arrays.fill(expected, 8, 12, 1);
-      Assert.assertArrayEquals(expected, MapAlgebra.bandAsArray(cropped, 1), 0d);
-      Assert.assertEquals(
-          1, assertOutputsKeepTheirCellsWhenSerialized(fromZero, onRowLine2, allTouched));
-    }
-    // A column line is treated the same: 0.1 is the first column line after the origin here.
-    GridCoverage2D columns =
-        RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 6, 0.1, -1, 0, 0, 0);
-    Geometry onColumnLine2 = wktReader.read("LINESTRING (0.2 1.5, 0.2 4.5)");
     GridCoverage2D cropped =
-        RasterConstructors.asRaster(onColumnLine2, columns, "d", false, 1d, 0d, true);
+        RasterConstructors.asRaster(onRowLine2, fromZero, "d", true, 1d, 0d, true);
     Assert.assertArrayEquals(
-        new double[] {0, 5, 3, 4, 0.1, -1},
+        new double[] {1, 0, 4, 3, 1, 0.1}, Arrays.copyOf(RasterAccessors.metadata(cropped), 6), 0d);
+    Assert.assertTrue(keepsItsGridWhenStored(cropped));
+    // The line burns the last of the three rows.
+    double[] lastOfThreeRows = new double[12];
+    Arrays.fill(lastOfThreeRows, 8, 12, 1);
+    Assert.assertArrayEquals(lastOfThreeRows, MapAlgebra.bandAsArray(cropped, 1), 0d);
+    Assert.assertEquals(1, assertOutputsKeepTheirCellsWhenSerialized(fromZero, onRowLine2, true));
+
+    // Without allTouched the window of that line is row 2 alone. It starts at 0.2, a corner that a
+    // stored raster can have.
+    cropped = RasterConstructors.asRaster(onRowLine2, fromZero, "d", false, 1d, 0d, true);
+    Assert.assertArrayEquals(
+        new double[] {1, 0.2, 4, 1, 1, 0.1},
         Arrays.copyOf(RasterAccessors.metadata(cropped), 6),
         0d);
     Assert.assertTrue(keepsItsGridWhenStored(cropped));
-    Assert.assertEquals(
-        1, assertOutputsKeepTheirCellsWhenSerialized(columns, onColumnLine2, false));
+    Assert.assertArrayEquals(new double[] {1, 1, 1, 1}, MapAlgebra.bandAsArray(cropped, 1), 0d);
+    Assert.assertEquals(1, assertOutputsKeepTheirCellsWhenSerialized(fromZero, onRowLine2, false));
+    // The window of a line inside row 1 is that row, which starts at 0.1, so its output starts a
+    // row earlier as well and the line burns the second of two rows.
+    Geometry inRow1 = wktReader.read("LINESTRING (1.2 0.15, 4.5 0.15)");
+    cropped = RasterConstructors.asRaster(inRow1, fromZero, "d", false, 1d, 0d, true);
+    Assert.assertArrayEquals(
+        new double[] {1, 0, 4, 2, 1, 0.1}, Arrays.copyOf(RasterAccessors.metadata(cropped), 6), 0d);
+    Assert.assertTrue(keepsItsGridWhenStored(cropped));
+    Assert.assertArrayEquals(
+        new double[] {0, 0, 0, 0, 1, 1, 1, 1}, MapAlgebra.bandAsArray(cropped, 1), 0d);
+    Assert.assertEquals(1, assertOutputsKeepTheirCellsWhenSerialized(fromZero, inRow1, false));
+
+    // A column line is treated the same: 0.1 is the first column line after the origin here, and
+    // the window of this line is the column that starts on it.
+    GridCoverage2D columns =
+        RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 6, 0.1, -1, 0, 0, 0);
+    Geometry inColumn1 = wktReader.read("LINESTRING (0.15 1.5, 0.15 4.5)");
+    cropped = RasterConstructors.asRaster(inColumn1, columns, "d", false, 1d, 0d, true);
+    Assert.assertArrayEquals(
+        new double[] {0, 5, 2, 4, 0.1, -1},
+        Arrays.copyOf(RasterAccessors.metadata(cropped), 6),
+        0d);
+    Assert.assertTrue(keepsItsGridWhenStored(cropped));
+    Assert.assertEquals(1, assertOutputsKeepTheirCellsWhenSerialized(columns, inColumn1, false));
   }
 
   @Test
@@ -1382,8 +1462,8 @@ public class RasterizationTest extends RasterTestBase {
     // include ones whose lines are not doubles, three arc seconds and one arc second: the corner of
     // the crop's first cell is not a double there, and locating cells from the double next to it
     // moves every grid line by the rounding error, enough for a grid node computed in floating
-    // point to change cells. Lines are rasterized without allTouched, where the cells do not depend
-    // on the raster's extent.
+    // point to change cells. Lines are rasterized without allTouched, where the cells of a line
+    // that intersects the raster do not depend on the raster's extent.
     double arcSeconds = 3.0 / 3600;
     double[][] grids = {
       {0, 10, 1, -1},
@@ -1402,6 +1482,7 @@ public class RasterizationTest extends RasterTestBase {
     Random random = new Random(3579);
     int compared = 0;
     int onNodes = 0;
+    int beside = 0;
     for (double[] grid : grids) {
       GridCoverage2D whole =
           RasterConstructors.makeNonEmptyRaster(
@@ -1454,6 +1535,15 @@ public class RasterizationTest extends RasterTestBase {
             continue;
           }
           String label = Arrays.toString(grid) + " byEnvelope=" + byEnvelope + " " + geom.toText();
+          if (!Rasterization.intersects(crop, geom)) {
+            // The integer line between the cells of a segment's ends can have a cell on a raster
+            // that the segment does not reach. A geometry that does not intersect a raster selects
+            // none of its cells all the same.
+            Assert.assertThrows(
+                label, IllegalArgumentException.class, () -> burn(geom, crop, false));
+            beside++;
+            continue;
+          }
           Assert.assertArrayEquals(label, expected, burn(geom, crop, false), 0d);
           GridCoverage2D cropped =
               RasterConstructors.asRaster(geom, crop, "d", false, 1d, 0d, true);
@@ -1476,6 +1566,7 @@ public class RasterizationTest extends RasterTestBase {
     }
     Assert.assertTrue("geometries compared: " + compared, compared > 800);
     Assert.assertTrue("of them on grid nodes: " + onNodes, onNodes > 300);
+    Assert.assertTrue("lines beside the crop with a cell on it: " + beside, beside > 0);
   }
 
   /**
@@ -1979,9 +2070,9 @@ public class RasterizationTest extends RasterTestBase {
 
   @Test
   public void testMemberBeyondTheRasterIsDiscardedOnItsBoundingBox() throws Exception {
-    // Whether the window of a line also holds the cells after its last grid line takes a pass over
-    // its coordinates. A member that cannot reach the raster even with those cells is discarded on
-    // its bounding box alone: most members of a network rasterized onto one tile are such members.
+    // The window of a line is found from its bounding box, without a pass over its coordinates. A
+    // member that cannot reach the raster is discarded on that alone: most members of a network
+    // rasterized onto one tile are such members.
     GridCoverage2D raster = unitGrid6x6();
     double[] metadata = RasterAccessors.metadata(raster);
     GeometryFactory factory = new GeometryFactory();
@@ -2000,12 +2091,17 @@ public class RasterizationTest extends RasterTestBase {
     members.add(fromRightEdge);
     members.add(line(factory, 1.5, 4.5, 3.5, 4.5));
     // This one reaches the raster only along its left edge, the first column line, and burns the
-    // column after it.
+    // column after it. Without allTouched its vertex (0 2) is in the cell after the corner it is
+    // on, (0,4), which is burned as well.
     members.add(new CountedLine(factory, -3, 2, 0, 2, 0, 4));
     Geometry collection = factory.createGeometryCollection(members.toArray(new Geometry[0]));
     collection.getEnvelopeInternal();
     for (boolean allTouched : new boolean[] {false, true}) {
-      assertBurnedCells(raster, collection, allTouched, "(1,1) (2,1) (3,1) (0,2) (0,3)");
+      assertBurnedCells(
+          raster,
+          collection,
+          allTouched,
+          allTouched ? "(1,1) (2,1) (3,1) (0,2) (0,3)" : "(1,1) (2,1) (3,1) (0,2) (0,3) (0,4)");
       Assert.assertEquals(1, assertCroppedMatchesFullExtent(raster, collection, allTouched));
 
       // The assertions above print the members, so count from here. The members apart from the
@@ -2220,25 +2316,21 @@ public class RasterizationTest extends RasterTestBase {
     // and the cropped output has to hold them, with allTouched or without.
     Geometry bent = wktReader.read("LINESTRING (1.5 4.5, 1.5 3, 4.5 3)");
     // A line that touches the raster only along its top edge, which belongs to the first row.
+    // Without allTouched its vertex (4 6) is in the cell after the corner it is on, and that cell
+    // is burned as well.
     Geometry alongTop = wktReader.read("LINESTRING (2 6, 4 6, 4 8)");
     // Along the last column line of its bounding box, with a vertex repeated on the corner.
     Geometry upright = wktReader.read("LINESTRING (1.5 4.5, 3 4.5, 3 2.5, 3 2.5)");
     for (boolean allTouched : new boolean[] {false, true}) {
       assertBurnedCells(raster, bent, allTouched, "(1,1) (1,2) (1,3) (2,3) (3,3) (4,3)");
-      assertBurnedCells(raster, alongTop, allTouched, "(2,0) (3,0)");
+      assertBurnedCells(
+          raster, alongTop, allTouched, allTouched ? "(2,0) (3,0)" : "(2,0) (3,0) (4,0)");
       assertBurnedCells(raster, upright, allTouched, "(1,1) (2,1) (3,1) (3,2) (3,3)");
       for (Geometry line : new Geometry[] {bent, alongTop, upright}) {
         Assert.assertEquals(1, assertCroppedMatchesFullExtent(raster, line, allTouched));
         Assert.assertEquals(1, assertCroppedMatchesFullExtent(raster, line.reverse(), allTouched));
       }
     }
-    // A line that only ends on the last grid lines of its bounding box burns nothing beyond them,
-    // and its cropped output is not widened.
-    GridCoverage2D cropped =
-        RasterConstructors.asRaster(
-            wktReader.read("LINESTRING (1 5, 3 3)"), raster, "d", false, 1d, 0d, true);
-    Assert.assertEquals(2, RasterAccessors.getWidth(cropped));
-    Assert.assertEquals(2, RasterAccessors.getHeight(cropped));
   }
 
   /** Asserts the {col, row} cells a geometry burns at full extent, e.g. "(1,1) (2,1)". */
@@ -2450,6 +2542,162 @@ public class RasterizationTest extends RasterTestBase {
     }
   }
 
+  /** The cells a band holds, row by row, e.g. "[(1,4), (2,4), (0,5)]". */
+  private static String cellsOf(double[] band, int width) {
+    List<String> cells = new ArrayList<>();
+    for (int i = 0; i < band.length; i++) {
+      if (band[i] != 0) {
+        cells.add("(" + i % width + "," + i / width + ")");
+      }
+    }
+    return cells.toString();
+  }
+
+  /**
+   * Asserts the cells a line burns without allTouched: at full extent, on the output cropped to it,
+   * and as RS_ZonalStats counts them.
+   */
+  private static void assertDefaultLine(GridCoverage2D raster, String wkt, String expected)
+      throws Exception {
+    Geometry line = Constructors.geomFromWKT(wkt, 0);
+    double[] band = burn(line, raster, false);
+    Assert.assertEquals(wkt, expected, cellsOf(band, RasterAccessors.getWidth(raster)));
+    Assert.assertEquals(wkt, 1, assertCroppedMatchesFullExtent(raster, line, false));
+    Assert.assertEquals(
+        wkt,
+        (double) countBurned(band),
+        RasterBandAccessors.getZonalStatsAll(raster, line, 1, false, false)[0],
+        0d);
+  }
+
+  @Test
+  public void testLineWithoutAllTouchedBurnsTheLineGdalBurns() throws Exception {
+    // GH-3322. Without ALL_TOUCHED, GDAL burns the integer line between the cells of a segment's
+    // two ends: one cell in each column, or in each row when the ends are more rows apart than
+    // columns. The cells below are what GDAL 3.9.2 and 3.12.1 burn for the same text on the same
+    // grid (rasterio.features.rasterize with all_touched=False).
+    GridCoverage2D unit20 =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 0, 20, 1, -1, 0, 0, 0);
+    // The line of the issue passes through 17 cells. Its ends are seven columns and nine rows
+    // apart, and it burns one cell in each of ten rows.
+    assertDefaultLine(
+        unit20,
+        "LINESTRING (1.3 2.7, 8.6 11.4)",
+        "[(8,8), (7,9), (6,10), (6,11), (5,12), (4,13), (3,14), (3,15), (2,16), (1,17)]");
+    assertDefaultLine(
+        unit20,
+        "LINESTRING (1.5 2.75, 10.5 7.25)",
+        "[(10,12), (8,13), (9,13), (6,14), (7,14), (4,15), (5,15), (2,16), (3,16), (1,17)]");
+    assertDefaultLine(
+        unit20,
+        "LINESTRING (0.75 1.25, 4.25 11.75)",
+        "[(4,8), (4,9), (3,10), (3,11), (2,12), (2,13), (2,14), (1,15), (1,16), (0,17), (0,18)]");
+    assertDefaultLine(
+        unit20,
+        "LINESTRING (2.5 2.5, 9.5 9.5)",
+        "[(9,10), (8,11), (7,12), (6,13), (5,14), (4,15), (3,16), (2,17)]");
+
+    GridCoverage2D unit6 = unitGrid6x6();
+    // The line of GH-3118, which passes through six cells.
+    assertDefaultLine(unit6, "LINESTRING (3.97 1.57, 0.31 3.24)", "[(0,2), (1,3), (2,3), (3,4)]");
+    assertDefaultLine(unit6, "LINESTRING (0.31 3.24, 3.97 1.57)", "[(0,2), (1,3), (2,3), (3,4)]");
+    // Several segments, and several lines.
+    assertDefaultLine(
+        unit6,
+        "LINESTRING (0.5 5.5, 5.5 3.5, 1.5 0.5)",
+        "[(0,0), (1,0), (2,1), (3,1), (4,2), (5,2), (4,3), (2,4), (3,4), (1,5)]");
+    assertDefaultLine(
+        unit6,
+        "LINESTRING (1.5 0.5, 5.5 3.5, 0.5 5.5)",
+        "[(0,0), (1,0), (2,1), (3,1), (4,2), (5,2), (3,3), (4,3), (2,4), (1,5)]");
+    assertDefaultLine(
+        unit6,
+        "MULTILINESTRING ((0.5 0.5, 2.5 1.5), (5.5 5.5, 3.5 0.5))",
+        "[(5,0), (5,1), (4,2), (4,3), (1,4), (2,4), (3,4), (0,5), (3,5)]");
+    // Along a grid line, ending on the raster's last edge, and with no length.
+    assertDefaultLine(unit6, "LINESTRING (1.5 3, 4.5 3)", "[(1,3), (2,3), (3,3), (4,3)]");
+    assertDefaultLine(unit6, "LINESTRING (3 1.5, 3 4.5)", "[(3,1), (3,2), (3,3), (3,4)]");
+    assertDefaultLine(unit6, "LINESTRING (4.5 2.5, 6 2.5)", "[(4,3), (5,3)]");
+    assertDefaultLine(unit6, "LINESTRING (2.5 0, 2.5 2.5)", "[(2,3), (2,4), (2,5)]");
+    assertDefaultLine(unit6, "LINESTRING (0.5 0.5, 0.5 0.5)", "[(0,5)]");
+    // Ends outside the raster: the line runs between the cells the ends are in, not between the
+    // points where the segment enters and leaves the raster.
+    assertDefaultLine(
+        unit6, "LINESTRING (-3.5 0.5, 8.5 4.5)", "[(4,2), (5,2), (1,3), (2,3), (3,3), (0,4)]");
+    assertDefaultLine(unit6, "LINESTRING (-1 -1, 7 7)", "[(5,1), (4,2), (3,3), (2,4), (1,5)]");
+    assertDefaultLine(unit6, "LINESTRING (-2 5.2, 3.1 -1)", "[(0,3), (1,4), (2,5)]");
+
+    // A bottom-up raster, whose rows are counted from the bottom, and pixels that are not square.
+    GridCoverage2D bottomUp = RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 0, 1, 1, 0, 0, 0);
+    assertDefaultLine(
+        bottomUp, "LINESTRING (-1 0.3, 7 4.9)", "[(0,1), (1,1), (2,2), (3,2), (4,3), (5,3)]");
+    GridCoverage2D quarters =
+        RasterConstructors.makeEmptyRaster(1, "d", 8, 5, 100.25, 50.5, 0.25, -0.5, 0, 0, 0);
+    assertDefaultLine(
+        quarters,
+        "LINESTRING (99 49.3, 104 48.1)",
+        "[(0,3), (1,3), (2,3), (3,3), (4,3), (5,3), (6,3), (7,3)]");
+    assertDefaultLine(
+        quarters,
+        "LINESTRING (104 48.1, 99 49.3)",
+        "[(0,2), (1,3), (2,3), (3,3), (4,3), (5,3), (6,3), (7,3)]");
+  }
+
+  @Test
+  public void testLineWithoutAllTouchedAndItsReverseDifferWhereTheIntegerLineHasATie()
+      throws Exception {
+    // From the cell (0,5) to the cell (2,4) the line passes the middle column exactly between the
+    // two rows. GDAL walks a line from its last point to its first and stays in the row it comes
+    // from, so the two directions burn different cells there: GDAL 3.9.2 and 3.12.1 burn these.
+    GridCoverage2D unit6 = unitGrid6x6();
+    assertDefaultLine(unit6, "LINESTRING (0.5 0.5, 2.5 1.5)", "[(1,4), (2,4), (0,5)]");
+    assertDefaultLine(unit6, "LINESTRING (2.5 1.5, 0.5 0.5)", "[(2,4), (0,5), (1,5)]");
+    GridCoverage2D bottomUp = RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 0, 1, 1, 0, 0, 0);
+    assertDefaultLine(bottomUp, "LINESTRING (0.5 0.5, 2.5 1.5)", "[(0,0), (1,1), (2,1)]");
+    assertDefaultLine(bottomUp, "LINESTRING (2.5 1.5, 0.5 0.5)", "[(0,0), (1,0), (2,1)]");
+
+    // Only the cells of the ends count. This segment is in row 4 from x = 0.3 on and never in the
+    // cell (1,5), which its reverse burns; with allTouched both burn the four cells it is in.
+    assertDefaultLine(unit6, "LINESTRING (0.1 0.9, 2.1 1.9)", "[(1,4), (2,4), (0,5)]");
+    assertDefaultLine(unit6, "LINESTRING (2.1 1.9, 0.1 0.9)", "[(2,4), (0,5), (1,5)]");
+    assertAllTouchedLine(
+        unit6, "LINESTRING (0.1 0.9, 2.1 1.9)", new int[][] {{0, 4}, {1, 4}, {2, 4}, {0, 5}});
+  }
+
+  @Test
+  public void testZonalStatsCountOfALineWithoutAllTouched()
+      throws ParseException, FactoryException {
+    // GDAL and rasterio count 10 cells for this line and 17 with all_touched.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 0, 20, 1, -1, 0, 0, 0);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (1.3 2.7, 8.6 11.4)", 0);
+    Assert.assertEquals(
+        10d, RasterBandAccessors.getZonalStats(raster, line, 1, "count", false, false), 0d);
+    Assert.assertEquals(
+        17d, RasterBandAccessors.getZonalStats(raster, line, 1, "count", true, false), 0d);
+  }
+
+  @Test
+  public void testCroppedLineWithoutAllTouchedCoversTheCellsOfItsEnds() throws Exception {
+    GridCoverage2D raster = unitGrid6x6();
+    // The ends are in the cells (1,1) and (3,3), the cells after the grid lines they are on, and
+    // the line burns the diagonal between them.
+    Geometry line = wktReader.read("LINESTRING (1 5, 3 3)");
+    assertBurnedCells(raster, line, false, "(1,1) (2,2) (3,3)");
+    GridCoverage2D cropped = RasterConstructors.asRaster(line, raster, "d", false, 1d, 0d, true);
+    Assert.assertEquals(3, RasterAccessors.getWidth(cropped));
+    Assert.assertEquals(3, RasterAccessors.getHeight(cropped));
+    Assert.assertEquals(1d, RasterAccessors.getUpperLeftX(cropped), 0d);
+    Assert.assertEquals(5d, RasterAccessors.getUpperLeftY(cropped), 0d);
+    // A line along a column line is in the one column after it.
+    Geometry upright = wktReader.read("LINESTRING (3 1.5, 3 4.5)");
+    cropped = RasterConstructors.asRaster(upright, raster, "d", false, 1d, 0d, true);
+    Assert.assertEquals(1, RasterAccessors.getWidth(cropped));
+    Assert.assertEquals(4, RasterAccessors.getHeight(cropped));
+    Assert.assertEquals(3d, RasterAccessors.getUpperLeftX(cropped), 0d);
+    Assert.assertEquals(5d, RasterAccessors.getUpperLeftY(cropped), 0d);
+  }
+
   @Test
   public void testZonalStatsCountForLineWithAllTouched() throws ParseException, FactoryException {
     // GH-3322: RS_ZonalStats ignored allTouched for lines. With it, these segments count the 15
@@ -2552,24 +2800,33 @@ public class RasterizationTest extends RasterTestBase {
 
   private void assertRasterizedGrid(GridCoverage2D raster, String wkt, double[] expected)
       throws ParseException, FactoryException {
-    Geometry geom = Constructors.geomFromWKT(wkt, 0);
-    double[] band =
-        MapAlgebra.bandAsArray(
-            RasterConstructors.asRaster(geom, raster, "d", false, 1d, 0d, false), 1);
-    Assert.assertArrayEquals(wkt, expected, band, 0d);
+    assertRasterizedGrid(raster, wkt, false, expected);
   }
 
+  private void assertRasterizedGrid(
+      GridCoverage2D raster, String wkt, boolean allTouched, double[] expected)
+      throws ParseException, FactoryException {
+    Geometry geom = Constructors.geomFromWKT(wkt, 0);
+    Assert.assertArrayEquals(
+        wkt + " allTouched=" + allTouched, expected, burn(geom, raster, allTouched), 0d);
+  }
+
+  /** Asserts the cells a line burns at full extent without allTouched, e.g. "(1,1) (2,1)". */
+  private void assertLineCells(GridCoverage2D raster, String wkt, String expected)
+      throws ParseException, FactoryException {
+    assertBurnedCells(raster, wktReader.read(wkt), false, expected);
+  }
+
+  /**
+   * Asserts that a line and its reverse burn the same cells with allTouched, and that they burn
+   * some. Without allTouched the two can differ, as in GDAL.
+   */
   private void assertLineRasterizationSymmetric(GridCoverage2D raster, String wkt)
       throws ParseException, FactoryException {
     Geometry forward = Constructors.geomFromWKT(wkt, 0);
-    Geometry reverse = forward.reverse();
-    double[] forwardBand =
-        MapAlgebra.bandAsArray(
-            RasterConstructors.asRaster(forward, raster, "d", false, 1d, 0d, false), 1);
-    double[] reverseBand =
-        MapAlgebra.bandAsArray(
-            RasterConstructors.asRaster(reverse, raster, "d", false, 1d, 0d, false), 1);
-    Assert.assertArrayEquals(forwardBand, reverseBand, 0d);
+    double[] forwardBand = burn(forward, raster, true);
+    Assert.assertTrue(wkt, countBurned(forwardBand) > 0);
+    Assert.assertArrayEquals(wkt, forwardBand, burn(forward.reverse(), raster, true), 0d);
   }
 
   private void validateRasterizeGeomExtent(

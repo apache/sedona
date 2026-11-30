@@ -113,6 +113,14 @@ so queries that use it fail until rewritten:
   geometries that are not points. Store the column as a geography column and filter it with `ST_DWithin`
   to skip data by a distance in meters. See
   [Filter by a distance](../api/sql/Optimizer.md#filter-by-a-distance).
+* **Lines select pixels as GDAL does.** `RS_AsRaster`, `RS_ZonalStats`, `RS_ZonalStatsAll`,
+  `RS_Clip` and `RS_SetValues` used to sample a line every 0.2 pixels, whatever `allTouched` was,
+  which selected nearly every pixel the line passes through. Now `allTouched` decides. With
+  `false`, the default, a line selects one pixel in each pixel column or row between the two ends
+  of a segment, as GDAL, rasterio and SedonaDB do by default: fewer pixels, and a line and its
+  reverse can select different ones. With `true` it selects every pixel it passes through. Pass
+  `allTouched = true` to keep counting every pixel under a line. See
+  [RS_AsRaster](../api/sql/Raster-Operators/RS_AsRaster.md).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
