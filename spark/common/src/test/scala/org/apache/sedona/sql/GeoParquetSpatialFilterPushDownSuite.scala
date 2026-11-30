@@ -713,6 +713,25 @@ class GeoParquetSpatialFilterPushDownSuite extends TestBaseScala with TableDrive
       }
     }
 
+    it("Keeps a file without an area for a collection of the query with an empty polygon") {
+      // The bbox of each file is a point or a part of a line, which covers no geometry with an
+      // area, and a collection with a polygon counts as one even if the polygon is empty
+      Seq("POINT (0 0)", "LINESTRING (0 0, 2 0)").foreach { part =>
+        val collection = s"ST_GeomFromWKT('GEOMETRYCOLLECTION (POLYGON EMPTY, $part)')"
+        withFile(s"SELECT id, $collection AS geom FROM range(10)") { data =>
+          Seq(
+            s"ST_Equals(geom, $collection)",
+            s"ST_OrderingEquals(geom, $collection)",
+            s"ST_Covers(geom, $collection)",
+            s"ST_Contains(geom, $collection)",
+            s"ST_CoveredBy($collection, geom)",
+            s"ST_Within($collection, geom)",
+            s"ST_Intersects(geom, $collection)").foreach(condition =>
+            assert(compare(data, condition).isDefined, condition))
+        }
+      }
+    }
+
     it("Pushes no filter for a distance that is no number, below zero or without an end") {
       withFile("SELECT id, ST_Point(0.3, 0.0) AS geom FROM range(3)") { data =>
         Seq(

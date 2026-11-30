@@ -24,7 +24,7 @@ import scala.util.Try
 
 import org.apache.hadoop.conf.Configuration
 import org.apache.parquet.hadoop.metadata.{BlockMetaData, ColumnChunkMetaData, ColumnPath, FileMetaData}
-import org.apache.parquet.schema.{MessageType, PrimitiveType, Type}
+import org.apache.parquet.schema.{MessageType, OriginalType, PrimitiveType, Type}
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName
 import org.apache.spark.sql.execution.datasources.geoparquet.internal.{ParquetReadSupport, PortableSQLConf}
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
@@ -111,11 +111,9 @@ object GeoParquetRowGroupFilter {
       read: Seq[StructField],
       fileSchema: MessageType,
       conf: Configuration): Boolean = {
-    val caseSensitive = conf.getBoolean(
-      PortableSQLConf.CASE_SENSITIVE.key,
-      PortableSQLConf.CASE_SENSITIVE.defaultValue.get)
+    val sensitive = caseSensitive(conf)
     def ofField(name: String) =
-      if (caseSensitive) name == field.name else name.equalsIgnoreCase(field.name)
+      if (sensitive) name == field.name else name.equalsIgnoreCase(field.name)
     ofField(column.getName) && read
       .flatMap(columns(_, fileSchema, conf))
       .map(_.getName)
@@ -136,8 +134,8 @@ object GeoParquetRowGroupFilter {
    *   - a binary column that is read as geographies, each of which states its SRID. A column of
    *     text is one of them: it is stored as binary, and no geography is in it
    *
-   * A field with a struct, an array or a map is compared as a whole: each geography of the file
-   * in it with each geography of its type, and not only with the one that it is read as.
+   * Within a struct, an array or a map, each column of the file is compared with the type that
+   * the read takes its values as, see [[readAs]].
    *
    * @param field
    *   a column of the schema of the read
@@ -172,15 +170,14 @@ object GeoParquetRowGroupFilter {
       conf: Configuration,
       parameters: Map[String, String],
       read: Seq[StructField]): Option[Seq[ColumnPath]] = {
-    def native(dataType: DataType): Seq[DataType] = dataType match {
+    def native(dataType: DataType): Boolean = dataType match {
       case array: ArrayType => native(array.elementType)
-      case map: MapType => native(map.keyType) ++ native(map.valueType)
-      case struct: StructType => struct.flatMap(inner => native(inner.dataType))
-      case other => Seq(other).filter(SpatialTypeSupport.isNativeSpatial)
+      case map: MapType => native(map.keyType) || native(map.valueType)
+      case struct: StructType => struct.exists(inner => native(inner.dataType))
+      case other => SpatialTypeSupport.isNativeSpatial(other)
     }
-    val types = native(field.dataType)
     val fileSchema = fileMetaData.getSchema
-    if (types.isEmpty) Some(Nil)
+    if (!native(field.dataType)) Some(Nil)
     else
       columns(field, fileSchema, conf) match {
         // No value is read for a field that the file has no column for
@@ -191,36 +188,98 @@ object GeoParquetRowGroupFilter {
               fileMetaData.getKeyValueMetaData,
               conf,
               parameters)
-          val geographies = types.filter(SpatialTypeSupport.isGeography)
-          val srids = geographies.flatMap(SpatialTypeSupport.geographySrid)
-          val geometryWithSrid = types.exists(dataType =>
-            SpatialTypeSupport.isGeometry(dataType) &&
-              SpatialTypeSupport.geometrySrid(dataType).exists(_ != 0))
           // The GeoParquet metadata names the columns of a file and no field within them
           val top = column.isPrimitive
-          def withoutCrs(leaf: PrimitiveType) = geometryWithSrid &&
-            converter.geometrySrid(leaf, native = true, column = top) == 0
-          Some(leaves(column, Seq(column.getName)).collect {
-            case (path, leaf)
-                if fileSchema.containsPath(path.toArray) && (
-                  ParquetGeospatialTypes.describe(leaf) match {
-                    case Some(described) if described.isGeography =>
-                      val stored = converter.geographySrid(leaf, native = true, column = top)
-                      srids.exists(_ != stored)
-                    case Some(_) => withoutCrs(leaf)
-                    case None =>
-                      // A column is read as the spatial values that the field is of, whatever
-                      // the file says is in its bytes. A field within a column may be one of
-                      // text next to the spatial one, which is read as text.
-                      leaf.getPrimitiveTypeName == PrimitiveTypeName.BINARY &&
-                      (top || leaf.getLogicalTypeAnnotation == null) &&
-                      (geographies.nonEmpty || withoutCrs(leaf))
-                  }
-                ) =>
-              ColumnPath.get(path: _*)
-          })
+          Some(
+            readAs(column, field.dataType, Seq(column.getName), converter, caseSensitive(conf))
+              .collect {
+                case (path, leaf, dataType)
+                    if fileSchema.containsPath(path.toArray) &&
+                      mayReject(leaf, dataType, converter, top) =>
+                  ColumnPath.get(path: _*)
+              })
         case _ => None
       }
+  }
+
+  /**
+   * Whether a scan may reject a value of `leaf`, a column of a file that a read takes the values
+   * of as `dataType`.
+   *
+   * @param top
+   *   whether the column is at the root of the file
+   */
+  private def mayReject(
+      leaf: PrimitiveType,
+      dataType: DataType,
+      converter: GeoParquetToSparkSchemaConverter,
+      top: Boolean): Boolean =
+    SpatialTypeSupport.isNativeSpatial(dataType) && {
+      val geography = SpatialTypeSupport.isGeography(dataType)
+      def withoutCrs = SpatialTypeSupport.isGeometry(dataType) &&
+        SpatialTypeSupport.geometrySrid(dataType).exists(_ != 0) &&
+        converter.geometrySrid(leaf, native = true, column = top) == 0
+      ParquetGeospatialTypes.describe(leaf) match {
+        case Some(described) if described.isGeography =>
+          val stored = converter.geographySrid(leaf, native = true, column = top)
+          geography && SpatialTypeSupport.geographySrid(dataType).exists(_ != stored)
+        case Some(_) => withoutCrs
+        case None =>
+          // A column is read as the spatial values that its field is of, whatever the file
+          // says is in its bytes: text as well
+          leaf.getPrimitiveTypeName == PrimitiveTypeName.BINARY && (geography || withoutCrs)
+      }
+    }
+
+  /**
+   * The columns of a file within `parquet`, a column that the reader has found for a field of the
+   * type `dataType`, each by its path and with the type that the read takes its values as. They
+   * are found as [[GeoParquetRowConverter]] finds the column of a field: that of a field of a
+   * struct by its name, that of the elements of an array by the layout of the list, and those of
+   * the keys and the values of a map by their order. It fails where that converter does.
+   */
+  private def readAs(
+      parquet: Type,
+      dataType: DataType,
+      path: Seq[String],
+      converter: GeoParquetToSparkSchemaConverter,
+      caseSensitive: Boolean): Seq[(Seq[String], PrimitiveType, DataType)] = {
+    def within(inner: Type, innerType: DataType, innerPath: Seq[String]) =
+      readAs(inner, innerType, innerPath, converter, caseSensitive)
+    dataType match {
+      // A repeated column that is not in a list is a list of its own values
+      case array: ArrayType if parquet.getOriginalType != OriginalType.LIST =>
+        within(parquet, array.elementType, path)
+      case array: ArrayType =>
+        val repeated = parquet.asGroupType.getType(0)
+        // The repeated column of a list is its element in a list of two levels, and the group
+        // around its element in a list of three
+        if (DataType.equalsIgnoreCompatibleNullability(
+            converter.convertFieldWithGeo(repeated, asStored = true),
+            GeoParquetSchemaConverter.physicalType(array.elementType))) {
+          within(repeated, array.elementType, path :+ repeated.getName)
+        } else {
+          val element = repeated.asGroupType.getType(0)
+          within(element, array.elementType, path :+ repeated.getName :+ element.getName)
+        }
+      case map: MapType =>
+        val repeated = parquet.asGroupType.getType(0).asGroupType
+        Seq(map.keyType, map.valueType).zipWithIndex.flatMap { case (innerType, index) =>
+          val inner = repeated.getType(index)
+          within(inner, innerType, path :+ repeated.getName :+ inner.getName)
+        }
+      case struct: StructType =>
+        parquet.asGroupType.getFields.asScala.toSeq.flatMap { inner =>
+          val field = struct
+            .find(field =>
+              if (caseSensitive) field.name == inner.getName
+              else field.name.equalsIgnoreCase(inner.getName))
+            .get
+          within(inner, field.dataType, path :+ inner.getName)
+        }
+      case other =>
+        leaves(parquet, path).map { case (leaf, primitive) => (leaf, primitive, other) }
+    }
   }
 
   private def leaves(field: Type, path: Seq[String]): Seq[(Seq[String], PrimitiveType)] =
@@ -228,6 +287,10 @@ object GeoParquetRowGroupFilter {
     else
       field.asGroupType.getFields.asScala.toSeq.flatMap(inner =>
         leaves(inner, path :+ inner.getName))
+
+  private def caseSensitive(conf: Configuration): Boolean = conf.getBoolean(
+    PortableSQLConf.CASE_SENSITIVE.key,
+    PortableSQLConf.CASE_SENSITIVE.defaultValue.get)
 
   /** Whether `rowGroup` has a value in `column`, as far as its statistics tell. */
   private def hasValue(rowGroup: BlockMetaData, column: ColumnPath): Boolean =

@@ -155,20 +155,26 @@ object GeoParquetSpatialFilter {
     override def usesRowGroupStatistics: Boolean = true
 
     /** Whether a file or a row group with the bounding box `envelope` may have a row to keep. */
-    private def keeps(envelope: Envelope): Boolean = {
-      val columnEnvelope = queryWindow.getFactory.toGeometry(envelope)
+    private def keeps(envelope: Envelope): Boolean =
       predicateType match {
         // The box is that of the geometries that have a coordinate. An empty geometry is equal
         // to an empty one of the query, and no box says whether a file or a row group has one.
-        case SpatialPredicate.COVERS => queryWindow.isEmpty || columnEnvelope.covers(queryWindow)
+        //
+        // A box has all of a geometry when it has all of the box of that geometry, so the two
+        // boxes are compared and not the box with the geometry. A box of one point or along one
+        // line is a geometry without an area, which covers no geometry with one, and a
+        // collection with a polygon counts as a geometry with an area even if the polygon is
+        // empty.
+        case SpatialPredicate.COVERS =>
+          queryWindow.isEmpty || envelope.covers(queryWindow.getEnvelopeInternal)
         case SpatialPredicate.INTERSECTS =>
+          val columnEnvelope = queryWindow.getFactory.toGeometry(envelope)
           // XXX: We must call the intersects method of queryWindow instead of columnEnvelope, since queryWindow
           // may be a Circle object and geom.intersects(circle) may not work correctly.
           queryWindow.intersects(columnEnvelope)
         case _ =>
           throw new IllegalArgumentException(s"Unexpected predicate type: $predicateType")
       }
-    }
 
     override def simpleString: String = s"$columnName ${predicateType.name} $queryWindow"
   }

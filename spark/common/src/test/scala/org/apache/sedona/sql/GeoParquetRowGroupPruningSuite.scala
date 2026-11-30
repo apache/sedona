@@ -44,7 +44,7 @@ import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFi
 
 import org.apache.spark.sql.functions.{col, expr}
 import org.apache.spark.sql.sedona_sql.types.{GeographyBounds, SpatialTypeSupport}
-import org.apache.spark.sql.types.{DataType, LongType, MetadataBuilder, StringType, StructField, StructType}
+import org.apache.spark.sql.types.{ArrayType, DataType, LongType, MapType, MetadataBuilder, StringType, StructField, StructType}
 
 import org.locationtech.jts.geom.{Envelope, GeometryFactory}
 
@@ -577,6 +577,70 @@ class GeoParquetRowGroupPruningSuite extends TestBaseScala {
         }
       }
 
+      it("leaves a file to the scan when the scan rejects a value within another column") {
+        if (SpatialTypeSupport.usesNativeTypes) withDirectory { directory =>
+          val gate = diagonal.withColumnRenamed("geography", "gate")
+          val geography = SpatialTypeSupport.geographyType(4326)
+          val named =
+            StructType(Seq(StructField("name", StringType), StructField("inner", geography)))
+          // Text within a column, as it is stored and as a read takes it: as geographies, which
+          // a scan finds at the first value. The text next to it is read as text.
+          val payloads: Seq[(String => String, DataType)] = Seq(
+            (text => s"named_struct('name', 'a', 'inner', $text)", named),
+            (text => s"array(named_struct('name', 'a', 'inner', $text))", ArrayType(named)),
+            (text => s"array($text)", ArrayType(geography)),
+            (text => s"map('a', $text)", MapType(StringType, geography)))
+          val conf = new Configuration()
+          Seq(
+            "spark.sql.parquet.binaryAsString",
+            "spark.sql.parquet.int96AsTimestamp",
+            "spark.sql.parquet.inferTimestampNTZ.enabled").foreach(key =>
+            conf.set(key, sparkSession.conf.get(key)))
+          for (((payload, dataType), index) <- payloads.zipWithIndex;
+            (text, rejected) <- Seq("'POINT (1 2)'" -> true, "CAST(NULL AS STRING)" -> false)) {
+            val path = new File(directory, s"data$index$rejected").getPath
+            write(gate.withColumn("payload", expr(payload(text))), path)
+            val schema = StructType(
+              Seq(
+                StructField("id", LongType),
+                StructField("gate", geography),
+                StructField("payload", dataType)))
+            def rows(query: String) = sparkSession.read
+              .schema(schema)
+              .format("geoparquet")
+              .load(path)
+              .where(s"ST_Intersects(gate, $query)")
+            if (rejected) {
+              // A query that is outside of all row groups, and one that reaches some of them
+              for (query <- Seq(far, window); push <- Seq("false", "true")) {
+                withConf(PUSH_DOWN -> push) {
+                  val error = intercept[Exception](rows(query).collect())
+                  assert(
+                    messages(error).contains(
+                      "is stored as binary, which is read as values of Sedona's own geography"),
+                    s"$dataType $query $push")
+                }
+              }
+            } else {
+              // Without a value that is read as a geography, row groups are skipped, whatever
+              // text is next to it
+              val df = rows(window)
+              assert(df.collect().length == 199, dataType)
+              val read = scan(df).metrics("numOutputRows").value
+              assert(read >= 199 && read < ROWS / 2, dataType)
+            }
+            assert(
+              GeoParquetRowGroupFilter.rejectsValue(
+                StructField("payload", dataType),
+                footer(path).getFileMetaData,
+                blocks(path),
+                conf,
+                Map.empty) == rejected,
+              s"$dataType $rejected")
+          }
+        }
+      }
+
       it("skips row groups in which no column of the read has a value that a scan rejects") {
         if (SpatialTypeSupport.usesNativeTypes) withDirectory { directory =>
           val path = new File(directory, "data").getPath
@@ -1060,6 +1124,31 @@ class GeoParquetRowGroupPruningSuite extends TestBaseScala {
           val either = s"ST_Equals(geom, $empty) OR ST_Intersects(geom, ST_Point(2999.0, 2999.0))"
           assert(expected(path, either) == Seq(0L, 2999L))
           scanned(path, either)
+        }
+      }
+
+      it("keeps the row groups without an area for a collection with an empty polygon") {
+        withDirectory { directory =>
+          val collection = "ST_GeomFromWKT('GEOMETRYCOLLECTION (POLYGON EMPTY, POINT (0 0))')"
+          val path = new File(directory, "data").getPath
+          write(
+            sparkSession.sql(s"""SELECT id,
+                |  CASE WHEN id < 1500 THEN $collection ELSE ST_Point(10.0, 10.0) END AS geom
+                |FROM range($ROWS)""".stripMargin),
+            path)
+          // The box of the first row groups is the point (0 0), which covers no geometry with
+          // an area, and a collection with a polygon counts as one even if the polygon is empty
+          Seq(
+            s"ST_Equals(geom, $collection)",
+            s"ST_OrderingEquals(geom, $collection)",
+            s"ST_Covers(geom, $collection)",
+            s"ST_Contains(geom, $collection)",
+            s"ST_CoveredBy($collection, geom)",
+            s"ST_Within($collection, geom)",
+            s"ST_Intersects(geom, $collection)").foreach { condition =>
+            assert(expected(path, condition) == (0L until 1500L), condition)
+            assert(scanned(path, condition) < ROWS, condition)
+          }
         }
       }
 

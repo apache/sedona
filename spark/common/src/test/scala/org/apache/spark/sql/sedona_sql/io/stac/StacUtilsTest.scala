@@ -619,6 +619,21 @@ class StacUtilsTest extends AnyFunSuite {
       assert(grown > 0 && grown < 1e-6))
   }
 
+  test("getFilterBBox with DistanceLeafFilter at the bounds of longitude and latitude") {
+    def bounds(envelope: Envelope, distance: Double) =
+      getFilterBBox(GeoParquetSpatialFilter.DistanceLeafFilter("geometry", envelope, distance))
+        .stripPrefix("bbox=")
+        .split("%2C")
+        .map(_.toDouble)
+    // A box grows up to the bounds of longitude and latitude, beyond which a service refuses it
+    val north = bounds(new Envelope(179, 179, 89, 89), 1.0)
+    assert(north(2) == 180.0 && north(3) == 90.0)
+    Seq(178 - north(0), 88 - north(1)).foreach(grown => assert(grown > 0 && grown < 1e-6))
+    val south = bounds(new Envelope(-170, -160, -80, -70), 25.0)
+    assert(south(0) == -180.0 && south(1) == -90.0)
+    Seq(south(2) + 135, south(3) + 45).foreach(grown => assert(grown > 0 && grown < 1e-6))
+  }
+
   test("getFilterBBox with AndFilter") {
     val queryWindow1: Polygon =
       wktReader.read("POLYGON((10 10, 20 10, 20 20, 10 20, 10 10))").asInstanceOf[Polygon]
