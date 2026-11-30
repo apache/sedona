@@ -63,8 +63,8 @@ public class GeometryFunctionsTest extends RasterTestBase {
   public void testConvexHullOfARasterWhoseGridRangeDoesNotStartAtZero()
       throws FactoryException, TransformException {
     // A GeoTools crop keeps the grid-to-world transform of its source and starts its grid range at
-    // the first cell it keeps, here cell (2, 2) of a 10x10 unit raster. The origin the crop
-    // reports is still the source's, and its hull is the square of its own cells, not that of the
+    // the first cell it keeps, here cell (2, 2) of a 10x10 unit raster. Metadata report that
+    // cell's corner, (2, 8), and the hull is the square of the crop's own cells, not that of the
     // first six rows and columns of the grid.
     GridCoverage2D source = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 10, 1);
     Crop crop = new Crop();
@@ -78,8 +78,8 @@ public class GeometryFunctionsTest extends RasterTestBase {
                     2.25, 7.75, 2.25, 7.75, source.getCoordinateReferenceSystem2D())));
     GridCoverage2D raster = (GridCoverage2D) crop.doOperation(parameters, null);
     assertEquals(new Rectangle(2, 2, 6, 6), raster.getGridGeometry().getGridRange2D());
-    assertEquals(0, RasterAccessors.getUpperLeftX(raster), 0d);
-    assertEquals(10, RasterAccessors.getUpperLeftY(raster), 0d);
+    assertEquals(2, RasterAccessors.getUpperLeftX(raster), 0d);
+    assertEquals(8, RasterAccessors.getUpperLeftY(raster), 0d);
 
     assertEquals(
         "POLYGON ((2 8, 8 8, 8 2, 2 2, 2 8))",

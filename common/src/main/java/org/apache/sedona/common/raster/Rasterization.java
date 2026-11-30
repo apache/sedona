@@ -193,9 +193,14 @@ public class Rasterization {
      * @param rasterMetadata its metadata, as {@link RasterAccessors#metadata} returns them
      */
     static ReferenceGrid of(GridCoverage2D raster, double[] rasterMetadata) {
+      // Locate cells from the affine origin of grid (0, 0) and the start of the grid range. After
+      // GH-3596, metadata[0]/[1] are the first cell, which for a crop is not a double when the
+      // source origin and pixel size are not, so walking from that corner would move every grid
+      // line.
       GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
-      BigDecimal originX = firstLine(range.x, rasterMetadata[4], rasterMetadata[0]);
-      BigDecimal originY = firstLine(range.y, rasterMetadata[5], rasterMetadata[1]);
+      AffineTransform2D affine = RasterUtils.getGDALAffineTransform(raster);
+      BigDecimal originX = firstLine(range.x, rasterMetadata[4], affine.getTranslateX());
+      BigDecimal originY = firstLine(range.y, rasterMetadata[5], affine.getTranslateY());
       double[] metadata = rasterMetadata.clone();
       metadata[0] = originX.doubleValue();
       metadata[1] = originY.doubleValue();

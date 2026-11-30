@@ -58,7 +58,7 @@ public class RasterBandAccessors {
     int height = RasterAccessors.getHeight(raster);
     if (excludeNoDataValue && bandNoDataValue != null) {
       RasterUtils.ensureBand(raster, band);
-      Raster r = RasterUtils.getRaster(raster.getRenderedImage());
+      Raster r = RasterUtils.getRaster(raster);
       double[] pixels = r.getSamples(0, 0, width, height, band - 1, (double[]) null);
       long numberOfPixel = 0;
       for (double bandValue : pixels) {
@@ -390,13 +390,13 @@ public class RasterBandAccessors {
       }
     }
 
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     String datatype = RasterBandAccessors.getBandType(raster, band);
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(raster, band);
     // Adding an arbitrary value '150' for the pixels that are under the geometry.
     GridCoverage2D rasterizedGeom =
         RasterConstructors.asRasterWithRasterExtent(roi, raster, datatype, allTouched, 150, null);
-    Raster rasterizedData = RasterUtils.getRaster(rasterizedGeom.getRenderedImage());
+    Raster rasterizedData = RasterUtils.getRaster(rasterizedGeom);
     int width = RasterAccessors.getWidth(rasterizedGeom),
         height = RasterAccessors.getHeight(rasterizedGeom);
     // The mask has the raster's size, and its first pixel is the raster's first pixel. Each of the
@@ -472,7 +472,7 @@ public class RasterBandAccessors {
   public static double[] getSummaryStatsAll(
       GridCoverage2D rasterGeom, int band, boolean excludeNoDataValue) {
     RasterUtils.ensureBand(rasterGeom, band);
-    Raster raster = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster raster = RasterUtils.getRaster(rasterGeom);
     int height = RasterAccessors.getHeight(rasterGeom),
         width = RasterAccessors.getWidth(rasterGeom);
     double[] pixels = raster.getSamples(0, 0, width, height, band - 1, (double[]) null);
@@ -546,7 +546,7 @@ public class RasterBandAccessors {
             (int) metadata[8]);
 
     // Get raster data type
-    Raster raster = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster raster = RasterUtils.getRaster(rasterGeom);
     int dataTypeCode = raster.getDataBuffer().getDataType();
     boolean isDataTypeIntegral = RasterUtils.isDataTypeIntegral(dataTypeCode);
 
@@ -611,7 +611,7 @@ public class RasterBandAccessors {
    */
   public static boolean bandIsNoData(GridCoverage2D raster, int band) {
     RasterUtils.ensureBand(raster, band);
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     int width = rasterData.getWidth();
     int height = rasterData.getHeight();
     Double noDataValue = getBandNoDataValue(raster, band);

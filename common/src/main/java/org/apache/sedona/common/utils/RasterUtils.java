@@ -21,6 +21,7 @@ package org.apache.sedona.common.utils;
 import com.sun.media.imageioimpl.common.BogusColorSpace;
 import java.awt.Color;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Transparency;
 import java.awt.color.ColorSpace;
 import java.awt.geom.Point2D;
@@ -113,6 +114,10 @@ public class RasterUtils {
     if (Objects.isNull(gridGeometry2D)) {
       gridGeometry2D = referenceRaster.getGridGeometry();
     }
+    // BufferedImage requires a zero-origin raster. A GeoTools crop keeps a non-zero grid range, so
+    // the affine is shifted to the first cell and the range starts at (0, 0).
+    gridGeometry2D =
+        gridGeometryForZeroOriginImage(gridGeometry2D, raster.getWidth(), raster.getHeight());
     int numBand = raster.getNumBands();
     int rasterDataType = raster.getDataBuffer().getDataType();
     ColorModel colorModel;
@@ -537,8 +542,11 @@ public class RasterUtils {
 
   public static Point2D getWorldCornerCoordinates(GridCoverage2D raster, int colX, int rowY)
       throws TransformException {
-    // Subtract in double: colX - 1 in int wraps Integer.MIN_VALUE to Integer.MAX_VALUE.
-    Point2D.Double gridCoord = new Position2D(colX - 1.0, rowY - 1.0);
+    // 1-based pixel indices are relative to this raster's first cell. A GeoTools crop keeps the
+    // source transform and starts its grid range at the first cell it keeps, so pixel (1, 1) is
+    // that cell, not grid (0, 0). Subtract in double: colX - 1 in int wraps Integer.MIN_VALUE.
+    GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
+    Point2D.Double gridCoord = new Position2D(range.x + colX - 1.0, range.y + rowY - 1.0);
     return raster
         .getGridGeometry()
         .getGridToCRS2D(PixelOrientation.UPPER_LEFT)
@@ -547,6 +555,7 @@ public class RasterUtils {
 
   public static int[] getGridCoordinatesFromWorld(
       GridCoverage2D raster, double longitude, double latitude) throws TransformException {
+    GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
     Point2D directPosition2D =
         new Position2D(raster.getCoordinateReferenceSystem2D(), longitude, latitude);
     Point2D worldCoord =
@@ -555,7 +564,9 @@ public class RasterUtils {
             .getCRSToGrid2D(PixelOrientation.UPPER_LEFT)
             .transform(directPosition2D, null);
     double[] coords = new double[] {worldCoord.getX(), worldCoord.getY()};
-    int[] gridCoords = new int[] {(int) Math.floor(coords[0]), (int) Math.floor(coords[1])};
+    // 0-based indices relative to this raster's first cell, pairing with getWorldCornerCoordinates.
+    int[] gridCoords =
+        new int[] {(int) Math.floor(coords[0]) - range.x, (int) Math.floor(coords[1]) - range.y};
     return gridCoords;
   }
 
@@ -576,7 +587,15 @@ public class RasterUtils {
 
   public static Raster getRaster(RenderedImage renderedImage) {
     while (renderedImage instanceof RenderedImageAdapter) {
-      renderedImage = ((RenderedImageAdapter) renderedImage).getWrappedImage();
+      RenderedImage wrapped = ((RenderedImageAdapter) renderedImage).getWrappedImage();
+      // A crop view may wrap a larger source. Unwrapping would drop the window.
+      if (wrapped.getMinX() != renderedImage.getMinX()
+          || wrapped.getMinY() != renderedImage.getMinY()
+          || wrapped.getWidth() != renderedImage.getWidth()
+          || wrapped.getHeight() != renderedImage.getHeight()) {
+        break;
+      }
+      renderedImage = wrapped;
     }
     if (renderedImage instanceof BufferedImage) {
       // This is a fast path for BufferedImage. If we call getData() directly, it will make a
@@ -585,6 +604,41 @@ public class RasterUtils {
     } else {
       return renderedImage.getData();
     }
+  }
+
+  /**
+   * Pixels of this coverage, with (0, 0) the first cell of its grid range.
+   *
+   * <p>A GeoTools {@code Crop} keeps the source grid-to-world transform and starts the range at the
+   * first cell it keeps. Cropping to an envelope leaves a view of the source image; cropping to a
+   * ROI gives an image whose min matches that range. Reading from (0, 0) on the raw image would
+   * otherwise return the source's first pixels or throw {@code ArrayIndexOutOfBoundsException}.
+   *
+   * @param coverage the coverage whose cells to read
+   * @return a raster whose (0, 0) sample is the coverage's first cell
+   */
+  public static Raster getRaster(GridCoverage2D coverage) {
+    GridEnvelope2D range = coverage.getGridGeometry().getGridRange2D();
+    Raster parent = getRaster(coverage.getRenderedImage());
+    Rectangle window = new Rectangle(range.x, range.y, range.width, range.height);
+    if (parent.getBounds().contains(window)) {
+      if (parent.getMinX() == 0
+          && parent.getMinY() == 0
+          && parent.getWidth() == range.width
+          && parent.getHeight() == range.height) {
+        return parent;
+      }
+      return parent.createChild(range.x, range.y, range.width, range.height, 0, 0, null);
+    }
+    if (parent.getWidth() == range.width && parent.getHeight() == range.height) {
+      if (parent.getMinX() == 0 && parent.getMinY() == 0) {
+        return parent;
+      }
+      return parent.createTranslatedChild(0, 0);
+    }
+    throw new IllegalArgumentException(
+        String.format(
+            "Raster image bounds %s do not contain grid range %s", parent.getBounds(), window));
   }
 
   public static Geometry convertCRSIfNeeded(
@@ -996,6 +1050,28 @@ public class RasterUtils {
                   + "Second raster having width of %d and height of %d",
               width1, height1, width2, height2));
     }
+  }
+
+  /**
+   * Grid geometry for a {@link BufferedImage}, which always starts at (0, 0). If the coverage's
+   * grid range starts elsewhere, the affine is moved to that first cell so world coordinates stay
+   * the same.
+   */
+  private static GridGeometry2D gridGeometryForZeroOriginImage(
+      GridGeometry2D gridGeometry, int width, int height) {
+    GridEnvelope2D range = gridGeometry.getGridRange2D();
+    if (range.x == 0 && range.y == 0 && range.width == width && range.height == height) {
+      return gridGeometry;
+    }
+    if (range.width != width || range.height != height) {
+      return gridGeometry;
+    }
+    AffineTransform2D transform = (AffineTransform2D) gridGeometry.getGridToCRS2D();
+    AffineTransform2D newAffine = translateAffineTransform(transform, range.x, range.y);
+    return new GridGeometry2D(
+        new GridEnvelope2D(0, 0, width, height),
+        newAffine,
+        gridGeometry.getCoordinateReferenceSystem());
   }
 
   /**

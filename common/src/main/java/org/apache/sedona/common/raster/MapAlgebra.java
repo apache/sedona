@@ -51,7 +51,7 @@ public class MapAlgebra {
       return null;
     }
 
-    Raster raster = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster raster = RasterUtils.getRaster(rasterGeom);
     // Get the width and height of the raster
     int width = raster.getWidth();
     int height = raster.getHeight();

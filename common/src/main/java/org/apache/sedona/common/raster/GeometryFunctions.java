@@ -24,7 +24,6 @@ import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoordinates2D;
 import org.geotools.coverage.grid.GridCoverage2D;
-import org.geotools.coverage.grid.GridEnvelope2D;
 import org.geotools.geometry.jts.ReferencedEnvelope;
 import org.locationtech.jts.geom.*;
 
@@ -43,34 +42,24 @@ public class GeometryFunctions {
     int width = RasterAccessors.getWidth(raster), height = RasterAccessors.getHeight(raster);
     GeometryFactory geometryFactory =
         new GeometryFactory(new PrecisionModel(), RasterAccessors.srid(raster));
-    // Corners are numbered from 1 at grid cell (0, 0). That is the raster's first cell unless its
-    // grid range starts elsewhere, as the range of a GeoTools crop does: the origin the raster
-    // reports is then a corner of the raster the crop was made from.
-    GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
-    int left = range.x + 1, top = range.y + 1;
-    // First and last coord (Upper left)
-    Coordinate coordOne;
-    if (range.x == 0 && range.y == 0) {
-      coordOne =
-          new Coordinate(
-              RasterAccessors.getUpperLeftX(raster), RasterAccessors.getUpperLeftY(raster));
-    } else {
-      Point2D first = RasterUtils.getWorldCornerCoordinates(raster, left, top);
-      coordOne = new Coordinate(first.getX(), first.getY());
-    }
+    // Pixel (1, 1) is this raster's first cell, including when a GeoTools crop starts its grid
+    // range away from (0, 0).
+    Coordinate coordOne =
+        new Coordinate(
+            RasterAccessors.getUpperLeftX(raster), RasterAccessors.getUpperLeftY(raster));
 
     // start clockwise rotation
 
     // upper right
-    Point2D point = RasterUtils.getWorldCornerCoordinates(raster, left + width, top);
+    Point2D point = RasterUtils.getWorldCornerCoordinates(raster, 1 + width, 1);
     Coordinate coordTwo = new Coordinate(point.getX(), point.getY());
 
     // lower right
-    point = RasterUtils.getWorldCornerCoordinates(raster, left + width, top + height);
+    point = RasterUtils.getWorldCornerCoordinates(raster, 1 + width, 1 + height);
     Coordinate coordThree = new Coordinate(point.getX(), point.getY());
 
     // lower left
-    point = RasterUtils.getWorldCornerCoordinates(raster, left, top + height);
+    point = RasterUtils.getWorldCornerCoordinates(raster, 1, 1 + height);
     Coordinate coordFour = new Coordinate(point.getX(), point.getY());
 
     return geometryFactory.createPolygon(
