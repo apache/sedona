@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter</title>
@@ -415,6 +414,33 @@ path uses the Box2D column's actual recorded min/max, so it is sound for any wri
 Parquet filter against the four (xmin, ymin, xmax, ymax) leaf columns of a Box2D-typed
 column.
 </p></div></div>
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.DistanceLeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="DistanceLeafFilterextendsGeoParquetSpatialFilterwithProductwithSerializable"></a><a id="DistanceLeafFilter:DistanceLeafFilter"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetSpatialFilter$$DistanceLeafFilter.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">case class</span>
+      </span>
+      <span class="symbol">
+        <a title="A predicate that keeps the rows whose geometry is within a distance of a geometry of the query, on the plane." href="GeoParquetSpatialFilter$$DistanceLeafFilter.html"><span class="name">DistanceLeafFilter</span></a><span class="params">(<span name="columnName">columnName: <span class="extype" name="scala.Predef.String">String</span></span>, <span name="queryEnvelope">queryEnvelope: <span class="extype" name="org.locationtech.jts.geom.Envelope">Envelope</span></span>, <span name="distance">distance: <span class="extype" name="scala.Double">Double</span></span>)</span><span class="result"> extends <a href="GeoParquetSpatialFilter.html" class="extype" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter">GeoParquetSpatialFilter</a> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A predicate that keeps the rows whose geometry is within a distance of a geometry of the
+query, on the plane.</p><div class="fullcomment"><div class="comment cmt"><p>A predicate that keeps the rows whose geometry is within a distance of a geometry of the
+query, on the plane. No such row is in a file or a row group whose bounding box is farther
+than that from the bounding box of the geometry of the query.</p><p>The distance of a predicate is a rounded one, so a row can be within the distance by it and a
+little farther away than that. The distance between the two boxes is therefore compared with
+a distance that is larger by <a href="GeoParquetSpatialFilter$$DistanceLeafFilter$.html#ROUNDING:Double" class="extmbr" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.DistanceLeafFilter#ROUNDING">DistanceLeafFilter.ROUNDING</a> of the largest coordinate of the
+two boxes: the rounding of a distance grows with the coordinates that it is computed from,
+which are those of the geometries of the rows as well.
+</p></div><dl class="paramcmts block"><dt class="param">columnName</dt><dd class="cmt"><p>
+  name of the filtered geometry column</p></dd><dt class="param">queryEnvelope</dt><dd class="cmt"><p>
+  bounding box of the geometry of the query</p></dd><dt class="param">distance</dt><dd class="cmt"><p>
+  distance of the predicate, in the units of the coordinates</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeographyLeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="GeographyLeafFilterextendsGeoParquetSpatialFilterwithProductwithSerializable"></a><a id="GeographyLeafFilter:GeographyLeafFilter"></a>
       <span class="permalink">
@@ -457,7 +483,8 @@ statistics and the box of the query have no point in common.
       </span>
       
       <p class="shortcomment cmt">Spatial predicate pushed down to GeoParquet data source.</p><div class="fullcomment"><div class="comment cmt"><p>Spatial predicate pushed down to GeoParquet data source. We'll use the bbox in column
-metadata to prune unrelated files.
+metadata to prune unrelated files, and the bounding boxes in the geospatial statistics of a
+GeoParquet 2 file to prune unrelated row groups.
 </p></div><dl class="paramcmts block"><dt class="param">columnName</dt><dd class="cmt"><p>
   name of filtered geometry column</p></dd><dt class="param">predicateType</dt><dd class="cmt"><p>
   type of spatial predicate, should be one of COVERS and INTERSECTS</p></dd><dt class="param">queryWindow</dt><dd class="cmt"><p>
@@ -478,6 +505,23 @@ metadata to prune unrelated files.
       </span>
       
       
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.RowGroupBoxes" visbl="pub" class="indented0 " data-isabs="true" fullComment="no" group="Ungrouped">
+      <a id="RowGroupBoxesextendsAnyRef"></a><a id="RowGroupBoxes:RowGroupBoxes"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetSpatialFilter$$RowGroupBoxes.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">trait</span>
+      </span>
+      <span class="symbol">
+        <a title="The bounding boxes that the geospatial statistics of a row group have for the columns of a filter." href="GeoParquetSpatialFilter$$RowGroupBoxes.html"><span class="name">RowGroupBoxes</span></a><span class="result"> extends <span class="extype" name="scala.AnyRef">AnyRef</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">The bounding boxes that the geospatial statistics of a row group have for the columns of a
+filter.</p>
     </li></ol>
             </div>
 
@@ -837,6 +881,22 @@ metadata to prune unrelated files.
       </span>
       <span class="symbol">
         <a title="" href="GeoParquetSpatialFilter$$Box2DPredicateKind$.html"><span class="name">Box2DPredicateKind</span></a>
+      </span>
+      
+      
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.DistanceLeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="DistanceLeafFilter"></a><a id="DistanceLeafFilter:DistanceLeafFilter"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetSpatialFilter$$DistanceLeafFilter$.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">object</span>
+      </span>
+      <span class="symbol">
+        <a title="" href="GeoParquetSpatialFilter$$DistanceLeafFilter$.html"><span class="name">DistanceLeafFilter</span></a><span class="result"> extends <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       
       

@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter</title>
@@ -483,10 +482,10 @@ geospatial statistics of the row groups. The Parquet library has no filter on th
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>AnyRef → Any</dd></dl></div>
-    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#geographyColumn" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="geographyColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration):Option[String]"></a><a id="geographyColumn(StructField,FileMetaData,Configuration):Option[String]"></a>
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#fileColumn" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="fileColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration,read:Seq[org.apache.spark.sql.types.StructField]):Option[String]"></a><a id="fileColumn(StructField,FileMetaData,Configuration,Seq[StructField]):Option[String]"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetRowGroupFilter$.html#geographyColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration):Option[String]" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetRowGroupFilter$.html#fileColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration,read:Seq[org.apache.spark.sql.types.StructField]):Option[String]" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -495,17 +494,18 @@ geospatial statistics of the row groups. The Parquet library has no filter on th
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">geographyColumn</span><span class="params">(<span name="field">field: <span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span></span>, <span name="fileMetaData">fileMetaData: <span class="extype" name="org.apache.parquet.hadoop.metadata.FileMetaData">FileMetaData</span></span>, <span name="conf">conf: <span class="extype" name="org.apache.hadoop.conf.Configuration">Configuration</span></span>)</span><span class="result">: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>
+        <span class="name">fileColumn</span><span class="params">(<span name="field">field: <span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span></span>, <span name="fileMetaData">fileMetaData: <span class="extype" name="org.apache.parquet.hadoop.metadata.FileMetaData">FileMetaData</span></span>, <span name="conf">conf: <span class="extype" name="org.apache.hadoop.conf.Configuration">Configuration</span></span>, <span name="read">read: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span>] = <span class="symbol">Nil</span></span>)</span><span class="result">: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>
       </span>
       
-      <p class="shortcomment cmt">The column of a file that a read takes the geographies of <code>field</code> from, for a filter on
-<code>field</code> that skips row groups by the statistics of that column.</p><div class="fullcomment"><div class="comment cmt"><p>The column of a file that a read takes the geographies of <code>field</code> from, for a filter on
-<code>field</code> that skips row groups by the statistics of that column. It is the column that the
-reader of the file finds for the field: by the field id or by the name of the field, in
-whichever case, as <code>conf</code> says. None for a field that the reader finds no column for, or more
-than one.
+      <p class="shortcomment cmt">The column of a file that a read takes the values of <code>field</code> from, for a filter on <code>field</code>
+that skips row groups by the statistics of that column.</p><div class="fullcomment"><div class="comment cmt"><p>The column of a file that a read takes the values of <code>field</code> from, for a filter on <code>field</code>
+that skips row groups by the statistics of that column. It is the column that the reader of
+the file finds for the field: by the field id or by the name of the field, in whichever case,
+as <code>conf</code> says. None for a field that the reader finds no column for, or more than one, and
+for a column that the read does not give the values of to the field, see <span class="extype" name="named">named</span>.
 </p></div><dl class="paramcmts block"><dt class="param">field</dt><dd class="cmt"><p>
-  a column of the schema of the read</p></dd></dl></div>
+  a column of the schema of the read</p></dd><dt class="param">read</dt><dd class="cmt"><p>
+  the columns of the schema of the read</p></dd></dl></div>
     </li><li name="scala.AnyRef#getClass" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="getClass():Class[_]"></a>
       <span class="permalink">
@@ -623,9 +623,9 @@ than one.
               
         </dd></dl></div>
     </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#rejectsValue" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="rejectsValue(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,rowGroups:=&gt;Seq[org.apache.parquet.hadoop.metadata.BlockMetaData],conf:org.apache.hadoop.conf.Configuration,parameters:Map[String,String]):Boolean"></a><a id="rejectsValue(StructField,FileMetaData,⇒Seq[BlockMetaData],Configuration,Map[String,String]):Boolean"></a>
+      <a id="rejectsValue(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,rowGroups:=&gt;Seq[org.apache.parquet.hadoop.metadata.BlockMetaData],conf:org.apache.hadoop.conf.Configuration,parameters:Map[String,String],read:Seq[org.apache.spark.sql.types.StructField]):Boolean"></a><a id="rejectsValue(StructField,FileMetaData,⇒Seq[BlockMetaData],Configuration,Map[String,String],Seq[StructField]):Boolean"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetRowGroupFilter$.html#rejectsValue(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,rowGroups:=&gt;Seq[org.apache.parquet.hadoop.metadata.BlockMetaData],conf:org.apache.hadoop.conf.Configuration,parameters:Map[String,String]):Boolean" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetRowGroupFilter$.html#rejectsValue(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,rowGroups:=&gt;Seq[org.apache.parquet.hadoop.metadata.BlockMetaData],conf:org.apache.hadoop.conf.Configuration,parameters:Map[String,String],read:Seq[org.apache.spark.sql.types.StructField]):Boolean" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -634,19 +634,21 @@ than one.
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">rejectsValue</span><span class="params">(<span name="field">field: <span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span></span>, <span name="fileMetaData">fileMetaData: <span class="extype" name="org.apache.parquet.hadoop.metadata.FileMetaData">FileMetaData</span></span>, <span name="rowGroups">rowGroups: ⇒ <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.parquet.hadoop.metadata.BlockMetaData">BlockMetaData</span>]</span>, <span name="conf">conf: <span class="extype" name="org.apache.hadoop.conf.Configuration">Configuration</span></span>, <span name="parameters">parameters: <span class="extype" name="scala.Predef.Map">Map</span>[<span class="extype" name="scala.Predef.String">String</span>, <span class="extype" name="scala.Predef.String">String</span>]</span>)</span><span class="result">: <span class="extype" name="scala.Boolean">Boolean</span></span>
+        <span class="name">rejectsValue</span><span class="params">(<span name="field">field: <span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span></span>, <span name="fileMetaData">fileMetaData: <span class="extype" name="org.apache.parquet.hadoop.metadata.FileMetaData">FileMetaData</span></span>, <span name="rowGroups">rowGroups: ⇒ <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.parquet.hadoop.metadata.BlockMetaData">BlockMetaData</span>]</span>, <span name="conf">conf: <span class="extype" name="org.apache.hadoop.conf.Configuration">Configuration</span></span>, <span name="parameters">parameters: <span class="extype" name="scala.Predef.Map">Map</span>[<span class="extype" name="scala.Predef.String">String</span>, <span class="extype" name="scala.Predef.String">String</span>]</span>, <span name="read">read: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.types.StructField">StructField</span>] = <span class="symbol">Nil</span></span>)</span><span class="result">: <span class="extype" name="scala.Boolean">Boolean</span></span>
       </span>
       
       <p class="shortcomment cmt">Whether a scan may reject a value that <code>rowGroups</code> have for <code>field</code>.</p><div class="fullcomment"><div class="comment cmt"><p>Whether a scan may reject a value that <code>rowGroups</code> have for <code>field</code>. A scan compares the SRID
 of some columns with the SRID that the type of the field names at their first value only,
 because a file without a value in a column fits any SRID. A file or a row group that a filter
 leaves out must not keep a scan from that value, so nothing of <code>rowGroups</code> is left out for a
-read with such a field.</p><p>It is so for a field of a native Spark type, which names an SRID, with a value in</p><ul><li>a GEOGRAPHY column of another SRID</li><li>a GEOMETRY column that the file states no CRS for</li><li>a binary column that is read as geographies, each of which states its SRID</li></ul><p>A field with a struct, an array or a map is compared as a whole: each geography of the file
-in it with each geography of its type, and not only with the one that it is read as.
+read with such a field.</p><p>It is so for a field of a native Spark type, which names an SRID, with a value in</p><ul><li>a GEOGRAPHY column of another SRID</li><li>a GEOMETRY column that the file states no CRS for</li><li>a binary column that is read as geographies, each of which states its SRID. A column of
+    text is one of them: it is stored as binary, and no geography is in it</li></ul><p>Within a struct, an array or a map, each column of the file is compared with the type that
+the read takes its values as, see <span class="extype" name="readAs">readAs</span>.
 </p></div><dl class="paramcmts block"><dt class="param">field</dt><dd class="cmt"><p>
   a column of the schema of the read</p></dd><dt class="param">rowGroups</dt><dd class="cmt"><p>
   the row groups of the read, which are looked at for a column that a scan may reject only</p></dd><dt class="param">parameters</dt><dd class="cmt"><p>
-  the options of the read</p></dd></dl></div>
+  the options of the read</p></dd><dt class="param">read</dt><dd class="cmt"><p>
+  the columns of the schema of the read</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#select" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="select(rowGroups:Seq[org.apache.parquet.hadoop.metadata.BlockMetaData],filter:org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter,columnOf:String=&gt;Option[String]):Seq[org.apache.parquet.hadoop.metadata.BlockMetaData]"></a><a id="select(Seq[BlockMetaData],GeoParquetSpatialFilter,(String)⇒Option[String]):Seq[BlockMetaData]"></a>
       <span class="permalink">
@@ -665,8 +667,8 @@ in it with each geography of its type, and not only with the one that it is read
       <p class="shortcomment cmt">The row groups of <code>rowGroups</code> that may have a row that <code>filter</code> keeps, in their order.</p><div class="fullcomment"><div class="comment cmt"><p>The row groups of <code>rowGroups</code> that may have a row that <code>filter</code> keeps, in their order. A row
 group that the filter can tell nothing about is one of them.
 </p></div><dl class="paramcmts block"><dt class="param">columnOf</dt><dd class="cmt"><p>
-  the column of the file for a column of the filter, as <a href="#geographyColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration):Option[String]" class="extmbr" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#geographyColumn">geographyColumn</a> finds it. None
-  keeps every row group for that column.</p></dd></dl></div>
+  the column of the file for a column of the filter, as <a href="#fileColumn(field:org.apache.spark.sql.types.StructField,fileMetaData:org.apache.parquet.hadoop.metadata.FileMetaData,conf:org.apache.hadoop.conf.Configuration,read:Seq[org.apache.spark.sql.types.StructField]):Option[String]" class="extmbr" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#fileColumn">fileColumn</a> finds it. None keeps
+  every row group for that column.</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetRowGroupFilter#supported" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
       <a id="supported:Boolean"></a>
       <span class="permalink">
