@@ -183,7 +183,7 @@ df = (
 
 对地理列的过滤条件会跳过查询的地理对象不在其中的行组。Sedona 为此读取每个行组的地理空间统计信息中的边界框，它是球面上的边界框。Sedona 不使用文件的 GeoParquet 元数据中的 `bbox`，因为它是平面的。参见[查询优化器](../../api/sql/Optimizer.md)中的“将地理谓词下推到 GeoParquet”一节。对几何列的过滤条件同样会跳过行组：先按文件的 `bbox` 跳过文件，再按每个行组统计信息中的平面边界框跳过行组。参见[查询优化器](../../api/sql/Optimizer.md)中的“将空间谓词下推到 GeoParquet”一节。
 
-按以米为单位的距离过滤时，只有地理列才会跳过行组。对几何列使用 `ST_DistanceSphere`、`ST_DistanceSpheroid` 以及 `useSpheroid` 为 `true` 的 `ST_DWithin` 时，谓词会对每一行计算。要按以米为单位的距离过滤，推荐的做法是把该列存为地理列，并用 `ST_DWithin` 过滤。对于仍以几何列存储的数据集，`ST_DWithin(ST_GeomToGeography(geom), ...)` 同样会跳过文件和行组。参见[查询优化器](../../api/sql/Optimizer.md)中的“按距离过滤”一节。
+按以米为单位的距离过滤时，如果谓词是地理对象之间的 `ST_DWithin`，就会跳过数据。`ST_DistanceSphere`、`ST_DistanceSpheroid` 以及 `useSpheroid` 为 `true` 的 `ST_DWithin` 是几何对象之间的谓词，会对每一行计算。要按以米为单位的距离过滤，推荐的做法是把该列存为地理列，并用 `ST_DWithin` 过滤，这样会跳过行组。对于仍以几何列存储的数据集，`ST_DWithin(ST_GeomToGeography(geom), ...)` 在查询中把几何列当作地理对象读取，会跳过文件和行组。参见[查询优化器](../../api/sql/Optimizer.md)中的“按距离过滤”一节。
 
 Spark 3.5 和 4.0 自带的 Parquet 库早于这些逻辑类型，无法打开此类文件。
 
