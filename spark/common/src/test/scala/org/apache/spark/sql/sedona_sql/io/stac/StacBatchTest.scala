@@ -485,6 +485,26 @@ class StacBatchTest extends TestBaseScala {
     assert(!collectionIsFilteredOut("[10, 20, 30]", outside))
   }
 
+  it("spatial pruning keeps a collection whose extent has an X or Y bound that is no number") {
+    def collectionIsFilteredOut(bbox: String, window: String): Boolean = {
+      val filter = GeoParquetSpatialFilter.LeafFilter(
+        "geometry",
+        SpatialPredicate.INTERSECTS,
+        new WKTReader().read(window))
+      val collectionJson = s"""{"extent":{"spatial":{"bbox":[$bbox]}}}"""
+      batch.filterCollection(collectionJson, Some(filter), None)
+    }
+    val inside = "POLYGON ((24 34, 26 34, 26 36, 24 36, 24 34))"
+    val outside = "POLYGON ((50 34, 60 34, 60 36, 50 36, 50 34))"
+    // Such a bound is not one at zero
+    assert(!collectionIsFilteredOut("[null, null, null, null]", inside))
+    assert(!collectionIsFilteredOut("""[10, 20, "east", 40]""", outside))
+    assert(!collectionIsFilteredOut("[10, 20, {}, 40]", outside))
+    // The bounds of an elevation are not read
+    assert(!collectionIsFilteredOut("[10, 20, null, 30, 40, null]", inside))
+    assert(collectionIsFilteredOut("[10, 20, null, 30, 40, null]", outside))
+  }
+
   it("temporal pruning filters every collection for a proven-empty envelope") {
     val filter = TemporalFilter.AndFilter(
       TemporalFilter.GreaterThanFilter("datetime", LocalDateTime.parse("2025-03-07T00:00:00")),

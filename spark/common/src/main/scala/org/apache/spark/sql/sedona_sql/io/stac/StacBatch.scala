@@ -394,11 +394,16 @@ case class StacBatch(
           // A bounding box of an extent has four values, or six with an elevation: the minimum
           // of every dimension and then the maximum of every dimension, as the bbox of a
           // GeoParquet column. The filter reads the X and Y bounds of either, and keeps a
-          // collection whose bounding box has another number of values.
+          // collection whose bounding box has another number of values. A value that is no
+          // number, as a null, is no bound at zero: it is read as NaN, and the filter keeps a
+          // collection with such an X or Y bound.
           val bboxes = extentNode
             .elements()
             .asScala
-            .map(_.elements().asScala.map(_.asDouble()).toList)
+            .map(
+              _.elements().asScala
+                .map(value => if (value.isNumber) value.asDouble() else Double.NaN)
+                .toList)
             .toList
 
           !bboxes.exists { bbox =>
