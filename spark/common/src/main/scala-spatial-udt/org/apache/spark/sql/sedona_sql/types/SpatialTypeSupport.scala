@@ -34,6 +34,7 @@ object SpatialTypeSupport {
   val usesNativeTypes: Boolean = false
   def unwrapGeometryInput(expression: Expression): Expression = expression
   def unwrapGeographyInput(expression: Expression): Expression = expression
+  def unwrapResult(expression: Expression): Expression = expression
   def geometryType: DataType = GeometryUDT()
   def geometryType(srid: Int): DataType = geometryType
   def geographyType: DataType = GeographyUDT()

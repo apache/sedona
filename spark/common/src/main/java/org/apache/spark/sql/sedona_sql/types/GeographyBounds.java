@@ -52,6 +52,9 @@ public final class GeographyBounds {
   /** A little less than pi, so that rounding keeps a ring of half of all longitudes above it. */
   private static final double HALF_OF_ALL_LONGITUDES = Math.PI - 1e-9;
 
+  /** Less than that in degrees, for a planar box whose edges are well below it. */
+  private static final double HALF_OF_ALL_LONGITUDES_IN_DEGREES = 180 - 1e-6;
+
   // The points, by the sign of their longitude. The two ranges give the box of the points both
   // ways around the sphere, in the coordinates that the points have.
   private double westMin;
@@ -290,6 +293,38 @@ public final class GeographyBounds {
    */
   public static double[] expand(double[] box, double radians) {
     return degrees(rectangle(box).expandedByDistance(S1Angle.radians(radians)));
+  }
+
+  /**
+   * The box of every geography whose vertices are within a planar box of longitudes and latitudes,
+   * which is what the bounding box of a geometry column says of the geographies that its geometries
+   * become. An edge between two vertices leaves the planar box towards a pole. Of all edges, the
+   * one between the two corners of the box nearest to a pole gets nearest to it: every vertex is on
+   * the side of that edge away from the pole, and so is every edge between two of them. The inside
+   * of a ring is within the bounds of its edges, see {@link #ring}.
+   *
+   * @return the western, eastern, southern and northern bound in this order, or null for a planar
+   *     box that does not bound the geographies: one that is not within the longitudes and the
+   *     latitudes, one over half of all longitudes or more, where an edge can go the other way
+   *     around the sphere, and one that reaches a pole, where a vertex is on every meridian
+   */
+  public static double[] ofVerticesWithin(double xMin, double xMax, double yMin, double yMax) {
+    // Not so for a bound that is no number either
+    if (!(xMin >= -180 && xMax <= 180 && yMin >= -90 && yMax <= 90)) return null;
+    if (!(xMin <= xMax && yMin <= yMax)) return null;
+    if (xMax - xMin >= HALF_OF_ALL_LONGITUDES_IN_DEGREES) return null;
+    S2LatLngRect bound = parallel(xMin, xMax, yMax).union(parallel(xMin, xMax, yMin));
+    // The bounds of an edge that reaches a pole have every longitude
+    if (bound.lng().getLength() >= HALF_OF_ALL_LONGITUDES) return null;
+    return degrees(bound);
+  }
+
+  /** The bounds of the edge between two vertices at one latitude. */
+  private static S2LatLngRect parallel(double xMin, double xMax, double y) {
+    S2EdgeUtil.RectBounder bounder = new S2EdgeUtil.RectBounder();
+    bounder.addPoint(S2LatLng.fromDegrees(y, xMin));
+    bounder.addPoint(S2LatLng.fromDegrees(y, xMax));
+    return bounder.getBound();
   }
 
   private static S2LatLngRect rectangle(double[] box) {

@@ -343,6 +343,64 @@ object GeoParquetSpatialFilter {
   }
 
   /**
+   * A predicate between the geography that a query makes of a geometry column, as
+   * `ST_GeomToGeography` does, and a geography of the query. It is the filter of
+   * [[GeographyLeafFilter]] for a column that is stored as geometries of longitudes and
+   * latitudes.
+   *
+   * The bounding box of a geometry column is one of a plane, in the `geo` metadata of a file and
+   * in the geospatial statistics of a row group. It has the vertices of the geometries, and
+   * [[GeographyBounds.ofVerticesWithin]] gives the box of the sphere that has the geographies of
+   * those vertices. A file or a row group is skipped when that box and the box of the query have
+   * no point in common, and kept when the planar box says too little of the geographies.
+   *
+   * @param columnName
+   *   name of the geometry column that the query reads as geographies
+   * @param west
+   *   western bound of the box of the query in degrees, above `east` across the antimeridian
+   */
+  case class GeometryAsGeographyLeafFilter(
+      columnName: String,
+      west: Double,
+      east: Double,
+      south: Double,
+      north: Double)
+      extends GeoParquetSpatialFilter {
+    override def evaluate(columns: Map[String, GeometryFieldMetaData]): Boolean =
+      fileBox(columns, columnName).forall(keeps)
+
+    override def evaluateRowGroup(boxes: RowGroupBoxes): Boolean =
+      boxes.geometry(columnName).forall(keeps)
+
+    override def usesRowGroupStatistics: Boolean = true
+
+    /**
+     * Whether a file or a row group with the planar bounding box `box` may have a row to keep.
+     */
+    private def keeps(box: Envelope): Boolean =
+      Option(GeographyBounds.ofVerticesWithin(box.getMinX, box.getMaxX, box.getMinY, box.getMaxY))
+        .forall(GeographyBounds.intersects(_, Array(west, east, south, north)))
+
+    override def simpleString: String =
+      s"GEOGRAPHY OF $columnName INTERSECTS GEOGRAPHY BOX($west $south, $east $north)"
+  }
+
+  object GeometryAsGeographyLeafFilter {
+
+    /**
+     * The filter for the rows whose geometry in `columnName`, read as a geography, is within
+     * `meters` of `query`. None where [[GeographyLeafFilter.within]] has none.
+     */
+    def within(
+        columnName: String,
+        query: Geography,
+        meters: Double): Option[GeometryAsGeographyLeafFilter] =
+      GeographyLeafFilter.within(columnName, query, meters).map { box =>
+        GeometryAsGeographyLeafFilter(columnName, box.west, box.east, box.south, box.north)
+      }
+  }
+
+  /**
    * Semantic kind of a Box2D leaf predicate. Determines which inequality system is emitted as a
    * Parquet filter against the four (xmin, ymin, xmax, ymax) leaf columns of a Box2D-typed
    * column.

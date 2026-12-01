@@ -31,7 +31,7 @@ import org.apache.spark.sql.execution.FileSourceScanExec
 import org.apache.spark.sql.execution.SimpleMode
 import org.apache.sedona.core.spatialOperator.SpatialPredicate
 import org.apache.spark.sql.execution.datasources.geoparquet.{GeoParquetFileFormat, GeoParquetMetaData, GeoParquetSpatialFilter, GeometryFieldMetaData}
-import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.{DistanceLeafFilter, LeafFilter}
+import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.{DistanceLeafFilter, GeometryAsGeographyLeafFilter, LeafFilter}
 import org.apache.spark.sql.functions.expr
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.{DataType, LongType, StructField, StructType}
@@ -770,6 +770,141 @@ class GeoParquetSpatialFilterPushDownSuite extends TestBaseScala with TableDrive
         assert(compare(data, s"ST_DistanceSphere(geom, $east) <= 300.0").isEmpty)
         // On the plane, by a constant
         assert(compare(data, "ST_DWithin(geom, ST_Point(-179.0, 0.0), 1.5, false)").isDefined)
+      }
+    }
+
+    it("Leaves out a file for a distance in meters to the geography of a geometry column") {
+      // Some 111 meters east of the point of the query
+      withFile("SELECT id, ST_SetSRID(ST_Point(0.001, 0.0), 4326) AS geom FROM range(3)") {
+        data =>
+          val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+          val bbox = Map(
+            "geom" -> GeometryFieldMetaData(
+              "WKB",
+              Seq("Point"),
+              Some(Seq(0.001, 0.0, 0.001, 0.0))))
+          Seq(
+            s"ST_DWithin(ST_GeomToGeography(geom), $origin, 200.0)",
+            s"ST_DWithin($origin, ST_GeomToGeography(geom), 200.0)").foreach { condition =>
+            val filter = compare(data, condition)
+            assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]), condition)
+            assert(filter.get.evaluate(bbox), condition)
+          }
+          Seq(
+            s"ST_DWithin(ST_GeomToGeography(geom), $origin, 50.0)",
+            s"ST_DWithin($origin, ST_GeomToGeography(geom), 50.0)",
+            s"ST_Intersects(ST_GeomToGeography(geom), $origin)").foreach { condition =>
+            val filtered = data.where(condition)
+            val filter = getPushedDownSpatialFilter(filtered)
+            assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]), condition)
+            assert(!filter.get.evaluate(bbox), condition)
+            assert(filtered.collect().isEmpty, condition)
+          }
+      }
+    }
+
+    it("Keeps a file whose geographies are near the query between their vertices") {
+      // The line is at the latitude of 60 on the plane. On the sphere it goes north of 84 in its
+      // middle, where the points of the queries are.
+      withFile(
+        "SELECT id, ST_GeomFromWKT('LINESTRING (-80 60, 80 60)', 4326) AS geom FROM range(3)") {
+        data =>
+          Seq(
+            "ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (0 84.3)', 4326), 5000.0)",
+            "ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (0 86)', 4326), 250000.0)",
+            "ST_Intersects(ST_GeomToGeography(geom), " +
+              "ST_GeogFromWKT('LINESTRING (0 80, 0 89)', 4326))").foreach { condition =>
+            val filter = compare(data, condition)
+            assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]), condition)
+          }
+      }
+    }
+
+    it("Keeps a file whose planar bounding box does not bound its geographies") {
+      val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+      def filter(data: DataFrame) = getPushedDownSpatialFilter(
+        data.where(s"ST_DWithin(ST_GeomToGeography(geom), $origin, 50.0)")).get
+      def bbox(bounds: Double*) =
+        Map("geom" -> GeometryFieldMetaData("WKB", Seq.empty, Some(bounds)))
+      withFile("SELECT id, ST_SetSRID(ST_Point(0.0, 0.0), 4326) AS geom FROM range(3)") { data =>
+        // Away from the query
+        assert(!filter(data).evaluate(bbox(10, 10, 20, 20)))
+        // Over half of all longitudes, where an edge goes the other way around the sphere
+        assert(filter(data).evaluate(bbox(-170, 10, 170, 20)))
+        // Not of longitudes and latitudes
+        assert(filter(data).evaluate(bbox(500000, 4000000, 500100, 4000100)))
+        // Across the antimeridian, and without a bounding box
+        assert(filter(data).evaluate(bbox(170, 10, -170, 20)))
+        assert(
+          filter(data).evaluate(Map("geom" -> GeometryFieldMetaData("WKB", Seq.empty, None))))
+        assert(filter(data).evaluate(Map.empty))
+      }
+      // The points of a line across the antimeridian are on both ends of the planar box, and
+      // the line is at the query on the other side of the sphere
+      withFile(
+        "SELECT id, ST_GeomFromWKT('LINESTRING (179 0, -179 0)', 4326) AS geom FROM range(3)") {
+        data =>
+          val condition = "ST_DWithin(ST_GeomToGeography(geom), " +
+            "ST_GeogFromWKT('POINT (180 0)', 4326), 50.0)"
+          assert(compare(data, condition).exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]))
+      }
+    }
+
+    it("Pushes a filter for the geography of a geometry column that the query sets an SRID of") {
+      // A geography has an SRID where the type of Spark is its type, and this column has none
+      withFile("SELECT id, ST_Point(0.001, 0.0) AS geom FROM range(3)") { data =>
+        val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+        val geography = "ST_GeomToGeography(ST_SetSRID(geom, 4326))"
+        val bbox = Map(
+          "geom" -> GeometryFieldMetaData("WKB", Seq("Point"), Some(Seq(0.001, 0.0, 0.001, 0.0))))
+        val filter = compare(data, s"ST_DWithin($geography, $origin, 200.0)")
+        assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]))
+        assert(filter.get.evaluate(bbox))
+        val filtered = data.where(s"ST_DWithin($geography, $origin, 50.0)")
+        assert(!getPushedDownSpatialFilter(filtered).get.evaluate(bbox))
+        assert(filtered.collect().isEmpty)
+      }
+    }
+
+    it("Pushes no filter for a geometry column whose SRID a geography of Spark does not take") {
+      // Where the type of Spark is the type of a geography, ST_GeomToGeography fails at a row
+      // whose SRID is none of a geographic CRS. A file that a filter leaves out has no row to
+      // fail at, so the query would give no rows where it fails without the filter.
+      withFile("SELECT id, ST_Point(10.0, 20.0) AS geom FROM range(3)") { data =>
+        val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+        Seq("ST_GeomToGeography(geom)", "ST_GeomToGeography(ST_SetSRID(geom, 3857))").foreach {
+          geography =>
+            val filtered = data.where(s"ST_DWithin($geography, $origin, 10.0)")
+            val filter = getPushedDownSpatialFilter(filtered)
+            if (SpatialTypeSupport.usesNativeTypes) {
+              assert(filter.isEmpty, geography)
+              val failure = intercept[Exception](filtered.collect())
+              val messages =
+                Iterator
+                  .iterate[Throwable](failure)(_.getCause)
+                  .takeWhile(_ != null)
+                  .map(_.getMessage)
+              assert(messages.exists(_.contains("ST_INVALID_SRID_VALUE")), geography)
+            } else {
+              // The type of Sedona takes every SRID, and the coordinates are as they were
+              assert(filter.exists(_.isInstanceOf[GeometryAsGeographyLeafFilter]), geography)
+              assert(filtered.collect().isEmpty, geography)
+            }
+        }
+      }
+    }
+
+    it("Pushes no filter for the geography of anything but a geometry column") {
+      withFile("SELECT id, ST_SetSRID(ST_Point(0.001, 0.0), 4326) AS geom FROM range(3)") {
+        data =>
+          val origin = "ST_GeogFromWKT('POINT (0 0)', 4326)"
+          Seq(
+            s"ST_DWithin(ST_GeomToGeography(ST_Centroid(geom)), $origin, 200.0)",
+            s"ST_DWithin(ST_GeomToGeography(ST_FlipCoordinates(geom)), $origin, 200.0)",
+            s"ST_DWithin(ST_GeomToGeography(geom), $origin, CAST(id AS DOUBLE) + 200.0)")
+            .foreach { condition =>
+              assert(compare(data, condition).isEmpty, condition)
+            }
       }
     }
 

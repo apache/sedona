@@ -475,4 +475,114 @@ class GeographyBoundsTest extends AnyFunSuite {
         s"$reached, ${math.toDegrees(radius)} degrees from $center, in $grown")
     }
   }
+
+  test("has the edges between the vertices of a planar box in the box of their geographies") {
+    // An edge between two vertices at one latitude is nearest to the pole in its middle
+    val north = GeographyBounds.ofVerticesWithin(-80, 80, 60, 60).toSeq
+    val apex =
+      math.toDegrees(math.atan(math.tan(math.toRadians(60)) / math.cos(math.toRadians(80))))
+    assert(north(0) <= -80 && north(0) > -80.001 && north(1) >= 80 && north(1) < 80.001)
+    assert(north(2) <= 60 && north(2) > 59.999 && north(3) >= apex && north(3) < apex + 0.001)
+    assert(apex > 84)
+    val south = GeographyBounds.ofVerticesWithin(-80, 80, -60, -60).toSeq
+    assert(south(3) >= -60 && south(3) < -59.999 && south(2) <= -apex && south(2) > -apex - 0.001)
+    // On both sides of the equator the box grows to both poles, by the latitude of each side
+    val both = GeographyBounds.ofVerticesWithin(-30, 30, -10, 20).toSeq
+    assert(both(3) > 22.79 && both(3) < 22.81 && both(2) < -11.5 && both(2) > -11.52)
+    // A box of one point is that point
+    val point = GeographyBounds.ofVerticesWithin(10, 10, 20, 20).toSeq
+    assert(point.zip(Seq(10.0, 10.0, 20.0, 20.0)).forall { case (found, expected) =>
+      math.abs(found - expected) < 1e-6
+    })
+  }
+
+  test("has no box for the geographies of a planar box that says too little of them") {
+    // An edge between two vertices that are half of all longitudes apart, or more, goes the
+    // other way around the sphere or over a pole
+    assert(GeographyBounds.ofVerticesWithin(-90, 90, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(-170, 170, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(-89.9, 89.9, 10, 20) != null)
+    // No longitudes and latitudes
+    assert(GeographyBounds.ofVerticesWithin(170, 190, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(-190, -170, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, 80, 91) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, -91, -80) == null)
+    assert(GeographyBounds.ofVerticesWithin(500000, 500100, 4000000, 4000100) == null)
+    // Not in order, and no numbers
+    assert(GeographyBounds.ofVerticesWithin(20, 10, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, 20, 10) == null)
+    assert(GeographyBounds.ofVerticesWithin(Double.NaN, 20, 10, 20) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, 10, Double.NaN) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, Double.PositiveInfinity, 10, 20) == null)
+    // A vertex at a pole is on every meridian
+    assert(GeographyBounds.ofVerticesWithin(10, 20, 80, 90) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, -90, -80) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, -90, 90) == null)
+    assert(GeographyBounds.ofVerticesWithin(10, 20, -89.9, 89.9) != null)
+  }
+
+  test("has the geography of every geometry in a planar box in the box of that planar box") {
+    val random = new Random(61)
+    var lines = 0
+    var grown = 0
+    (1 to 20000).foreach { _ =>
+      // A planar box anywhere, from a thousandth of a degree to almost half of the sphere
+      val width = math.min(179.9, math.pow(10, random.nextDouble() * 5.3 - 3))
+      val height = math.min(179.9, math.pow(10, random.nextDouble() * 5.3 - 3))
+      val west = -180 + random.nextDouble() * (360 - width)
+      val south = -90 + random.nextDouble() * (180 - math.min(height, 179))
+      def vertex() =
+        (west + random.nextDouble() * width, math.min(90, south + random.nextDouble() * height))
+      // The corners of the box are vertices as often as not
+      def vertices(count: Int) = Seq.fill(count) {
+        if (random.nextBoolean()) vertex()
+        else
+          (
+            if (random.nextBoolean()) west else west + width,
+            math.min(90, if (random.nextBoolean()) south else south + height))
+      }
+      val wkt = random.nextInt(5) match {
+        case 0 => s"POINT ${text(vertices(1))}"
+        case 1 => s"MULTIPOINT ${text(vertices(2 + random.nextInt(4)))}"
+        case 2 => s"LINESTRING ${text(vertices(2 + random.nextInt(5)))}"
+        case 3 =>
+          val ring = vertices(3 + random.nextInt(5))
+          s"POLYGON (${text(ring :+ ring.head)})"
+        case _ =>
+          val ring = vertices(3)
+          s"GEOMETRYCOLLECTION (POINT ${text(vertices(1))}, " +
+            s"LINESTRING ${text(vertices(2))}, POLYGON (${text(ring :+ ring.head)}))"
+      }
+      val geometry = new WKTReader().read(wkt)
+      val envelope = geometry.getEnvelopeInternal
+      val planar = GeographyBounds.ofVerticesWithin(
+        envelope.getMinX,
+        envelope.getMaxX,
+        envelope.getMinY,
+        envelope.getMaxY)
+      val polar = envelope.getMinY <= -90 || envelope.getMaxY >= 90
+      if (envelope.getMaxX - envelope.getMinX >= 180 || polar) assert(planar == null, wkt)
+      else {
+        assert(planar != null, wkt)
+        val Seq(xMin, xMax, yMin, yMax) = planar.toSeq
+        // The box that the statistics of a geography column have for this geography
+        val Seq(boxWest, boxEast, boxSouth, boxNorth) = box(wkt)
+        assert(boxWest <= boxEast, s"$wkt ${box(wkt)}")
+        assert(
+          xMin <= boxWest && xMax >= boxEast && yMin <= boxSouth && yMax >= boxNorth,
+          s"$wkt ${box(wkt)} ${planar.toSeq}")
+        // The bounds of the S2 form of the geography, which the predicates work on. A ring that
+        // crosses itself on the sphere has no S2 form to compare with: its bounds are the sphere.
+        reference(wkt).filter(rect => !rect.isEmpty && !rect.isFull).foreach { rect =>
+          assert(
+            yMin <= rect.latLo().degrees() && yMax >= rect.latHi().degrees() &&
+              new S1Interval(math.toRadians(xMin), math.toRadians(xMax)).contains(rect.lng()),
+            s"$wkt $rect ${planar.toSeq}")
+        }
+        if (!wkt.startsWith("POINT") && !wkt.startsWith("MULTIPOINT")) lines += 1
+        if (yMax > envelope.getMaxY + 0.01 || yMin < envelope.getMinY - 0.01) grown += 1
+      }
+    }
+    assert(lines > 5000 && grown > 1000)
+  }
 }
