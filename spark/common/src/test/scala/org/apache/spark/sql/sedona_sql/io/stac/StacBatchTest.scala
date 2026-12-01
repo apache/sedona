@@ -20,8 +20,11 @@ package org.apache.spark.sql.sedona_sql.io.stac
 
 import org.apache.sedona.sql.TestBaseScala
 import org.apache.spark.sql.connector.read.InputPartition
+import org.apache.sedona.core.spatialOperator.SpatialPredicate
 import org.apache.spark.sql.execution.datasource.stac.TemporalFilter
+import org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter
 import org.apache.spark.sql.types.StructType
+import org.locationtech.jts.io.WKTReader
 
 import com.sun.net.httpserver.{HttpExchange, HttpServer}
 import java.net.{InetSocketAddress, URI}
@@ -460,6 +463,46 @@ class StacBatchTest extends TestBaseScala {
       !collectionIsFilteredOut(
         """[["2020-05-31T23:59:59.999999500Z","2020-05-31T23:59:59.999999999Z"]]""",
         filter))
+  }
+
+  it("spatial pruning reads the X and Y bounds of a collection extent that has an elevation") {
+    // An extent of six values lists the minimum of X, Y and Z and then their maximum
+    def collectionIsFilteredOut(bbox: String, window: String): Boolean = {
+      val filter = GeoParquetSpatialFilter.LeafFilter(
+        "geometry",
+        SpatialPredicate.INTERSECTS,
+        new WKTReader().read(window))
+      val collectionJson = s"""{"extent":{"spatial":{"bbox":[$bbox]}}}"""
+      batch.filterCollection(collectionJson, Some(filter), None)
+    }
+    val inside = "POLYGON ((24 34, 26 34, 26 36, 24 36, 24 34))"
+    val outside = "POLYGON ((50 34, 60 34, 60 36, 50 36, 50 34))"
+    assert(!collectionIsFilteredOut("[10, 20, 30, 40]", inside))
+    assert(collectionIsFilteredOut("[10, 20, 30, 40]", outside))
+    assert(!collectionIsFilteredOut("[10, 20, 10, 30, 40, 50]", inside))
+    assert(collectionIsFilteredOut("[10, 20, 10, 30, 40, 50]", outside))
+    // An extent of another number of values says nothing of where the items are
+    assert(!collectionIsFilteredOut("[10, 20, 30]", outside))
+  }
+
+  it("spatial pruning keeps a collection whose extent has an X or Y bound that is no number") {
+    def collectionIsFilteredOut(bbox: String, window: String): Boolean = {
+      val filter = GeoParquetSpatialFilter.LeafFilter(
+        "geometry",
+        SpatialPredicate.INTERSECTS,
+        new WKTReader().read(window))
+      val collectionJson = s"""{"extent":{"spatial":{"bbox":[$bbox]}}}"""
+      batch.filterCollection(collectionJson, Some(filter), None)
+    }
+    val inside = "POLYGON ((24 34, 26 34, 26 36, 24 36, 24 34))"
+    val outside = "POLYGON ((50 34, 60 34, 60 36, 50 36, 50 34))"
+    // Such a bound is not one at zero
+    assert(!collectionIsFilteredOut("[null, null, null, null]", inside))
+    assert(!collectionIsFilteredOut("""[10, 20, "east", 40]""", outside))
+    assert(!collectionIsFilteredOut("[10, 20, {}, 40]", outside))
+    // The bounds of an elevation are not read
+    assert(!collectionIsFilteredOut("[10, 20, null, 30, 40, null]", inside))
+    assert(collectionIsFilteredOut("[10, 20, null, 30, 40, null]", outside))
   }
 
   it("temporal pruning filters every collection for a proven-empty envelope") {
