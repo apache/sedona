@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6496,8 +6495,16 @@ answer queries such as <code>SELECT * FROM geoparquet_dataset WHERE ST_Intersect
 <span class="k">FROM</span><span class="w"> </span><span class="n">geoparquet_dataset</span>
 <span class="k">WHERE</span><span class="w"> </span><span class="n">ST_DWithin</span><span class="p">(</span><span class="n">geog</span><span class="p">,</span><span class="w"> </span><span class="n">ST_GeogFromWKT</span><span class="p">(</span><span class="s1">'POINT (-122.33 47.61)'</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">),</span><span class="w"> </span><span class="mi">5000</span><span class="p">.</span><span class="mi">0</span><span class="p">)</span>
 </code></pre></div>
-<p>A query can also convert the geometry of each row with the same function, as in <code>ST_DWithin(ST_GeomToGeography(geom), ...)</code>. It keeps the same rows and skips nothing: a filter is pushed down for a column, not for the result of a function, and the bounding boxes of a geometry column are those of a plane.</p>
-<p>On Spark 3.5 and 4.0, where a GeoParquet file has no geography column, a column of points can take a predicate on the plane next to the distance in meters, such as <code>ST_Intersects</code> with a box that covers every point within the distance. Sedona skips files by that predicate. Do this for a column of points only. The distance in meters of any other geometry is that of its centroid, and the centroid of a multipoint, a line or a polygon can be in the box while the geometry is outside of it. The predicate on the plane then leaves out rows that the distance keeps.</p>
+<h4 id="a-dataset-that-is-stored-as-geometries">A dataset that is stored as geometries<a class="headerlink" href="#a-dataset-that-is-stored-as-geometries" title="Permanent link">&para;</a></h4>
+<p>A query can also read a geometry column as geographies, with <a href="../geography/Geography-Constructors/ST_GeomToGeography/">ST_GeomToGeography</a>, and Sedona skips files and row groups for it:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">geoparquet_dataset</span>
+<span class="k">WHERE</span><span class="w"> </span><span class="n">ST_DWithin</span><span class="p">(</span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">geom</span><span class="p">),</span><span class="w"> </span><span class="n">ST_GeogFromWKT</span><span class="p">(</span><span class="s1">'POINT (-122.33 47.61)'</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">),</span><span class="w"> </span><span class="mi">5000</span><span class="p">.</span><span class="mi">0</span><span class="p">)</span>
+</code></pre></div>
+<p>This is the way to filter a dataset by a distance in meters without writing it again, on every Spark version and for GeoParquet 1.x files as well. It keeps the rows that the same filter on a geography column keeps: the distance is the shortest one between the two geographies. The coordinates of the column have to be longitudes and latitudes.</p>
+<p>Sedona reads the planar bounding box of the geometry column for this filter: the <code>bbox</code> of a file, and the box of a row group of a GeoParquet 2.0 file on Spark 4.1 and later. The edges of a geography leave the planar box of its vertices towards the poles, so Sedona makes the box larger by that before it compares it with the geography of the query. A geography column skips more, because its boxes are those of the geographies. A file or a row group is always read when its planar box spans half of all longitudes or more, as that of geometries on both sides of the antimeridian does, when the box reaches a pole, and when its bounds are no longitudes and latitudes.</p>
+<p><a href="../Predicates/ST_Intersects/">ST_Intersects</a>, <a href="../Predicates/ST_Contains/">ST_Contains</a>, <a href="../Predicates/ST_Within/">ST_Within</a> and <a href="../Predicates/ST_Equals/">ST_Equals</a> between <code>ST_GeomToGeography(geom)</code> and a geography of the query skip data in the same way.</p>
+<p>On Spark 4.2 and later a geography has an SRID, and <code>ST_GeomToGeography</code> fails for a geometry whose SRID is not that of a geographic coordinate reference system, such as a geometry column that has no SRID. Set the SRID in the query, as in <code>ST_GeomToGeography(ST_SetSRID(geom, 4326))</code>. The filter is pushed down for that as well. It is pushed down only where every geometry is known to have one SRID that a geography takes. With another SRID, such as 3857, the query fails as it does without the filter, and for a column of more than one SRID every file is read.</p>
 <h2 id="push-geography-predicates-to-geoparquet">Push geography predicates to GeoParquet<a class="headerlink" href="#push-geography-predicates-to-geoparquet" title="Permanent link">&para;</a></h2>
 <p>A predicate between a geography column and a geography of the query skips row groups of GeoParquet 2.0 files. Sedona reads the bounding box that the geospatial statistics of a row group have for the column, and skips the row group when the geography of the query is outside of that box. The box is one on the sphere: it covers the edges of the geographies and not only their vertices, and it can cross the antimeridian.</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span>
@@ -6594,7 +6601,7 @@ answer queries such as <code>SELECT * FROM geoparquet_dataset WHERE ST_Intersect
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="November 30, 2026 07:33:01 UTC">November 30, 2026 07:33:01</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 05:48:56 UTC">December 1, 2026 05:48:56</span>
   </span>
 
     

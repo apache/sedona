@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter</title>
@@ -468,6 +467,33 @@ statistics and the box of the query have no point in common.
 </p></div><dl class="paramcmts block"><dt class="param">columnName</dt><dd class="cmt"><p>
   name of the filtered geography column</p></dd><dt class="param">west</dt><dd class="cmt"><p>
   western bound of the box of the query in degrees, above <code>east</code> across the antimeridian</p></dd></dl></div>
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeometryAsGeographyLeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="GeometryAsGeographyLeafFilterextendsGeoParquetSpatialFilterwithProductwithSerializable"></a><a id="GeometryAsGeographyLeafFilter:GeometryAsGeographyLeafFilter"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetSpatialFilter$$GeometryAsGeographyLeafFilter.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">case class</span>
+      </span>
+      <span class="symbol">
+        <a title="A predicate between the geography that a query makes of a geometry column, as ST_GeomToGeography does, and a geography of the query." href="GeoParquetSpatialFilter$$GeometryAsGeographyLeafFilter.html"><span class="name">GeometryAsGeographyLeafFilter</span></a><span class="params">(<span name="columnName">columnName: <span class="extype" name="scala.Predef.String">String</span></span>, <span name="west">west: <span class="extype" name="scala.Double">Double</span></span>, <span name="east">east: <span class="extype" name="scala.Double">Double</span></span>, <span name="south">south: <span class="extype" name="scala.Double">Double</span></span>, <span name="north">north: <span class="extype" name="scala.Double">Double</span></span>)</span><span class="result"> extends <a href="GeoParquetSpatialFilter.html" class="extype" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter">GeoParquetSpatialFilter</a> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A predicate between the geography that a query makes of a geometry column, as
+<code>ST_GeomToGeography</code> does, and a geography of the query.</p><div class="fullcomment"><div class="comment cmt"><p>A predicate between the geography that a query makes of a geometry column, as
+<code>ST_GeomToGeography</code> does, and a geography of the query. It is the filter of
+<a href="GeoParquetSpatialFilter$$GeographyLeafFilter.html" class="extype" name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeographyLeafFilter">GeographyLeafFilter</a> for a column that is stored as geometries of longitudes and
+latitudes.</p><p>The bounding box of a geometry column is one of a plane, in the <code>geo</code> metadata of a file and
+in the geospatial statistics of a row group. It has the vertices of the geometries, and
+<span class="extype" name="GeographyBounds.ofVerticesWithin">GeographyBounds.ofVerticesWithin</span> gives the box of the sphere that has the geographies of
+those vertices. A file or a row group is skipped when that box and the box of the query have
+no point in common, and kept when the planar box says too little of the geographies.
+</p></div><dl class="paramcmts block"><dt class="param">columnName</dt><dd class="cmt"><p>
+  name of the geometry column that the query reads as geographies</p></dd><dt class="param">west</dt><dd class="cmt"><p>
+  western bound of the box of the query in degrees, above <code>east</code> across the antimeridian</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.LeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="LeafFilterextendsGeoParquetSpatialFilterwithProductwithSerializable"></a><a id="LeafFilter:LeafFilter"></a>
       <span class="permalink">
@@ -914,6 +940,22 @@ filter.</p>
       </span>
       <span class="symbol">
         <a title="" href="GeoParquetSpatialFilter$$GeographyLeafFilter$.html"><span class="name">GeographyLeafFilter</span></a><span class="result"> extends <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      
+    </li><li name="org.apache.spark.sql.execution.datasources.geoparquet.GeoParquetSpatialFilter.GeometryAsGeographyLeafFilter" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="GeometryAsGeographyLeafFilter"></a><a id="GeometryAsGeographyLeafFilter:GeometryAsGeographyLeafFilter"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/execution/datasources/geoparquet/GeoParquetSpatialFilter$$GeometryAsGeographyLeafFilter$.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">object</span>
+      </span>
+      <span class="symbol">
+        <a title="" href="GeoParquetSpatialFilter$$GeometryAsGeographyLeafFilter$.html"><span class="name">GeometryAsGeographyLeafFilter</span></a><span class="result"> extends <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       
       
