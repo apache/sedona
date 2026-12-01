@@ -113,14 +113,30 @@ so queries that use it fail until rewritten:
   geometries that are not points. Store the column as a geography column and filter it with `ST_DWithin`
   to skip data by a distance in meters. See
   [Filter by a distance](../api/sql/Optimizer.md#filter-by-a-distance).
-* **Lines select pixels as GDAL does.** `RS_AsRaster`, `RS_ZonalStats`, `RS_ZonalStatsAll`,
-  `RS_Clip` and `RS_SetValues` used to sample a line every 0.2 pixels, whatever `allTouched` was,
-  which selected nearly every pixel the line passes through. Now `allTouched` decides. With
-  `false`, the default, a line selects one pixel in each pixel column or row between the two ends
-  of a segment, as GDAL, rasterio and SedonaDB do by default: fewer pixels, and a line and its
-  reverse can select different ones. With `true` it selects every pixel it passes through. Pass
-  `allTouched = true` to keep counting every pixel under a line. See
+* **Lines select pixels as GDAL does.** This changes `RS_AsRaster`, `RS_ZonalStats`,
+  `RS_ZonalStatsAll`, `RS_Clip` and `RS_SetValues`. Sedona 1.x traced a line the same way
+  whatever `allTouched` was. From 1.7.1 to 1.9.0 it sampled the line every 0.2 pixels, which
+  selected most of the pixels the line passes through. Sedona 1.9.1 walked the line from pixel to
+  pixel and selected every pixel it passes through. In 2.0 `allTouched` decides, and neither value
+  gives the 1.9.1 result for every line. See
   [RS_AsRaster](../api/sql/Raster-Operators/RS_AsRaster.md).
+    * With `false`, the default, a line selects one pixel in each pixel column or row between the
+      two ends of a segment, as GDAL, rasterio and SedonaDB do by default. That is fewer pixels,
+      and a line and its reverse can select different ones.
+    * With `true`, a line selects the pixels GDAL selects with `ALL_TOUCHED`. These are the pixels
+      the line passes through, as in 1.9.1, except where the line meets a pixel only at a point on
+      the pixel's edge. Where the line crosses a pixel corner exactly, 2.0 also selects the pixel
+      after that corner in pixel order. Sedona 1.9.1 selected only the pixels the line runs
+      through, so 2.0 can select one more pixel at each such corner. Where the line ends on a grid
+      line, 2.0 can leave out the pixel beyond that end, which 1.9.1 selected.
+    * For example, `LINESTRING (2.5 2.5, 9.5 9.5)` on a north-up raster with pixels of size 1
+      crosses seven pixel corners. It selects 8 pixels in 1.9.1, with either value of
+      `allTouched`. In 2.0 it selects 8 by default and 15 with `allTouched = true`. Pass
+      `allTouched = true` to keep selecting the pixels under a line, and expect counts that differ
+      from 1.9.1 for lines that pass through pixel corners.
+    * A segment that crosses the raster with both of its ends outside the raster selected nothing
+      from 1.7.1 to 1.9.1. It now selects the pixels it crosses, with either value of
+      `allTouched`.
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
