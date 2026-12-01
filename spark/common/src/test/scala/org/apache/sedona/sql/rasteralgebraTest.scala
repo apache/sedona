@@ -804,11 +804,13 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
           "RS_BandAsArray(RS_SetValues(raster, 1, ST_GeomFromWKT('LINESTRING(1 -1, 1 -4, 2 -2, 3 -3, 4 -4, 5 -4, 6 -6)'), 255), 1)")
         .first()
         .getSeq(0)
-      // Every vertex of this polyline lands exactly on a pixel corner. Pixels the line touches
-      // only at such a corner point (indices 1 and 15) are not burned (GH-3120), matching GDAL's
-      // treatment of grid-line endpoints.
-      var expected = Seq(255.0, 0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0, 255.0, 0.0,
-        255.0, 0.0, 0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0, 0.0, 255.0)
+      // Every vertex of this polyline lands exactly on a pixel corner, and is in the pixel after
+      // the corner. Without allTouched each segment burns the integer line between the pixels of
+      // its two ends, as GDAL does (GH-3322): one pixel per row from (0,0) to (0,3), then (1,2)
+      // and (1,1), the diagonal to (3,3), and (4,3). The last segment runs to a pixel outside the
+      // raster and burns no other pixel of it.
+      var expected = Seq(255.0, 0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0, 255.0, 255.0,
+        255.0, 0.0, 0.0, 255.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0, 0.0, 0.0)
       assert(expected.equals(actual))
 
       actual = inputDf

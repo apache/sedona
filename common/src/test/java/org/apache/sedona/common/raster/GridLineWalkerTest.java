@@ -24,6 +24,7 @@ import static org.junit.Assert.assertTrue;
 import java.lang.management.ManagementFactory;
 import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -836,6 +837,316 @@ public class GridLineWalkerTest {
       }
     }
     assertEquals(16000, segments);
+  }
+
+  /** The cell of a world coordinate along one axis: the floor of its exact pixel coordinate. */
+  private static long cellOf(double world, double origin, double scale) {
+    return dec(world).subtract(dec(origin)).divide(dec(scale), 0, RoundingMode.FLOOR).longValue();
+  }
+
+  /**
+   * The cells of GDAL's default line rule for one segment, from the cell (x, y) to the cell (x1,
+   * y1), that are on the grid. These are the statements of {@code GDALdllImageLine} with longs for
+   * its ints.
+   */
+  private static TreeSet<Integer> integerLine(Grid grid, long x, long y, long x1, long y1) {
+    TreeSet<Integer> cells = new TreeSet<>();
+    long deltaX = Math.abs(x1 - x);
+    long deltaY = Math.abs(y1 - y);
+    long stepX = x > x1 ? -1 : 1;
+    long stepY = y > y1 ? -1 : 1;
+    if (deltaX >= deltaY) {
+      long xError = deltaY << 1;
+      long yError = xError - (deltaX << 1);
+      long error = xError - deltaX;
+      while (deltaX-- >= 0) {
+        if (0 <= x && x < grid.width && 0 <= y && y < grid.height) {
+          cells.add((int) (y * grid.width + x));
+        }
+        x += stepX;
+        if (error > 0) {
+          y += stepY;
+          error += yError;
+        } else {
+          error += xError;
+        }
+      }
+    } else {
+      long xError = deltaX << 1;
+      long yError = xError - (deltaY << 1);
+      long error = xError - deltaY;
+      while (deltaY-- >= 0) {
+        if (0 <= x && x < grid.width && 0 <= y && y < grid.height) {
+          cells.add((int) (y * grid.width + x));
+        }
+        y += stepY;
+        if (error > 0) {
+          x += stepX;
+          error += yError;
+        } else {
+          error += xError;
+        }
+      }
+    }
+    return cells;
+  }
+
+  private static TreeSet<Integer> integerLineOracle(
+      Grid grid, double x0, double y0, double x1, double y1) {
+    return integerLine(
+        grid,
+        cellOf(x0, grid.originX, grid.scaleX),
+        cellOf(y0, grid.originY, grid.scaleY),
+        cellOf(x1, grid.originX, grid.scaleX),
+        cellOf(y1, grid.originY, grid.scaleY));
+  }
+
+  private static TreeSet<Integer> walkBetweenEndCells(
+      GridLineWalker walker, Grid grid, double x0, double y0, double x1, double y1) {
+    TreeSet<Integer> cells = new TreeSet<>();
+    walker.walkBetweenEndCells(
+        x0,
+        y0,
+        x1,
+        y1,
+        (col, row) -> {
+          assertTrue("column on the grid", col >= 0 && col < grid.width);
+          assertTrue("row on the grid", row >= 0 && row < grid.height);
+          assertTrue("cell visited once", cells.add(row * grid.width + col));
+        });
+    return cells;
+  }
+
+  private static String endCellLine(Grid grid, double x0, double y0, double x1, double y1) {
+    return format(grid, walkBetweenEndCells(grid.walker(), grid, x0, y0, x1, y1));
+  }
+
+  private static final Grid UNIT_20 = new Grid(20, 20, 0, 20, 1, -1);
+
+  @Test
+  public void endCellLineHasOneCellPerColumnOrRow() {
+    // The line of GH-3322, as GDAL burns it without ALL_TOUCHED: GDAL 3.9.2 and 3.12.1 give these
+    // ten cells for LINESTRING (1.3 2.7, 8.6 11.4), walking it from its last point. The segment
+    // passes through 17 cells. Its ends are in the cells (1,17) and (8,8): seven columns and nine
+    // rows apart, so the line has one cell in each of ten rows.
+    String expected =
+        "[(8,8), (7,9), (6,10), (6,11), (5,12), (4,13), (3,14), (3,15), (2,16), (1,17)]";
+    assertEquals(expected, endCellLine(UNIT_20, 8.6, 11.4, 1.3, 2.7));
+    assertEquals(17, walk(UNIT_20.walker(), UNIT_20, 1.3, 2.7, 8.6, 11.4, false, false).size());
+
+    // Nine columns and four rows apart: one cell in each of ten columns.
+    assertEquals(
+        "[(10,12), (8,13), (9,13), (6,14), (7,14), (4,15), (5,15), (2,16), (3,16), (1,17)]",
+        endCellLine(UNIT_20, 10.5, 7.25, 1.5, 2.75));
+    // As many columns as rows: the diagonal.
+    assertEquals(
+        "[(9,10), (8,11), (7,12), (6,13), (5,14), (4,15), (3,16), (2,17)]",
+        endCellLine(UNIT_20, 9.5, 9.5, 2.5, 2.5));
+  }
+
+  @Test
+  public void endCellLineKeepsATieBesideItsFirstEnd() {
+    // From the cell (0,5) to the cell (2,4) the ideal line passes the middle column exactly
+    // between the two rows. The integer line stays in the row it comes from, so the two directions
+    // differ in that column. GDAL walks a line from its last point: (1,4) for LINESTRING (0.5 0.5,
+    // 2.5 1.5) and (1,5) for its reverse.
+    assertEquals("[(2,4), (0,5), (1,5)]", endCellLine(UNIT, 0.5, 0.5, 2.5, 1.5));
+    assertEquals("[(1,4), (2,4), (0,5)]", endCellLine(UNIT, 2.5, 1.5, 0.5, 0.5));
+    // The same on a bottom-up grid, where the rows are counted from the bottom.
+    Grid bottomUp = new Grid(6, 6, 0, 0, 1, 1);
+    assertEquals("[(0,0), (1,0), (2,1)]", endCellLine(bottomUp, 0.5, 0.5, 2.5, 1.5));
+    assertEquals("[(0,0), (1,1), (2,1)]", endCellLine(bottomUp, 2.5, 1.5, 0.5, 0.5));
+  }
+
+  @Test
+  public void endCellLineDependsOnlyOnTheCellsOfTheEnds() {
+    // This segment has its ends in the same two cells as the one above. It is in row 4 from x =
+    // 0.3 on and never in the cell (1,5), which the integer line from (0,5) to (2,4) holds.
+    assertEquals("[(2,4), (0,5), (1,5)]", endCellLine(UNIT, 0.1, 0.9, 2.1, 1.9));
+    assertEquals("[(0,4), (1,4), (2,4), (0,5)]", cells(UNIT, 0.1, 0.9, 2.1, 1.9));
+  }
+
+  @Test
+  public void endCellLineOfAnEndOnAGridLineStartsInTheCellAfterIt() {
+    // Along a row line and along a column line: the half-open cells after the line.
+    assertEquals("[(1,3), (2,3), (3,3), (4,3)]", endCellLine(UNIT, 1.5, 3, 4.5, 3));
+    assertEquals("[(3,1), (3,2), (3,3), (3,4)]", endCellLine(UNIT, 3, 1.5, 3, 4.5));
+    // An end on the grid's last edge is in a cell beyond the grid. The line still runs to it.
+    assertEquals("[(4,3), (5,3)]", endCellLine(UNIT, 4.5, 2.5, 6, 2.5));
+    assertEquals("[]", endCellLine(UNIT, 6, 0.5, 6, 5.5));
+    assertEquals("[(2,3), (2,4), (2,5)]", endCellLine(UNIT, 2.5, 0, 2.5, 2.5));
+
+    // Decided in decimal, as for points: 0.3 is the grid line 3 of a grid with origin 0.6 and
+    // pixels of 0.1, although (0.3 - 0.6) / -0.1 is 2.9999999999999996 in floating point.
+    Grid tenths = new Grid(6, 6, 0, 0.6, 0.1, -0.1);
+    assertEquals("[(1,3), (2,3), (3,3), (4,3)]", endCellLine(tenths, 0.15, 0.3, 0.45, 0.3));
+    assertEquals(
+        "[(1,2), (2,2), (3,2), (4,2)]",
+        endCellLine(tenths, 0.15, Math.nextUp(0.3), 0.45, Math.nextUp(0.3)));
+  }
+
+  @Test
+  public void endCellLineRunsBetweenEndsOutsideTheGrid() {
+    // The cells of the ends are not moved onto the grid: the line is the one between the cells
+    // (8,1) and (-4,5), and the cells of it on the grid are visited.
+    assertEquals(
+        "[(4,2), (5,2), (1,3), (2,3), (3,3), (0,4)]", endCellLine(UNIT, 8.5, 4.5, -3.5, 0.5));
+    assertEquals("[(5,1), (4,2), (3,3), (2,4), (1,5)]", endCellLine(UNIT, 7, 7, -1, -1));
+    assertEquals("[(0,3), (1,4), (2,5)]", endCellLine(UNIT, 3.1, -1, -2, 5.2));
+    // Both ends beyond one side of the grid.
+    assertEquals("[]", endCellLine(UNIT, -5, 1, -1, 4));
+    assertEquals("[]", endCellLine(UNIT, 1, 9, 4, 6.5));
+    // A line that passes the grid's corner without having a cell on the grid.
+    assertEquals("[]", endCellLine(UNIT, -4.5, 2.5, 1.5, 8.5));
+  }
+
+  @Test
+  public void endCellLineOfASegmentWithNoLengthOrNoNumber() {
+    assertEquals("[(2,3)]", endCellLine(UNIT, 2.5, 2.5, 2.5, 2.5));
+    assertEquals("[(3,3)]", endCellLine(UNIT, 3, 3, 3, 3));
+    assertEquals("[]", endCellLine(UNIT, 6, 3, 6, 3));
+    assertEquals("[]", endCellLine(UNIT, 7, 8, 7, 8));
+    assertEquals("[]", endCellLine(UNIT, Double.NaN, 1, 2, 2));
+    assertEquals("[]", endCellLine(UNIT, 1, 1, Double.POSITIVE_INFINITY, 2));
+  }
+
+  @Test
+  public void endCellLinesOfConsecutiveSegmentsShareAVertex() {
+    // The walker keeps what it knows about a shared vertex; the result must not depend on it, nor
+    // on whether the walk before was of another kind.
+    GridLineWalker walker = UNIT.walker();
+    double[][] path = {{-1, 2.5}, {3, 3}, {3, 5}, {7.5, 0.5}, {3, 3}, {0.25, 0.25}};
+    for (int i = 0; i < path.length - 1; i++) {
+      double[] a = path[i];
+      double[] b = path[i + 1];
+      assertEquals(
+          integerLineOracle(UNIT, a[0], a[1], b[0], b[1]),
+          walkBetweenEndCells(walker, UNIT, a[0], a[1], b[0], b[1]));
+      walk(walker, UNIT, a[0], a[1], b[0], b[1], false, false);
+    }
+  }
+
+  @Test
+  public void randomEndCellLinesMatchGdalsLoop() {
+    double[] scales = {1, 0.1, 0.25, 0.01, 0.3333333333333333, 1.0 / 3600, 30, 2.5};
+    double[] origins = {0, 0.6, -179.5, 1000000.0, 123456.789, 0.001};
+    Random random = new Random(3322);
+    int segments = 0;
+    int clipped = 0;
+    for (int g = 0; g < 400; g++) {
+      double scaleX = scales[random.nextInt(scales.length)];
+      double scaleY = scales[random.nextInt(scales.length)] * (random.nextBoolean() ? 1 : -1);
+      Grid grid =
+          new Grid(
+              1 + random.nextInt(9),
+              1 + random.nextInt(9),
+              origins[random.nextInt(origins.length)],
+              origins[random.nextInt(origins.length)],
+              scaleX,
+              scaleY);
+      GridLineWalker walker = grid.walker();
+      for (int s = 0; s < 40; s++) {
+        double x0 = endCoordinate(random, grid, true);
+        double y0 = endCoordinate(random, grid, false);
+        double x1 = random.nextInt(8) == 0 ? x0 : endCoordinate(random, grid, true);
+        double y1 = random.nextInt(8) == 0 ? y0 : endCoordinate(random, grid, false);
+        String segment = String.format("%s, segment (%s %s, %s %s)", grid, x0, y0, x1, y1);
+        TreeSet<Integer> expected = integerLineOracle(grid, x0, y0, x1, y1);
+        assertEquals(segment, expected, walkBetweenEndCells(walker, grid, x0, y0, x1, y1));
+        assertEquals(
+            segment + " reversed",
+            integerLineOracle(grid, x1, y1, x0, y0),
+            walkBetweenEndCells(walker, grid, x1, y1, x0, y0));
+        segments++;
+        if (!expected.isEmpty()
+            && (cellOf(x0, grid.originX, grid.scaleX) < 0
+                || cellOf(x0, grid.originX, grid.scaleX) >= grid.width)) {
+          clipped++;
+        }
+      }
+    }
+    assertEquals(16000, segments);
+    // Segments that start beyond the grid's columns and reach it are common in this sweep.
+    assertTrue("clipped segments: " + clipped, clipped > 1000);
+  }
+
+  /** As {@link #randomCoordinate}, with the far coordinates near enough to walk cell by cell. */
+  private static double endCoordinate(Random random, Grid grid, boolean xAxis) {
+    int size = xAxis ? grid.width : grid.height;
+    double pixel;
+    switch (random.nextInt(10)) {
+      case 0:
+      case 1:
+      case 2:
+        pixel = random.nextInt(size + 5) - 2;
+        break;
+      case 3:
+        pixel = random.nextInt(size + 4) - 2 + 0.5;
+        break;
+      case 4:
+        // Outside, up to a few thousand cells away.
+        pixel = (random.nextBoolean() ? 1 : -1) * (random.nextInt(4000) + random.nextInt(8) / 8.0);
+        break;
+      default:
+        pixel = Math.round((random.nextDouble() * (size + 4) - 2) * 1000) / 1000.0;
+    }
+    double world = xAxis ? grid.worldX(pixel) : grid.worldY(pixel);
+    switch (random.nextInt(12)) {
+      case 0:
+        return Math.nextUp(world);
+      case 1:
+        return Math.nextDown(world);
+      default:
+        return world;
+    }
+  }
+
+  @Test
+  public void endCellLineFromFarAwayMatchesGdalsLoop() {
+    // A million and more cells from the grid, where the walk cannot start at the end's cell and
+    // has to find the cells of the line on the grid directly.
+    Random random = new Random(33220);
+    Grid grid = new Grid(40, 30, 0, 30, 1, -1);
+    GridLineWalker walker = grid.walker();
+    int reaching = 0;
+    for (int i = 0; i < 120; i++) {
+      // From a cell far away, through a point on or near the grid, to a cell on the other side.
+      double farX = (random.nextBoolean() ? 1 : -1) * (1_000_000 + random.nextInt(1_000_000)) + 0.5;
+      double farY = (random.nextBoolean() ? 1 : -1) * random.nextInt(2_000_000) + 0.5;
+      if (random.nextBoolean()) {
+        double swap = farX;
+        farX = farY;
+        farY = swap;
+      }
+      double nearX = random.nextInt(60) - 10 + 0.5;
+      double nearY = random.nextInt(50) - 10 + 0.5;
+      double x1 = random.nextBoolean() ? nearX : 2 * nearX - farX;
+      double y1 = x1 == nearX ? nearY : 2 * nearY - farY;
+      String segment = String.format("segment (%s %s, %s %s)", farX, farY, x1, y1);
+      TreeSet<Integer> expected = integerLineOracle(grid, farX, farY, x1, y1);
+      assertEquals(segment, expected, walkBetweenEndCells(walker, grid, farX, farY, x1, y1));
+      assertEquals(
+          segment + " reversed",
+          integerLineOracle(grid, x1, y1, farX, farY),
+          walkBetweenEndCells(walker, grid, x1, y1, farX, farY));
+      if (!expected.isEmpty()) {
+        reaching++;
+      }
+    }
+    assertTrue("segments that reach the grid: " + reaching, reaching > 30);
+  }
+
+  @Test
+  public void endCellLineBetweenCellsBeyondTheRangeOfLongProducts() {
+    // From the cell (-2^41, 2^40 + 3) to the cell (2^41, 3 - 2^40) of a 6x6 grid: two columns to
+    // every row, through the cell (0,3). At column c the line is in row 3 - ceil((c - 1) / 2). The
+    // products of the cell distances are beyond 64 bits here.
+    double far = 0x1p41;
+    assertEquals(
+        "[(4,1), (5,1), (2,2), (3,2), (0,3), (1,3)]",
+        endCellLine(UNIT, -far + 0.5, -far / 2 + 2.5, far + 0.5, far / 2 + 2.5));
+    // Further than any cell index the walker keeps: such a segment is skipped.
+    assertEquals("[]", endCellLine(UNIT, -0x1p70, -0x1p69, 0x1p70, 0x1p69));
   }
 
   private static double randomCoordinate(Random random, Grid grid, boolean xAxis) {

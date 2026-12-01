@@ -23,13 +23,15 @@ import java.math.BigInteger;
 import java.math.RoundingMode;
 
 /**
- * Visits the cells of a raster grid that a line segment passes through.
+ * Visits the cells of a raster grid that a line segment passes through, or the cells of the integer
+ * line between the cells of its two ends.
  *
  * <p>The walk runs in the raster's own pixel order: cell (col, row) covers the half-open square
  * [col, col + 1) x [row, row + 1) of pixel space, where a world coordinate maps to the pixel
- * coordinate {@code (coordinate - origin) / scale}. A cell is visited when the segment overlaps it
- * over a positive length. A segment lying exactly on a grid line overlaps neither side, and takes
- * the half-open cell after the line.
+ * coordinate {@code (coordinate - origin) / scale}. In the walks along a segment, a cell is visited
+ * when the segment overlaps it over a positive length. A segment lying exactly on a grid line
+ * overlaps neither side, and takes the half-open cell after the line. {@link #walkBetweenEndCells}
+ * visits a line of cells that depends only on the cells the two ends are in.
  *
  * <p><b>Grid-boundary rule.</b> Whether a stored coordinate lies on a grid line is decided on
  * decimal values, the same ones the point and extent paths of {@link Rasterization} use: every
@@ -237,20 +239,145 @@ final class GridLineWalker {
     walk(x0, y0, x1, y1, false, false, true, visitor);
   }
 
-  private void walk(
-      double x0,
-      double y0,
-      double x1,
-      double y1,
-      boolean flatTowardsNegativeX,
-      boolean flatTowardsNegativeY,
-      boolean touched,
+  /**
+   * Visits the cells of the integer line from the cell of (x0, y0) to the cell of (x1, y1), as GDAL
+   * burns a line segment without ALL_TOUCHED.
+   *
+   * <p>Each end is in one cell under the half-open rule, the cell a point there is in. When the two
+   * cells are at least as many columns apart as rows, the line has one cell in every column from
+   * the first cell to the second, and otherwise one cell in every row. With {@code n} the larger of
+   * the two distances and {@code d} the smaller, the cell {@code k} steps from the first one is
+   * {@code d * k / n} cells from it along the other axis, rounded to the nearest whole number. A
+   * half is rounded down, so that the line stays beside its first end: the line from one cell to
+   * another and the line back can differ where there is such a tie.
+   *
+   * <p>Only the cells of the ends count, not where in them the ends are. The line can therefore
+   * hold a cell the segment does not pass through, and leave out one it does.
+   *
+   * <p>The cells of the ends are not moved onto the grid. Of a line between cells outside the grid
+   * the cells on the grid are visited, and they are found without walking the others. A segment
+   * with an end 2^60 cells or more from the grid's origin is skipped; GDAL skips one with an end
+   * beyond the range of an int. So are segments with a NaN or infinite coordinate.
+   */
+  void walkBetweenEndCells(double x0, double y0, double x1, double y1, CellVisitor visitor) {
+    if (!placeEnds(x0, y0, x1, y1)) {
+      return;
+    }
+    resolve(tail);
+    resolve(head);
+    if (Math.abs(tail.fx) >= FAR
+        || Math.abs(tail.fy) >= FAR
+        || Math.abs(head.fx) >= FAR
+        || Math.abs(head.fy) >= FAR) {
+      return;
+    }
+    long cols = Math.abs(head.fx - tail.fx);
+    long rows = Math.abs(head.fy - tail.fy);
+    int colStep = tail.fx > head.fx ? -1 : 1;
+    int rowStep = tail.fy > head.fy ? -1 : 1;
+    if (cols >= rows) {
+      integerLine(tail.fx, tail.fy, colStep, rowStep, cols, rows, width, height, false, visitor);
+    } else {
+      integerLine(tail.fy, tail.fx, rowStep, colStep, rows, cols, height, width, true, visitor);
+    }
+  }
+
+  /**
+   * Visits the cells on the grid of the integer line that starts in the cell {@code (major, minor)}
+   * and takes {@code steps} steps of one cell along its major axis, over which it moves {@code
+   * shift} cells along the other. See {@link #walkBetweenEndCells}.
+   *
+   * @param majorIsRow whether the major axis is that of the rows
+   */
+  private static void integerLine(
+      long major,
+      long minor,
+      int majorStep,
+      int minorStep,
+      long steps,
+      long shift,
+      int majorSize,
+      int minorSize,
+      boolean majorIsRow,
       CellVisitor visitor) {
+    // The steps after which the major coordinate is on the grid.
+    long first = Math.max(majorStep > 0 ? -major : major - (majorSize - 1L), 0);
+    long last = Math.min(majorStep > 0 ? majorSize - 1L - major : major, steps);
+
+    // After k steps the line has moved ceil((2 * shift * k - steps) / (2 * steps)) cells along the
+    // minor axis: shift * k / steps with a half rounded down. That never decreases, so the steps
+    // after which the minor coordinate is on the grid are a range as well: those with a move from
+    // `least` to `most`.
+    long least = minorStep > 0 ? -minor : minor - (minorSize - 1L);
+    long most = minorStep > 0 ? minorSize - 1L - minor : minor;
+    if (most < 0 || least > shift) {
+      return;
+    }
+    if (least > 0) {
+      // The move is at least `least` when 2 * shift * k > (2 * least - 1) * steps.
+      first = Math.max(first, floorOfProductOver(2 * least - 1, steps, 0, 2 * shift) + 1);
+    }
+    if (most < shift) {
+      // The move is at most `most` when 2 * shift * k <= (2 * most + 1) * steps.
+      last = Math.min(last, floorOfProductOver(2 * most + 1, steps, 0, 2 * shift));
+    }
+    if (first > last) {
+      return;
+    }
+
+    long moved = first == 0 ? 0 : floorOfProductOver(2 * shift, first, steps - 1, 2 * steps);
+    // From here on these are the statements of GDAL's loop. Its error term after `first` steps is
+    // 2 * shift * (first + 1) - steps - 2 * steps * moved. The difference of the two products is
+    // within half of `steps`, so it comes out right although the products themselves can overflow.
+    long error = 2 * shift - steps + 2 * (shift * first - steps * moved);
+    long errorAfterMove = 2 * shift - 2 * steps;
+    long errorAfterStay = 2 * shift;
+    long a = major + majorStep * first;
+    long b = minor + minorStep * moved;
+    for (long k = first; k <= last; k++) {
+      if (majorIsRow) {
+        visitor.visit((int) b, (int) a);
+      } else {
+        visitor.visit((int) a, (int) b);
+      }
+      a += majorStep;
+      if (error > 0) {
+        b += minorStep;
+        error += errorAfterMove;
+      } else {
+        error += errorAfterStay;
+      }
+    }
+  }
+
+  /**
+   * {@code floor((a * b + add) / divisor)} for three numbers that are not negative and a divisor
+   * above zero, when the result fits in a long.
+   */
+  static long floorOfProductOver(long a, long b, long add, long divisor) {
+    long product = a * b;
+    if (Math.multiplyHigh(a, b) == 0 && product >= 0 && product + add >= 0) {
+      return (product + add) / divisor;
+    }
+    return BigInteger.valueOf(a)
+        .multiply(BigInteger.valueOf(b))
+        .add(BigInteger.valueOf(add))
+        .divide(BigInteger.valueOf(divisor))
+        .longValueExact();
+  }
+
+  /**
+   * Sets the two ends of the segment to work on.
+   *
+   * @return false when a coordinate is NaN or infinite, or when both ends lie beyond the same side
+   *     of the grid
+   */
+  private boolean placeEnds(double x0, double y0, double x1, double y1) {
     if (!(Double.isFinite(x0)
         && Double.isFinite(y0)
         && Double.isFinite(x1)
         && Double.isFinite(y1))) {
-      return;
+      return false;
     }
     // Consecutive segments of a line share a vertex; keep what is already known about it.
     if (head.placed && head.wx == x0 && head.wy == y0) {
@@ -261,9 +388,21 @@ final class GridLineWalker {
       place(tail, x0, y0);
     }
     place(head, x1, y1);
-    if (beyondOneSideOfTheGrid()) {
-      // Most segments of a geometry much larger than the raster end here, before anything exact
-      // is computed for them.
+    // Most segments of a geometry much larger than the raster end here, before anything exact is
+    // computed for them.
+    return !beyondOneSideOfTheGrid();
+  }
+
+  private void walk(
+      double x0,
+      double y0,
+      double x1,
+      double y1,
+      boolean flatTowardsNegativeX,
+      boolean flatTowardsNegativeY,
+      boolean touched,
+      CellVisitor visitor) {
+    if (!placeEnds(x0, y0, x1, y1)) {
       return;
     }
     resolve(tail);

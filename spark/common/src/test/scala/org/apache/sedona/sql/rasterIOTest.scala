@@ -171,7 +171,9 @@ class rasterIOTest extends TestBaseScala with BeforeAndAfter with GivenWhenThen 
         .first()
         .getSeq(0)
         .mkString("Array(", ", ", ")")
-      var expected = "Array(0.0, 0.0, 0.0, 0.0, 255.0, 255.0, 255.0, 255.0)"
+      // The line lies on a row line and is in the row after it. The output is that row, from the
+      // raster's first column to the column of the line's last point.
+      var expected = "Array(255.0, 255.0, 255.0, 255.0)"
       assertEquals(expected, actual)
 
       rasterized = df.selectExpr(
@@ -181,7 +183,9 @@ class rasterIOTest extends TestBaseScala with BeforeAndAfter with GivenWhenThen 
         .first()
         .getSeq(0)
         .mkString("Array(", ", ", ")")
-      expected = "Array(255.0, 255.0, 255.0, 255.0, 255.0)"
+      // One pixel in each row from the row of the point (4 10) to the row after the row line that
+      // the point (4 1) is on.
+      expected = "Array(255.0, 255.0, 255.0, 255.0, 255.0, 255.0)"
       assertEquals(expected, actual)
     }
 

@@ -638,15 +638,24 @@ public class Rasterization {
   }
 
   /**
-   * Burns every cell a line passes through over a positive length. A segment lying exactly on a
-   * grid line burns the half-open cells after the line, in the raster's own pixel order.
+   * Burns the cells of a line as GDAL does.
    *
-   * <p>Without allTouched, a cell the line meets only at a point is not burned. With allTouched,
-   * such a cell is burned when the point belongs to it under the half-open rule, as GDAL's
-   * ALL_TOUCHED does: the cell after a grid corner that a segment crosses exactly, and the cell
-   * containing a segment's first point in pixel order. See {@link GridLineWalker} for the exact
-   * rule, for how a coordinate is matched to a grid line, and for how segments that leave the
-   * raster are clipped.
+   * <p>Without allTouched, each segment burns the integer line between the cell of one of its ends
+   * and the cell of the other: one cell in every column between the two, or in every row when the
+   * ends are more rows apart than columns. An end on a grid line is in the half-open cell after it,
+   * in the raster's own pixel order. The segment need not pass through every cell of that line, and
+   * can pass through cells that are not of it. GDAL takes the points of a line from the last to the
+   * first, and the integer line stays beside the end it starts from where it could go either way,
+   * so a line and its reverse can burn different cells.
+   *
+   * <p>With allTouched, a line burns every cell it passes through over a positive length, and a
+   * cell it meets only at a point when the point belongs to that cell under the half-open rule, as
+   * GDAL's ALL_TOUCHED does: the cell after a grid corner that a segment crosses exactly, and the
+   * cell containing a segment's first point in pixel order. A segment lying exactly on a grid line
+   * burns the half-open cells after the line.
+   *
+   * <p>See {@link GridLineWalker} for the exact rules, for how a coordinate is matched to a grid
+   * line, and for segments that leave the raster.
    */
   private static void rasterizeLineString(
       Geometry geom, RasterizationParams params, double value, boolean allTouched) {
@@ -654,12 +663,14 @@ public class Rasterization {
     GridLineWalker.CellVisitor burn = (col, row) -> params.burnRasterCell(col, row, value);
     for (int i = 0; i < geom.getNumGeometries(); i++) {
       Coordinate[] coords = geom.getGeometryN(i).getCoordinates();
-      for (int j = 0; j < coords.length - 1; j++) {
-        if (allTouched) {
+      if (allTouched) {
+        for (int j = 0; j < coords.length - 1; j++) {
           walker.walkTouched(coords[j].x, coords[j].y, coords[j + 1].x, coords[j + 1].y, burn);
-        } else {
-          walker.walk(
-              coords[j].x, coords[j].y, coords[j + 1].x, coords[j + 1].y, false, false, burn);
+        }
+      } else {
+        for (int j = coords.length - 1; j > 0; j--) {
+          walker.walkBetweenEndCells(
+              coords[j].x, coords[j].y, coords[j - 1].x, coords[j - 1].y, burn);
         }
       }
     }
@@ -719,49 +730,34 @@ public class Rasterization {
             ? GridLines.enclosing(bounds.getMinY(), bounds.getMaxY(), grid.originY, metadata[5])
             : GridLines.enclosing(bounds.getMaxY(), bounds.getMinY(), grid.originY, metadata[5]);
 
-    // Ensure the snapped AOI window is at least one pixel wide/tall.
-    // After snapping the continuous bbox to pixel edges, a thin line can
-    // collapse to first == last along an axis (i.e., a degenerate 0-width/0-height window).
-    // That would produce an empty search region and skip rasterization entirely.
-    //
-    // We grow the window by exactly one pixel on each side. This yields at least a
-    // 1-pixel-wide/1-pixel-tall search window and guarantees we visit the pixel(s)
-    // the geometry lies in.
-    columns.growIfCollapsed();
-    rows.growIfCollapsed();
-
-    // Widen the window of a line where it has to hold cells beyond the snapped bounding box.
-    //
     // This only sizes the search window and the cropped output; which cells a line burns is decided
-    // by GridLineWalker under GDAL's half-open rule. A segment lying on a grid line burns the cells
-    // after it, which sit outside the snapped window when that line is the window's last edge in
-    // pixel order; with allTouched, so does a segment that starts on that line. The window of a
-    // MultiLineString, and of a LineString with allTouched, is widened by one pixel on every side
-    // that lies exactly on a grid line. The window of any other line is widened on a last edge
-    // that one of its segments lies on. A polygon or point never burns a cell it touches only on
-    // its boundary, as in GDAL, so its window is not widened.
-    if (geom instanceof Lineal) {
-      if (allTouched || geom instanceof MultiLineString) {
+    // by GridLineWalker.
+    if (geom instanceof Lineal && !allTouched) {
+      // Without allTouched a line burns cells between the cells of its vertices, and a vertex on a
+      // grid line is in the cell after it. Those are the cells from the one that holds the
+      // smallest coordinates of the line to the one that holds the largest.
+      columns.endAfterTheCellOfTheLastCoordinate();
+      rows.endAfterTheCellOfTheLastCoordinate();
+    } else {
+      // Ensure the snapped AOI window is at least one pixel wide/tall.
+      // After snapping the continuous bbox to pixel edges, a thin line can
+      // collapse to first == last along an axis (i.e., a degenerate 0-width/0-height window).
+      // That would produce an empty search region and skip rasterization entirely.
+      //
+      // We grow the window by exactly one pixel on each side. This yields at least a
+      // 1-pixel-wide/1-pixel-tall search window and guarantees we visit the pixel(s)
+      // the geometry lies in.
+      columns.growIfCollapsed();
+      rows.growIfCollapsed();
+
+      // With allTouched, a segment lying on a grid line burns the cells after it, which sit outside
+      // the snapped window when that line is the window's last edge in pixel order, and so does a
+      // segment that starts on that line. The window of a line is widened by one pixel on every
+      // side that lies exactly on a grid line. A polygon or point never burns a cell it touches
+      // only on its boundary, as in GDAL, so its window is not widened.
+      if (geom instanceof Lineal) {
         columns.widenWhereOnLine();
         rows.widenWhereOnLine();
-      } else {
-        // Finding such a segment takes a pass over the line's coordinates. A line whose window
-        // misses the raster even when widened is discarded before that, on its bounding box alone:
-        // of a collection rasterized onto one tile, most members are such lines. The cells after a
-        // last edge at or beyond the raster's far edge are off the raster as well, so that edge
-        // needs no pass either.
-        if (columns.missesEvenWidened(width) || rows.missesEvenWidened(height)) {
-          return null;
-        }
-        double lastY = bottomUp ? bounds.getMaxY() : bounds.getMinY();
-        if (columns.lastOnLine
-            && columns.last < width
-            && hasSegmentAlong(geom, true, bounds.getMaxX())) {
-          columns.last++;
-        }
-        if (rows.lastOnLine && rows.last < height && hasSegmentAlong(geom, false, lastY)) {
-          rows.last++;
-        }
       }
     }
 
@@ -796,24 +792,6 @@ public class Rasterization {
         alignedMinY,
         alignedMaxY,
         raster.getCoordinateReferenceSystem2D());
-  }
-
-  /**
-   * Whether a line has a segment, possibly one with no length, that lies on the vertical line x =
-   * value, or on the horizontal line y = value.
-   */
-  private static boolean hasSegmentAlong(Geometry lineal, boolean vertical, double value) {
-    for (int i = 0; i < lineal.getNumGeometries(); i++) {
-      Coordinate[] coords = lineal.getGeometryN(i).getCoordinates();
-      for (int j = 0; j < coords.length - 1; j++) {
-        double a = vertical ? coords[j].x : coords[j].y;
-        double b = vertical ? coords[j + 1].x : coords[j + 1].y;
-        if (a == value && b == value) {
-          return true;
-        }
-      }
-    }
-    return false;
   }
 
   /**
@@ -864,9 +842,16 @@ public class Rasterization {
       return first >= size || last <= 0;
     }
 
-    /** The same after the last line has moved one cell on, which is as far as a window widens. */
-    boolean missesEvenWidened(int size) {
-      return first >= size || last < 0;
+    /**
+     * Makes the run the cells that hold the two coordinates, from the first line of the first cell
+     * to the last line of the last one. A coordinate on a line is in the cell after it.
+     */
+    void endAfterTheCellOfTheLastCoordinate() {
+      if (lastOnLine) {
+        last++;
+        lastOnLine = false;
+      }
+      firstOnLine = false;
     }
 
     void widenWhereOnLine() {
