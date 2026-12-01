@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5940,6 +5939,32 @@ so queries that use it fail until rewritten:</p>
   to skip data by a distance in meters, or read the geometry column as geographies in the query,
   as in <code>ST_DWithin(ST_GeomToGeography(geom), ...)</code>. See
   <a href="../../api/sql/Optimizer/#filter-by-a-distance">Filter by a distance</a>.</li>
+<li><strong>Lines select pixels as GDAL does.</strong> This changes <code>RS_AsRaster</code>, <code>RS_ZonalStats</code>,
+  <code>RS_ZonalStatsAll</code>, <code>RS_Clip</code> and <code>RS_SetValues</code>. Sedona 1.x traced a line the same way
+  whatever <code>allTouched</code> was. From 1.7.1 to 1.9.0 it sampled the line every 0.2 pixels, which
+  selected most of the pixels the line passes through. Sedona 1.9.1 walked the line from pixel to
+  pixel and selected every pixel it passes through. In 2.0 <code>allTouched</code> decides, and neither value
+  gives the 1.9.1 result for every line. See
+  <a href="../../api/sql/Raster-Operators/RS_AsRaster/">RS_AsRaster</a>.<ul>
+<li>With <code>false</code>, the default, a line selects one pixel in each pixel column or row between the
+  two ends of a segment, as GDAL, rasterio and SedonaDB do by default. That is fewer pixels,
+  and a line and its reverse can select different ones.</li>
+<li>With <code>true</code>, a line selects the pixels GDAL selects with <code>ALL_TOUCHED</code>. These are the pixels
+  the line passes through, as in 1.9.1, except where the line meets a pixel only at a point on
+  the pixel's edge. Where the line crosses a pixel corner exactly, 2.0 also selects the pixel
+  after that corner in pixel order. Sedona 1.9.1 selected only the pixels the line runs
+  through, so 2.0 can select one more pixel at each such corner. Where the line ends on a grid
+  line, 2.0 can leave out the pixel beyond that end, which 1.9.1 selected.</li>
+<li>For example, <code>LINESTRING (2.5 2.5, 9.5 9.5)</code> on a north-up raster with pixels of size 1
+  crosses seven pixel corners. It selects 8 pixels in 1.9.1, with either value of
+  <code>allTouched</code>. In 2.0 it selects 8 by default and 15 with <code>allTouched = true</code>. Pass
+  <code>allTouched = true</code> to keep selecting the pixels under a line, and expect counts that differ
+  from 1.9.1 for lines that pass through pixel corners.</li>
+<li>A segment that crosses the raster with both of its ends outside the raster selected nothing
+  from 1.7.1 to 1.9.1. It now selects the pixels it crosses, with either value of
+  <code>allTouched</code>.</li>
+</ul>
+</li>
 <li><strong><code>RS_Resample</code> and <code>RS_ReprojectMatch</code></strong> raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.</li>
 <li><strong><code>RS_SetBandNoDataValue(raster, band, NULL)</code></strong> now removes that band's no-data value from
@@ -5975,7 +6000,7 @@ so queries that use it fail until rewritten:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 05:48:56 UTC">December 1, 2026 05:48:56</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 06:31:36 UTC">December 1, 2026 06:31:36</span>
   </span>
 
     
