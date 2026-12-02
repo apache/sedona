@@ -264,6 +264,17 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         3413,
         inside = Seq(0, 1, 2, 3))
     }
+
+    // The same five points. In longitude and latitude the pole and the points around it are
+    // north of the straight lines between the raster's four corners.
+    it("points in longitude and latitude, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(20, 20, -1000000, 1000000, 100000, 3413),
+        "RS_MakeEmptyRaster(1, 'B', 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413)",
+        Seq("POINT (45 82)", "POINT (180 85)", "POINT (0 85)", "POINT (90 85)", "POINT (0 60)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
   }
 
   describe("raster wider than half the globe") {
@@ -285,10 +296,18 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         inside = Seq(0, 1, 2, 3))
     }
 
-    // The same places in longitude and latitude, and one more outside the raster. The predicate
-    // transforms the four corners of the raster to WGS84 and reads a footprint wider than half
-    // of all longitudes as one across the antimeridian, so it accepts points outside the raster.
-    // Whatever it accepts, a join returns the same rows as a filter.
+    // The same five points in longitude and latitude.
+    it("points in longitude and latitude, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857)",
+        Seq("POINT (0 0)", "POINT (90 30)", "POINT (-90 -60)", "POINT (-99 10)", "POINT (150 0)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The same places, and one more outside the raster. Whichever of them the predicate
+    // accepts, a join returns the same rows as a filter.
     it("points in longitude and latitude: a join returns what the filter returns") {
       val accepted = assertJoinReturnsWhatTheFilterReturns(
         makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
@@ -342,9 +361,10 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         inside = Seq(0, 1, 2, 3))
     }
 
-    // The predicate draws the footprint through its four corners in WGS84, which are at 170 and
-    // at -130 degrees, and accepts a point in WGS84 between the two the other way round. Whatever
-    // it accepts, a join returns the same rows as a filter.
+    // A point in WGS84 is taken to the raster's CRS and compared with the raster there, where
+    // the raster is from 170 to 230 degrees: the point at 175 degrees is in it, and the one at
+    // -175 is not, as it was not before. Whatever the predicate accepts, a join returns the same
+    // rows as a filter.
     it("points in WGS84: a join returns what the filter returns") {
       val accepted = assertJoinReturnsWhatTheFilterReturns(
         makeRaster(300, 100, 170, 65, 0.2, 4269),

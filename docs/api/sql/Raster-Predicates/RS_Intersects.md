@@ -28,7 +28,10 @@ Rules for testing spatial relationship:
 
 - If the raster or geometry does not have a defined SRID, it is assumed to be in WGS84.
 - If both sides are in the same CRS, then perform the relationship test directly.
-- Otherwise, both sides will be transformed to WGS84 before the relationship test.
+- A raster and a point or a multipoint in different CRSs are compared in the CRS of the raster, where the sides of the raster are straight. The point is transformed into that CRS.
+- Otherwise, both sides will be transformed to WGS84 before the relationship test. That is the rule for a raster and a line or a polygon, for two rasters, and for a raster and a point that the CRS of the raster has no coordinates for. A projection has coordinates for a part of the globe only: a UTM zone for the longitudes around its central meridian, a Mercator projection for everything but the poles.
+
+Before `v2.0.0`, a raster and a point in different CRSs were both transformed to WGS84. A raster was the quadrilateral through its four corners there, which is not its shape when its CRS is far from longitude and latitude: every point inside a raster around a pole was reported as outside it.
 
 Format:
 

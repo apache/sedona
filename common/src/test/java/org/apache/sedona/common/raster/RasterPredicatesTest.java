@@ -28,6 +28,7 @@ import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.referencing.CRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
+import org.geotools.referencing.operation.projection.MapProjection;
 import org.junit.Assert;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
@@ -711,5 +712,289 @@ public class RasterPredicatesTest extends RasterTestBase {
     Assert.assertFalse(RasterPredicates.isCRSMatchesSRID(wgs84, 3857));
     Assert.assertFalse(RasterPredicates.isCRSMatchesSRID(epsg4326LonLat, 3857));
     Assert.assertTrue(RasterPredicates.isCRSMatchesSRID(epsg3857, 3857));
+  }
+
+  /**
+   * Points in another CRS than the raster's, with the answer of an independent projection library:
+   * pyproj transforms the point into the raster's CRS, and the point is in the raster if it is in
+   * the raster's rectangle there. Each row is the raster's EPSG code, its upper-left corner and
+   * pixel size (100 by 100 pixels), the SRID and the coordinates of the point, and 1 if the point
+   * is in the raster.
+   *
+   * <p>The sides of a raster are straight in the raster's CRS and curved in any other. For most of
+   * these points the answer differs from that of the quadrilateral through the raster's four
+   * corners in longitude and latitude.
+   */
+  private static final double[][] POINTS_IN_ANOTHER_CRS = {
+    // UTM zone 10: a small raster
+    {32610, 500000, 4060000, 600, -600, 4326, -122.909158743, 36.366307211, 1},
+    {32610, 500000, 4060000, 600, -600, 4326, -122.295893486, 36.238215242, 0},
+    // UTM zone 10: the whole width of the zone, 3,000 km tall
+    {32610, 200000, 6000000, 6000, -30000, 4326, -118.987365226, 44.394145399, 0},
+    {32610, 200000, 6000000, 6000, -30000, 4326, -119.313715579, 38.953264492, 0},
+    {32610, 200000, 6000000, 6000, -30000, 4326, -122.376266308, 50.05633572, 1},
+    // Web Mercator
+    {3857, -13500000, 5500000, 15000, -15000, 4326, -109.241185442, 39.000430985, 1},
+    {3857, -13500000, 5500000, 15000, -15000, 4326, -106.093892128, 36.441456844, 0},
+    // NSIDC polar stereographic north, the pole in the middle of the raster
+    {3413, -1000000, 1000000, 20000, -20000, 4326, 1.335701929, 88.988778691, 1},
+    {3413, -1000000, 1000000, 20000, -20000, 4326, -125.074293733, 89.044340885, 1},
+    {3413, -1000000, 1000000, 20000, -20000, 4326, 7.292327296, 75.289733042, 0},
+    // NSIDC polar stereographic north, away from the pole
+    {3413, 500000, -1000000, 20000, -20000, 4326, 4.425399777, 72.023334059, 1},
+    {3413, 500000, -1000000, 20000, -20000, 4326, 6.854795961, 71.485243121, 1},
+    {3413, 500000, -1000000, 20000, -20000, 4326, 9.497237764, 60.531579131, 0},
+    {3413, 500000, -1000000, 20000, -20000, 4326, 11.629638506, 61.298145333, 0},
+    // Antarctic polar stereographic, the pole in the middle of the raster
+    {3031, -2000000, 2000000, 40000, -40000, 4326, 8.261287035, -89.290361448, 1},
+    {3031, -2000000, 2000000, 40000, -40000, 4326, -52.641340988, -89.09972175, 1},
+    {3031, -2000000, 2000000, 40000, -40000, 4326, 125.631986496, -59.548303371, 0},
+    // Albers equal area, the conterminous United States
+    {5070, -2300000, 3200000, 45000, -29000, 4326, -103.745455412, 48.675929545, 1},
+    {5070, -2300000, 3200000, 45000, -29000, 4326, -107.952871502, 48.535687467, 1},
+    {5070, -2300000, 3200000, 45000, -29000, 4326, -91.613900692, 23.4175126, 0},
+    {5070, -2300000, 3200000, 45000, -29000, 4326, -88.755832661, 23.565162947, 0},
+    // Lambert azimuthal equal area, Europe
+    {3035, 2500000, 5500000, 40000, -40000, 4326, -5.827359725, 66.741085036, 1},
+    {3035, 2500000, 5500000, 40000, -40000, 4326, 17.606915435, 67.434007275, 1},
+    {3035, 2500000, 5500000, 40000, -40000, 4326, -23.905490066, 52.784723341, 0},
+    {3035, 2500000, 5500000, 40000, -40000, 4326, -21.78564237, 51.046259655, 0},
+    // UTM zone 60, next to the antimeridian
+    {32660, 300000, 6400000, 4000, -4000, 4326, 176.063216845, 57.715060194, 1},
+    {32660, 300000, 6400000, 4000, -4000, 4326, 175.149930098, 57.708958901, 1},
+    {32660, 300000, 6400000, 4000, -4000, 4326, 174.949278242, 54.128972517, 0},
+    // a raster in longitude and latitude, points in Web Mercator
+    {4326, -123, 38, 0.02, -0.02, 3857, -13678789.494, 4417082.081, 1},
+    {4326, -123, 38, 0.02, -0.02, 3857, -13699184.937, 4580657.078, 0},
+    // UTM zone 10, points in Web Mercator
+    {32610, 500000, 4060000, 600, -600, 3857, -13682555.05, 4320535.668, 0},
+    {32610, 500000, 4060000, 600, -600, 3857, -13654653.952, 4335294.116, 1},
+  };
+
+  private static GridCoverage2D rasterOf(double[] row) throws FactoryException {
+    return RasterConstructors.makeEmptyRaster(
+        1, "d", 100, 100, row[1], row[2], row[3], row[4], 0, 0, (int) row[0]);
+  }
+
+  private static Geometry pointOf(double[] row) {
+    Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(row[6], row[7]));
+    point.setSRID((int) row[5]);
+    return point;
+  }
+
+  private static Geometry geometryOf(String wkt, int srid) throws ParseException {
+    Geometry geometry = new WKTReader().read(wkt);
+    geometry.setSRID(srid);
+    return geometry;
+  }
+
+  @Test
+  public void testIntersectsAPointInAnotherCrsWhereTheRasterIsInItsOwnCrs()
+      throws FactoryException {
+    for (double[] row : POINTS_IN_ANOTHER_CRS) {
+      Geometry point = pointOf(row);
+      Assert.assertEquals(
+          "EPSG:" + (int) row[0] + " raster and " + point + " in EPSG:" + point.getSRID(),
+          row[8] == 1,
+          RasterPredicates.rsIntersects(rasterOf(row), point));
+    }
+  }
+
+  @Test
+  public void testContainsAPointInAnotherCrsWhereTheRasterIsInItsOwnCrs() throws FactoryException {
+    for (double[] row : POINTS_IN_ANOTHER_CRS) {
+      Geometry point = pointOf(row);
+      Assert.assertEquals(
+          "EPSG:" + (int) row[0] + " raster and " + point + " in EPSG:" + point.getSRID(),
+          row[8] == 1,
+          RasterPredicates.rsContains(rasterOf(row), point));
+    }
+  }
+
+  @Test
+  public void testIntersectsOfTheRasterizerForAPointInAnotherCrs() throws FactoryException {
+    // RS_Clip asks this of a geometry as it is given, before it projects it into the raster's CRS.
+    // RS_ZonalStats and RS_SetValues project the geometry first.
+    for (double[] row : POINTS_IN_ANOTHER_CRS) {
+      Geometry point = pointOf(row);
+      Assert.assertEquals(
+          "EPSG:" + (int) row[0] + " raster and " + point + " in EPSG:" + point.getSRID(),
+          row[8] == 1,
+          Rasterization.intersects(rasterOf(row), point));
+    }
+  }
+
+  @Test
+  public void testPolarRasterIntersectsPointsAroundThePole() throws FactoryException {
+    // A square of 2,000 km around the north pole. In EPSG:3413 the points are at (867972, 0),
+    // (-383228, 383228), (383228, -383228) and (383228, 383228), and the last at (2349829,
+    // -2349829). In longitude and latitude the raster's four corners are near 77 degrees north,
+    // and the pole and everything around it is north of the lines between them.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413);
+    double[][] inside = {{45, 82}, {180, 85}, {0, 85}, {90, 85}, {0, 90}, {-123, 89.999}};
+    for (double[] lonLat : inside) {
+      Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(lonLat[0], lonLat[1]));
+      point.setSRID(4326);
+      Assert.assertTrue(point.toText(), RasterPredicates.rsIntersects(raster, point));
+      Assert.assertTrue(point.toText(), RasterPredicates.rsContains(raster, point));
+    }
+    Geometry outside = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 60));
+    outside.setSRID(4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, outside));
+    Assert.assertFalse(RasterPredicates.rsContains(raster, outside));
+  }
+
+  @Test
+  public void testPointTheRastersCrsCannotTakeIsComparedInWgs84()
+      throws FactoryException, ParseException {
+    // The Mercator projection has no coordinates for a pole.
+    GridCoverage2D mercator =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, -13500000, 5500000, 15000, -15000, 0, 0, 3857);
+    Geometry pole = geometryOf("POINT (0 90)", 4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(mercator, pole));
+    Assert.assertFalse(RasterPredicates.rsContains(mercator, pole));
+    Assert.assertFalse(RasterPredicates.rsWithin(mercator, pole));
+
+    // UTM zone 10 is a projection for longitudes around 123 degrees west. For a point far from
+    // them GeoTools returns coordinates that mean nothing. It reports that only when JVM
+    // assertions are enabled, which they are in a test and are not in Spark, so its check is
+    // switched off in the first round.
+    GridCoverage2D utm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        for (String wkt : new String[] {"POINT (140 36)", "POINT (57 -36.4)", "POINT (-123 -89)"}) {
+          Geometry farAway = geometryOf(wkt, 4326);
+          Assert.assertFalse(wkt, RasterPredicates.rsIntersects(utm, farAway));
+          Assert.assertFalse(wkt, RasterPredicates.rsContains(utm, farAway));
+          Assert.assertFalse(wkt, RasterPredicates.rsWithin(utm, farAway));
+        }
+        // A point near Singapore in Web Mercator. On the way back from UTM zone 10 GeoTools fails
+        // to write the latitude it has computed, 5,905,002,727,920,287 degrees, into a warning.
+        Assert.assertFalse(
+            RasterPredicates.rsIntersects(
+                utm, geometryOf("POINT (11615816.199 182173.607)", 3857)));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testPointGeoToolsPutsInTheRasterByMistakeIsNotInIt()
+      throws FactoryException, ParseException {
+    // UTM zone 10, 600 km wide and 3,000 km tall, in the west of North America. The point is in
+    // Siberia, 157 degrees of longitude from the middle of the zone. With its assertions off, as
+    // they are in Spark, GeoTools gives it the coordinates (363482, 5642831) in UTM zone 10, which
+    // are inside the raster. With them on, as in a test, it throws.
+    GridCoverage2D tallUtm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 200000, 6000000, 6000, -30000, 0, 0, 32610);
+    Geometry inSiberia = geometryOf("POINT (79.57009498279831 64.36497936317116)", 4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        Assert.assertFalse(RasterPredicates.rsIntersects(tallUtm, inSiberia));
+        Assert.assertFalse(RasterPredicates.rsContains(tallUtm, inSiberia));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testPointWithALongitudeAbove180IsComparedInWgs84()
+      throws FactoryException, ParseException {
+    // The raster is between 123 and 122.3 degrees west. The first point is in it. The second is
+    // the same place with its longitude counted from 0 to 360. A projection takes both to the same
+    // coordinates, and in WGS84, where the raster is compared with a line or a polygon and where
+    // a join looks for it, they are 360 degrees apart. A longitude outside -180 to 180 is
+    // compared there, as a number.
+    GridCoverage2D utm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610);
+    Assert.assertTrue(RasterPredicates.rsIntersects(utm, geometryOf("POINT (-122.9 36.4)", 4326)));
+    Assert.assertFalse(RasterPredicates.rsIntersects(utm, geometryOf("POINT (237.1 36.4)", 4326)));
+    Assert.assertFalse(RasterPredicates.rsContains(utm, geometryOf("POINT (237.1 36.4)", 4326)));
+    Assert.assertFalse(RasterPredicates.rsIntersects(utm, geometryOf("POINT (-482.9 36.4)", 4326)));
+
+    // A raster in longitude and latitude with longitudes from 230 to 240 has such a point in it.
+    GridCoverage2D tile =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, 230, 10, 0.1, -0.1, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(tile, geometryOf("POINT (235 5)", 4326)));
+    Assert.assertFalse(RasterPredicates.rsIntersects(tile, geometryOf("POINT (-125 5)", 4326)));
+  }
+
+  @Test
+  public void testPointFarFromTheMiddleOfTheRastersUtmZoneIsComparedInWgs84()
+      throws FactoryException, ParseException {
+    // UTM zone 33, whose middle is at 15 degrees east, from there to 2,000 km east of it, and
+    // from 34 to 52 degrees north. The first point is 22 degrees east of the middle of the zone,
+    // more than 250 km inside the raster. GeoTools is within 3 m of its coordinates in the zone
+    // and does not return it within the tolerance of the predicate, so the two are compared in
+    // WGS84. The second point is 500 km north of the raster. With its assertions on, GeoTools
+    // refuses the eastern corners of the raster itself, so they are switched off, as they are in
+    // Spark.
+    GridCoverage2D wideUtm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 5800000, 20000, -20000, 0, 0, 32633);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      Assert.assertTrue(RasterPredicates.rsIntersects(wideUtm, geometryOf("POINT (37 45)", 4326)));
+      Assert.assertTrue(RasterPredicates.rsContains(wideUtm, geometryOf("POINT (37 45)", 4326)));
+      Assert.assertFalse(RasterPredicates.rsIntersects(wideUtm, geometryOf("POINT (37 55)", 4326)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
+  }
+
+  @Test
+  public void testMultipointWithAPointTheRastersCrsCannotTakeIsComparedInWgs84()
+      throws FactoryException, ParseException {
+    GridCoverage2D utm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610);
+    // The first point is in the raster. UTM zone 10 has no coordinates for the second.
+    Geometry inAndFarAway = geometryOf("MULTIPOINT ((-122.9 36.4), (140 36))", 4326);
+    Geometry bothIn = geometryOf("MULTIPOINT ((-122.9 36.4), (-122.8 36.5))", 4326);
+    Geometry farAway = geometryOf("MULTIPOINT ((140 36), (57 -36.4))", 4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        Assert.assertTrue(RasterPredicates.rsIntersects(utm, inAndFarAway));
+        Assert.assertFalse(RasterPredicates.rsContains(utm, inAndFarAway));
+        Assert.assertFalse(RasterPredicates.rsWithin(utm, inAndFarAway));
+        Assert.assertTrue(RasterPredicates.rsContains(utm, bothIn));
+        Assert.assertFalse(RasterPredicates.rsIntersects(utm, farAway));
+        Assert.assertFalse(RasterPredicates.rsContains(utm, farAway));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testPointAtAPoleIsComparedInTheRastersCrs() throws FactoryException, ParseException {
+    // Every longitude is the pole at 90 degrees north, so the longitude the pole comes back with
+    // from the raster's CRS says nothing about whether that CRS can take it.
+    GridCoverage2D arctic =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413);
+    for (String wkt : new String[] {"POINT (0 90)", "POINT (-123 90)", "POINT (179 90)"}) {
+      Assert.assertTrue(wkt, RasterPredicates.rsIntersects(arctic, geometryOf(wkt, 4326)));
+    }
+    GridCoverage2D antarctic =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3031);
+    Assert.assertTrue(RasterPredicates.rsIntersects(antarctic, geometryOf("POINT (57 -90)", 4326)));
   }
 }

@@ -599,18 +599,18 @@ public class RasterBandEditorsTest extends RasterTestBase {
   @Test
   public void testClipLenientBesideTheCurvedEdgeOfAProjectedRaster()
       throws FactoryException, TransformException, ParseException {
-    // The edges of a UTM raster are curved in WGS84, and its convex hull has straight edges there.
-    // A point given in WGS84 between the two is inside that hull and outside the raster. RS_Clip
-    // tests a geometry in another CRS than the raster's in WGS84 first, so this point passed, and
-    // the rasterizer, which works in the raster's CRS, rejected it with an exception that the
-    // lenient mode is there to avoid. RS_ZonalStats, which projects the geometry before it tests
-    // it, answered null.
+    // The edges of a UTM raster are curved in WGS84, and the quadrilateral through its four
+    // corners has straight edges there. A point given in WGS84 between the two is inside that
+    // quadrilateral and outside the raster. RS_Clip once tested a geometry in another CRS than
+    // the raster's in WGS84 first, so this point passed, and the rasterizer, which works in the
+    // raster's CRS, rejected it with an exception that the lenient mode is there to avoid.
+    // RS_ZonalStats, which projects the geometry before it tests it, answered null.
     GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(
             1, "d", 100, 100, 200000, 5100000, 1000, -1000, 0, 0, 32610);
     Geometry beside =
         Constructors.geomFromWKT("POINT (-125.55588033744766 45.12484364516547)", 4326);
-    assertTrue(RasterPredicates.rsIntersects(raster, beside));
+    assertFalse(RasterPredicates.rsIntersects(raster, beside));
     Geometry projected = FunctionsGeoTools.transform(beside, "EPSG:4326", "EPSG:32610");
     assertFalse(GeometryFunctions.convexHull(raster).intersects(projected));
 
