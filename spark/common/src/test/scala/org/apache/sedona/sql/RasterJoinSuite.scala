@@ -303,6 +303,29 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         32660,
         inside = Seq(0, 1, 2, 3))
     }
+
+    // Two lines in Web Mercator from 170 to 179.5 degrees east, the first along the parallel of
+    // 56 degrees north, through the raster, and the second along that of 40.9 degrees north,
+    // south of it. The envelope of such a line has no height, and the area it lies in in WGS84
+    // is two lines, one on either side of the antimeridian.
+    it("lines along a parallel in Web Mercator, as a join condition") {
+      import sparkSession.implicits._
+      Seq((makeRaster(100, 100, 300000, 6400000, 4000, 32660), 0))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("one_raster")
+      Seq(
+        (makeGeometry("LINESTRING (18924313 7558416, 19981849 7558416)", 3857), 0),
+        (makeGeometry("LINESTRING (18924313 5000000, 19981849 5000000)", 3857), 1))
+        .toDF("geom", "id")
+        .createOrReplaceTempView("lines_along_a_parallel")
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(l) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint l.id FROM one_raster r " +
+            "JOIN lines_along_a_parallel l ON RS_Intersects(r.rast, l.geom)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(joined.collect().map(_.getInt(0)).toSeq === Seq(0), hint)
+      }
+    }
   }
 
   /**

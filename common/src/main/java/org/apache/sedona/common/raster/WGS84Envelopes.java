@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
+import java.util.Arrays;
 import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.geotools.api.referencing.FactoryException;
@@ -191,11 +192,11 @@ public final class WGS84Envelopes {
     if (east <= 180) {
       return FACTORY.toGeometry(new Envelope(west, east, south, north));
     }
-    return FACTORY.createMultiPolygon(
-        new Polygon[] {
-          (Polygon) FACTORY.toGeometry(new Envelope(west, 180, south, north)),
-          (Polygon) FACTORY.toGeometry(new Envelope(-180, east - 360, south, north))
-        });
+    // Two boxes, or two lines or points for an area without a height or a width.
+    return FACTORY.buildGeometry(
+        Arrays.asList(
+            FACTORY.toGeometry(new Envelope(west, 180, south, north)),
+            FACTORY.toGeometry(new Envelope(-180, east - 360, south, north))));
   }
 
   /** Whether a pole, which the CRS may have no coordinates for, is inside a shape in that CRS. */

@@ -152,4 +152,25 @@ public class WGS84EnvelopesTest {
     assertEquals(100, pointEnvelope.getMaxX(), 1e-6);
     assertEquals(0, pointEnvelope.getMinY(), 1e-6);
   }
+
+  @Test
+  public void testGeometryWithAFlatEnvelopeBesideTheAntimeridian() throws ParseException {
+    // Along the parallel of 40.9 degrees north in Web Mercator, from 170 to 179.5 degrees east. The
+    // envelope of each has no height, and a tenth of its width more on either side takes it across
+    // the antimeridian, so its area is two lines.
+    for (String wkt :
+        new String[] {
+          "LINESTRING (18924313 5000000, 19981849 5000000)",
+          "MULTIPOINT ((18924313 5000000), (19981849 5000000))"
+        }) {
+      Geometry flat = new WKTReader().read(wkt);
+      flat.setSRID(3857);
+      Geometry area = WGS84Envelopes.ofGeometry(flat);
+      assertEquals(wkt, 2, area.getNumGeometries());
+      assertTrue(wkt, area.intersects(FACTORY.toGeometry(new Envelope(174, 176, 40, 42))));
+      assertTrue(wkt, area.intersects(FACTORY.toGeometry(new Envelope(-179.9, -179.7, 40, 42))));
+      assertFalse(wkt, area.intersects(FACTORY.toGeometry(new Envelope(-170, -160, 40, 42))));
+      assertFalse(wkt, area.intersects(FACTORY.toGeometry(new Envelope(174, 176, 42, 44))));
+    }
+  }
 }
