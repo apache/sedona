@@ -1,0 +1,155 @@
+/*
+ * Licensed to the Apache Software Foundation (ASF) under one
+ * or more contributor license agreements.  See the NOTICE file
+ * distributed with this work for additional information
+ * regarding copyright ownership.  The ASF licenses this file
+ * to you under the Apache License, Version 2.0 (the
+ * "License"); you may not use this file except in compliance
+ * with the License.  You may obtain a copy of the License at
+ *
+ *   http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing,
+ * software distributed under the License is distributed on an
+ * "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY
+ * KIND, either express or implied.  See the License for the
+ * specific language governing permissions and limitations
+ * under the License.
+ */
+package org.apache.sedona.common.raster;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import org.geotools.api.referencing.FactoryException;
+import org.geotools.coverage.grid.GridCoverage2D;
+import org.junit.Test;
+import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.Envelope;
+import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.io.ParseException;
+import org.locationtech.jts.io.WKTReader;
+
+public class WGS84EnvelopesTest {
+  private static final GeometryFactory FACTORY = new GeometryFactory();
+
+  private static Geometry at(double longitude, double latitude) {
+    return FACTORY.createPoint(new Coordinate(longitude, latitude));
+  }
+
+  private static GridCoverage2D raster(
+      int srid, double upperLeftX, double upperLeftY, double pixel, int size)
+      throws FactoryException {
+    return RasterConstructors.makeEmptyRaster(
+        1, "B", size, size, upperLeftX, upperLeftY, pixel, -pixel, 0, 0, srid);
+  }
+
+  @Test
+  public void testRasterInAUtmZone() throws FactoryException {
+    // 123 to 122.3 degrees west, 36.1 to 36.7 degrees north.
+    Geometry envelope = WGS84Envelopes.ofRaster(raster(32610, 500000, 4060000, 600, 100));
+    assertTrue(envelope.intersects(at(-122.6, 36.4)));
+    assertTrue(envelope.intersects(at(-123, 36.143)));
+    assertTrue(envelope.intersects(at(-122.33, 36.68)));
+    assertFalse(envelope.intersects(at(-122.6, 37)));
+    assertFalse(envelope.intersects(at(-121.9, 36.4)));
+  }
+
+  @Test
+  public void testRasterAroundAPoleIsEveryLongitudeUpToThePole() throws FactoryException {
+    // A square of 2,000 km around the north pole, with its corners at 77 degrees north.
+    Envelope arctic =
+        WGS84Envelopes.ofRaster(raster(3413, -1000000, 1000000, 100000, 20)).getEnvelopeInternal();
+    assertEquals(-180, arctic.getMinX(), 0);
+    assertEquals(180, arctic.getMaxX(), 0);
+    assertEquals(90, arctic.getMaxY(), 0);
+    assertTrue(arctic.getMinY() < 77 && arctic.getMinY() > 70);
+    Geometry arcticEnvelope = WGS84Envelopes.ofRaster(raster(3413, -1000000, 1000000, 100000, 20));
+    for (double longitude : new double[] {-180, -135, -90, -45, 0, 45, 90, 135, 180}) {
+      assertTrue(arcticEnvelope.intersects(at(longitude, 85)));
+      assertFalse(arcticEnvelope.intersects(at(longitude, 60)));
+    }
+
+    // A square of 4,000 km around the south pole, with its corners at 64 degrees south.
+    Envelope antarctic =
+        WGS84Envelopes.ofRaster(raster(3031, -2000000, 2000000, 40000, 100)).getEnvelopeInternal();
+    assertEquals(-180, antarctic.getMinX(), 0);
+    assertEquals(180, antarctic.getMaxX(), 0);
+    assertEquals(-90, antarctic.getMinY(), 0);
+    assertTrue(antarctic.getMaxY() > -64.4 && antarctic.getMaxY() < -55);
+  }
+
+  @Test
+  public void testRasterAcrossTheAntimeridianIsInTwoParts() throws FactoryException {
+    // UTM zone 60 from 173.6 degrees east to 179.6 degrees west, 54.1 to 57.7 degrees north.
+    Geometry envelope = WGS84Envelopes.ofRaster(raster(32660, 300000, 6400000, 4000, 100));
+    assertEquals(2, envelope.getNumGeometries());
+    assertTrue(envelope.intersects(at(174, 56)));
+    assertTrue(envelope.intersects(at(179.99, 56)));
+    assertTrue(envelope.intersects(at(-179.99, 56)));
+    assertTrue(envelope.intersects(at(-179.7, 56)));
+    assertFalse(envelope.intersects(at(-170, 56)));
+    assertFalse(envelope.intersects(at(165, 56)));
+    assertFalse(envelope.intersects(at(0, 56)));
+  }
+
+  @Test
+  public void testRasterWiderThanHalfTheGlobeIsNotTakenForOneAcrossTheAntimeridian()
+      throws FactoryException {
+    // Web Mercator, 100 degrees west to 100 degrees east.
+    Geometry wide = WGS84Envelopes.ofRaster(raster(3857, -11131949, 5000000, 222638.98, 100));
+    assertEquals(1, wide.getNumGeometries());
+    for (double longitude : new double[] {-99, -50, 0, 50, 99}) {
+      assertTrue(wide.intersects(at(longitude, 0)));
+    }
+    assertFalse(wide.intersects(at(150, 0)));
+    assertFalse(wide.intersects(at(-150, 0)));
+
+    // Web Mercator, the whole world.
+    Geometry world = WGS84Envelopes.ofRaster(raster(3857, -20037508, 20037508, 400750.16, 100));
+    for (double longitude : new double[] {-180, -100, 0, 100, 180}) {
+      assertTrue(world.intersects(at(longitude, 0)));
+      assertTrue(world.intersects(at(longitude, 80)));
+      assertTrue(world.intersects(at(longitude, -80)));
+    }
+  }
+
+  @Test
+  public void testRasterWithoutACrsIsItsOwnEnvelope() throws FactoryException {
+    Envelope envelope = WGS84Envelopes.ofRaster(raster(0, 10, 30, 0.5, 20)).getEnvelopeInternal();
+    assertEquals(new Envelope(10, 20, 20, 30), envelope);
+  }
+
+  @Test
+  public void testGeometry() throws ParseException {
+    Geometry lonLat = new WKTReader().read("LINESTRING (10 20, 30 40)");
+    assertSame(lonLat, WGS84Envelopes.ofGeometry(lonLat));
+    lonLat.setSRID(4326);
+    assertSame(lonLat, WGS84Envelopes.ofGeometry(lonLat));
+
+    // A polygon in UTM zone 1 from 177.8 degrees east to 175.3 degrees west, around 69.5 north.
+    Geometry acrossTheAntimeridian =
+        new WKTReader()
+            .read(
+                "POLYGON ((306210 7589490, 563010 7589490, 563010 7840890, 306210 7840890,"
+                    + " 306210 7589490))");
+    acrossTheAntimeridian.setSRID(32601);
+    Geometry envelope = WGS84Envelopes.ofGeometry(acrossTheAntimeridian);
+    assertTrue(envelope.intersects(at(178, 69.5)));
+    assertTrue(envelope.intersects(at(-176, 69.5)));
+    assertFalse(envelope.intersects(at(0, 69.5)));
+    assertFalse(envelope.intersects(at(170, 69.5)));
+    assertFalse(envelope.intersects(at(-170, 69.5)));
+
+    // A point in Web Mercator: 100 degrees east on the equator.
+    Geometry point = at(11131949.08, 0);
+    point.setSRID(3857);
+    Envelope pointEnvelope = WGS84Envelopes.ofGeometry(point).getEnvelopeInternal();
+    assertEquals(100, pointEnvelope.getMinX(), 1e-6);
+    assertEquals(100, pointEnvelope.getMaxX(), 1e-6);
+    assertEquals(0, pointEnvelope.getMinY(), 1e-6);
+  }
+}

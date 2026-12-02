@@ -18,16 +18,14 @@
  */
 package org.apache.spark.sql.sedona_sql.strategy.join
 
-import org.apache.sedona.common.FunctionsGeoTools
-import org.apache.sedona.common.utils.{CachedCRSTransformFinder, GeomUtils}
-import org.geotools.api.geometry.BoundingBox
-import org.geotools.api.referencing.crs.{CoordinateReferenceSystem, GeographicCRS}
+import org.apache.sedona.common.raster.WGS84Envelopes
 import org.geotools.coverage.grid.GridCoverage2D
-import org.geotools.geometry.jts.{JTS, ReferencedEnvelope}
-import org.geotools.referencing.CRS
-import org.geotools.referencing.crs.{DefaultEngineeringCRS, DefaultGeographicCRS}
-import org.locationtech.jts.geom.{Envelope, Geometry}
+import org.locationtech.jts.geom.Geometry
 
+/**
+ * The shapes a join on a raster predicate puts into its index: the area in WGS84 that a raster or
+ * a geometry lies in.
+ */
 object JoinedGeometryRaster {
 
   /**
@@ -36,17 +34,9 @@ object JoinedGeometryRaster {
    * @param raster
    *   the raster to convert
    * @return
-   *   the envelope in WGS84 CRS
+   *   the envelope in WGS84 CRS, in two parts for a raster across the antimeridian
    */
-  def rasterToWGS84Envelope(raster: GridCoverage2D): Geometry = {
-    val crs = raster.getCoordinateReferenceSystem
-    val envelope = raster.getEnvelope2D
-    if (crs == null || crs.isInstanceOf[DefaultEngineeringCRS]) {
-      JTS.toGeometry(envelope.asInstanceOf[BoundingBox])
-    } else {
-      transformToWGS84Envelope(envelope, crs)
-    }
-  }
+  def rasterToWGS84Envelope(raster: GridCoverage2D): Geometry = WGS84Envelopes.ofRaster(raster)
 
   /**
    * Convert the given geometry to an envelope in WGS84 CRS.
@@ -54,36 +44,7 @@ object JoinedGeometryRaster {
    * @param geom
    *   the geometry to convert
    * @return
-   *   the envelope in WGS84 CRS
+   *   the geometry itself if it is in WGS84 or has no SRID, otherwise its envelope in WGS84 CRS
    */
-  def geometryToWGS84Envelope(geom: Geometry): Geometry = {
-    val srid = geom.getSRID
-    if (srid <= 0 || srid == 4326) {
-      geom
-    } else {
-      val env = geom.getEnvelopeInternal
-      val crs = FunctionsGeoTools.sridToCRS(srid)
-      val envelope =
-        new ReferencedEnvelope(env.getMinX, env.getMaxX, env.getMinY, env.getMaxY, null)
-      transformToWGS84Envelope(envelope, crs)
-    }
-  }
-
-  private def transformToWGS84Envelope(
-      envelope: ReferencedEnvelope,
-      crs: CoordinateReferenceSystem): Geometry = {
-    // We use CRS.transform for envelopes to transform envelopes between different CRSs. This transformation function
-    // could handle envelope crossing the anti-meridian and envelope near or covering poles correctly. We won't have
-    // these cases properly handled if we transform the original geometries using JTS.transform.
-    val transform = CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84)
-    val transformedEnvelope = CRS.transform(transform, envelope)
-    val minX = transformedEnvelope.getMinimum(0)
-    val maxX = transformedEnvelope.getMaximum(0)
-    val minY = transformedEnvelope.getMinimum(1)
-    val maxY = transformedEnvelope.getMaximum(1)
-    val jtsEnvelope = new Envelope(minX, maxX, minY, maxY)
-    jtsEnvelope.expandBy(jtsEnvelope.getWidth * 0.1, jtsEnvelope.getHeight * 0.1)
-    val geom = JTS.toGeometry(jtsEnvelope)
-    if (crs.isInstanceOf[GeographicCRS]) geom else GeomUtils.antiMeridianSafeGeom(geom)
-  }
+  def geometryToWGS84Envelope(geom: Geometry): Geometry = WGS84Envelopes.ofGeometry(geom)
 }
