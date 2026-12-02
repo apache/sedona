@@ -324,6 +324,19 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testGeometryWhoseEndsAreOnePlaceOnTheGlobe() throws ParseException {
+    // Two points a tenth of a nanometre apart on the middle meridian of UTM zone 10, near 36.1
+    // degrees north. They have the same longitude and latitude, so the line between them is one
+    // place on the globe, and its area is there and nowhere else.
+    Geometry line = new WKTReader().read("LINESTRING (500000 4000000, 500000.0000000001 4000000)");
+    line.setSRID(32610);
+    Geometry area = WGS84Envelopes.ofGeometry(line);
+    assertTrue(area.intersects(FACTORY.toGeometry(new Envelope(-123.001, -122.999, 36, 36.3))));
+    assertEquals(0, area.getEnvelopeInternal().getWidth(), 1e-9);
+    assertEquals(0, area.getEnvelopeInternal().getHeight(), 1e-9);
+  }
+
+  @Test
   public void testGeometryWithAFlatEnvelopeBesideTheAntimeridian() throws ParseException {
     // Along the parallel of 40.9 degrees north in Web Mercator, from 170 to 179.5 degrees east. The
     // envelope of each has no height, and a tenth of its width more on either side takes it across

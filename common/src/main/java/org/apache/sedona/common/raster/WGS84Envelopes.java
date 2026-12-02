@@ -21,19 +21,10 @@ package org.apache.sedona.common.raster;
 import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
-import com.google.common.geometry.S2Loop;
-import com.google.common.geometry.S2Point;
-import com.google.common.geometry.S2Polygon;
-import com.google.common.geometry.S2Polyline;
-import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
-import java.util.List;
 import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Geography;
-import org.apache.sedona.common.S2Geography.PolygonGeography;
-import org.apache.sedona.common.S2Geography.SinglePointGeography;
-import org.apache.sedona.common.S2Geography.SinglePolylineGeography;
+import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -156,6 +147,11 @@ public final class WGS84Envelopes {
       }
       Geography geography = toGeography(outline, shape, transform);
       bound = geography == null ? S2LatLngRect.full() : geography.region().getRectBound();
+      if (bound.isEmpty()) {
+        // A line whose points are one place on the globe is no line there. Its area is that place.
+        Coordinate place = outline.getCoordinate();
+        bound = S2LatLngRect.fromPoint(S2LatLng.fromDegrees(place.y, place.x));
+      }
     } catch (TransformException | RuntimeException | AssertionError e) {
       // The CRS has no coordinates in WGS84 for a part of the outline, or S2 cannot take it. S2
       // reports some of that in an assertion.
@@ -231,68 +227,45 @@ public final class WGS84Envelopes {
   }
 
   /**
-   * An outline in longitude and latitude as a geography. It is built from the points of the
-   * outline, without the WKB and the builder of S2 that a geography otherwise goes through: the
-   * outline of a footprint or of an envelope needs no repair.
+   * An outline in longitude and latitude as a geography.
    *
-   * <p>A ring on the sphere has two sides, and a geography takes its smaller side for the inside. A
-   * raster can cover more than half the globe, as a polar grid of the whole northern hemisphere and
-   * some of the southern does. So the inside is the side with the middle of the shape, whichever is
-   * larger.
+   * <p>A ring on the sphere has two sides, and a geography takes the smaller side for its inside
+   * unless it is made with the orientation of its rings. A raster can cover more than half the
+   * globe, as a polar grid of the whole northern hemisphere and some of the southern does. So the
+   * geography is made with that orientation, of an outline that has the middle of the shape on its
+   * left, whichever side is larger.
    *
    * @param outline the outline in WGS84
    * @param shape the same outline in its own CRS, where its middle is found
    * @param transform from that CRS to WGS84
-   * @return the geography, or null if the outline has a point that is not on the globe or crosses
-   *     itself, as the outline of a raster of the whole world does where its two sides meet on the
-   *     antimeridian
+   * @return the geography, or null if the outline has a point that is not on the globe
    */
   private static Geography toGeography(Geometry outline, Geometry shape, MathTransform transform)
       throws TransformException {
-    List<S2Point> points = new ArrayList<>(outline.getNumPoints());
     for (Coordinate coordinate : outline.getCoordinates()) {
-      S2LatLng latLng = S2LatLng.fromDegrees(coordinate.y, coordinate.x);
       // False for a coordinate that is not a number as well.
-      if (!latLng.isValid()) {
+      if (!S2LatLng.fromDegrees(coordinate.y, coordinate.x).isValid()) {
         return null;
       }
-      S2Point point = latLng.toPoint();
-      // No point twice in a row, which a loop and a line of S2 do not have.
-      if (points.isEmpty() || !point.equalsPoint(points.get(points.size() - 1))) {
-        points.add(point);
-      }
     }
-    if (shape instanceof Polygon) {
-      while (points.size() > 1 && points.get(points.size() - 1).equalsPoint(points.get(0))) {
-        points.remove(points.size() - 1);
-      }
+    if (!(shape instanceof Polygon)) {
+      return Constructors.geomToS2Geography(outline, true);
     }
-    if (points.size() == 1) {
-      return new SinglePointGeography(points.get(0));
-    }
-    if (!(shape instanceof Polygon) || points.size() < 3) {
-      return new SinglePolylineGeography(new S2Polyline(points));
-    }
-    // S2 has the inside of a loop on its left. An outline that runs clockwise in its own CRS is
-    // turned around, since it mostly runs the same way on the globe, and the middle of the shape
-    // then tells whether it does.
+    // The inside is on the left of a ring that runs counterclockwise. An outline that runs
+    // clockwise in its own CRS is turned around, since it mostly runs the same way on the globe,
+    // and the middle of the shape then tells whether it does.
     if (!Orientation.isCCW(((Polygon) shape).getExteriorRing().getCoordinateSequence())) {
-      Collections.reverse(points);
-    }
-    S2Loop loop = new S2Loop(points);
-    // Only an outline over half of all longitudes or more is checked, at as much again as the
-    // rest costs: the sides of a smaller one do not meet.
-    if (loop.getRectBound().lng().getLength() >= Math.PI && !loop.isValid()) {
-      return null;
+      outline = outline.reverse();
     }
     Coordinate middle = JTS.transform(shape.getCentroid(), transform).getCoordinate();
     S2LatLng middleLatLng = S2LatLng.fromDegrees(middle.y, middle.x);
     if (!middleLatLng.isValid()) {
       return null;
     }
-    if (!loop.contains(middleLatLng.toPoint())) {
-      loop.invert();
+    Geography geography = Constructors.geomToS2Geography(outline, true);
+    if (!geography.region().contains(middleLatLng.toPoint())) {
+      geography = Constructors.geomToS2Geography(outline.reverse(), true);
     }
-    return new PolygonGeography(new S2Polygon(loop));
+    return geography;
   }
 }
