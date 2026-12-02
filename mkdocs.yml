@@ -208,7 +208,7 @@ extra:
       link: 'https://discord.gg/9A3k5dEBsY'
   sedona:
     current_version: 1.9.1
-    current_geotools: 1.9.1-33.5
+    current_geotools: 2.0.0-33.7
   sedona_create_release:
     current_version: 1.9.1
     current_git_tag: sedona-1.9.1-rc1

@@ -31,7 +31,7 @@ spark_dependencies <- function(spark_version, scala_version, ...) {
   }
 
   packages <- c(
-    "org.datasyslab:geotools-wrapper:1.9.1-33.5"
+    "org.datasyslab:geotools-wrapper:2.0.0-33.7"
   )
   jars <- NULL
 

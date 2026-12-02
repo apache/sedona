@@ -52,7 +52,7 @@ jobs:
         include:
           - spark: 4.0.1
             sedona: 'latest'
-            geotools: '33.1'
+            geotools: '33.7'
     runs-on: ${{ matrix.os }}
     defaults:
       run:
