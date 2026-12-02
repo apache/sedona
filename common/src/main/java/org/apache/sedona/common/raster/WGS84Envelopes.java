@@ -44,6 +44,7 @@ import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
+import org.geotools.referencing.operation.LinearTransform;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
@@ -138,14 +139,18 @@ public final class WGS84Envelopes {
         // In longitude and latitude already. The predicates compare such coordinates with those
         // of a geometry in WGS84 as numbers, so a raster from 230 to 240 degrees east, of a grid
         // that counts longitudes from 0 to 360, holds a point at 235 degrees and not one at -125.
-        // The area keeps the numbers the outline has.
-        Envelope envelope = JTS.transform(shape, transform).getEnvelopeInternal();
+        // The area keeps the numbers the outline has in WGS84.
+        Envelope envelope;
+        if (transform.isIdentity() || transform instanceof LinearTransform) {
+          // WGS84 itself, or its axes in another order or unit: the corners are enough.
+          envelope = JTS.transform(shape, transform).getEnvelopeInternal();
+        } else {
+          envelope = onAnotherDatum(shape, transform);
+        }
         envelope.expandBy(MARGIN * envelope.getWidth(), MARGIN * envelope.getHeight());
         return FACTORY.toGeometry(envelope);
       }
-      double length = shape.getLength();
-      Geometry cut = length > 0 ? Densifier.densify(shape, length / PIECES) : shape;
-      Geometry outline = JTS.transform(cut, transform);
+      Geometry outline = JTS.transform(cut(shape), transform);
       if (outline.isEmpty()) {
         return shape;
       }
@@ -184,6 +189,45 @@ public final class WGS84Envelopes {
         Arrays.asList(
             FACTORY.toGeometry(new Envelope(west, 180, south, north)),
             FACTORY.toGeometry(new Envelope(-180, east, south, north))));
+  }
+
+  /** An outline with points along its sides, {@link #PIECES} of them all around. */
+  private static Geometry cut(Geometry shape) {
+    double length = shape.getLength();
+    return length > 0 ? Densifier.densify(shape, length / PIECES) : shape;
+  }
+
+  /**
+   * The envelope in WGS84 of an outline in longitude and latitude on another datum.
+   *
+   * <p>The shift between two datums is another in every place, so a line along a parallel can be
+   * further north between its ends than at either of them, and the envelope is that of points along
+   * the outline.
+   *
+   * <p>The way to WGS84 is through coordinates from the centre of the Earth, and it counts
+   * longitudes from -180 to 180 whatever the outline counts them from. An outline across 180
+   * degrees comes out in two parts with an envelope around everything between them, and the
+   * predicates take that for the footprint when the geometry is in another CRS. So the area of such
+   * an outline has every longitude: where it is, for a geometry in its own CRS, and where the
+   * predicates take it to be.
+   *
+   * <p>The poles of two datums are up to a few hundred metres apart, so what ends at the pole of
+   * one can lie around the pole of the other. An outline within a degree of a pole has every
+   * longitude up to that pole.
+   *
+   * @param shape the outline in its own CRS
+   * @param transform from that CRS to WGS84
+   * @return the envelope
+   */
+  private static Envelope onAnotherDatum(Geometry shape, MathTransform transform)
+      throws TransformException {
+    Envelope envelope = JTS.transform(cut(shape), transform).getEnvelopeInternal();
+    double south = envelope.getMinY() < -89 ? -90 : envelope.getMinY();
+    double north = envelope.getMaxY() > 89 ? 90 : envelope.getMaxY();
+    if (envelope.getWidth() > 180 || south == -90 || north == 90) {
+      envelope.expandToInclude(new Envelope(-180, 180, south, north));
+    }
+    return envelope;
   }
 
   /**

@@ -182,6 +182,93 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testRasterOnAnotherDatumAcross180DegreesHasEveryLongitude() throws FactoryException {
+    // NAD83, from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
+    // datum to WGS84 counts longitudes from -180 to 180, so the raster is from 170 to 180 and from
+    // -180 to -130 there, and a point of its own CRS at 185 degrees is looked for at -175. The
+    // predicates draw the footprint through its four corners in WGS84, which are at 170 and at
+    // -130, and accept a polygon in WGS84 between the two the other way round.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "B", 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269);
+    Geometry area = WGS84Envelopes.ofRaster(raster);
+    for (double longitude : new double[] {175, 185, 200, 229}) {
+      Geometry inside = at(longitude, 55);
+      inside.setSRID(4269);
+      assertTrue(RasterPredicates.rsIntersects(raster, inside));
+      assertTrue("" + longitude, area.intersects(WGS84Envelopes.ofGeometry(inside)));
+    }
+    Geometry onTheOtherSide = FACTORY.toGeometry(new Envelope(-1, 1, 54, 56));
+    onTheOtherSide.setSRID(4326);
+    assertTrue(RasterPredicates.rsIntersects(raster, onTheOtherSide));
+    assertTrue(area.intersects(WGS84Envelopes.ofGeometry(onTheOtherSide)));
+    assertFalse(area.intersects(at(-175, 30)));
+    assertFalse(area.intersects(at(0, 80)));
+
+    // From the prime meridian to 300 degrees east: the points along its outline are 43 degrees
+    // apart, and those on either side of 180 degrees are at 171 and at -146 in WGS84.
+    GridCoverage2D wide =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 0, 60, 3, -0.6, 0, 0, 4269);
+    Geometry justPast180 = at(181, 30);
+    justPast180.setSRID(4269);
+    assertTrue(RasterPredicates.rsIntersects(wide, justPast180));
+    assertTrue(WGS84Envelopes.ofRaster(wide).intersects(WGS84Envelopes.ofGeometry(justPast180)));
+
+    // A tile of the same datum from 230 to 240 degrees east is from -130 to -120 in WGS84, all of
+    // it, and its area is no wider than that.
+    GridCoverage2D tile = raster(4269, 230, 10, 0.1, 100);
+    Geometry tileArea = WGS84Envelopes.ofRaster(tile);
+    Geometry inTheTile = at(235, 5);
+    inTheTile.setSRID(4269);
+    assertTrue(RasterPredicates.rsIntersects(tile, inTheTile));
+    assertTrue(tileArea.intersects(WGS84Envelopes.ofGeometry(inTheTile)));
+    assertTrue(tileArea.intersects(at(-125, 5)));
+    assertFalse(tileArea.intersects(at(0, 5)));
+    assertFalse(tileArea.intersects(at(235, 5)));
+  }
+
+  @Test
+  public void testRasterOnAnotherDatumAtAPoleHasEveryLongitudeUpToThePole()
+      throws FactoryException {
+    // NAD27, from 120 to 80 degrees west and from 89.99 degrees north to the pole. The pole of
+    // WGS84 is 134 m from that of NAD27, at 97.6 degrees west and 89.99879 degrees north there,
+    // which is in this raster. So is the point a metre from it, and in WGS84 that point is further
+    // north than any point of the raster's outline.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 100, -120, 90, 0.4, -0.0001, 0, 0, 4267);
+    Geometry area = WGS84Envelopes.ofRaster(raster);
+    Geometry atThePoleOfWgs84 = at(-97.6, 89.9988);
+    atThePoleOfWgs84.setSRID(4267);
+    assertTrue(RasterPredicates.rsIntersects(raster, atThePoleOfWgs84));
+    assertTrue(WGS84Envelopes.ofGeometry(atThePoleOfWgs84).getCoordinate().y > 89.9999);
+    assertTrue(area.intersects(WGS84Envelopes.ofGeometry(atThePoleOfWgs84)));
+    // Around the pole of WGS84 the raster has every longitude.
+    for (double longitude : new double[] {-170, -100, -30, 40, 110, 180}) {
+      assertTrue("" + longitude, area.intersects(at(longitude, 89.9995)));
+    }
+    assertFalse(area.intersects(at(-100, 89.98)));
+  }
+
+  @Test
+  public void testGeometryOnAnotherDatumHasThePlacesBetweenItsEnds()
+      throws FactoryException, ParseException {
+    // NAD27, along the parallel of 40 degrees north from 120 to 80 degrees west. The shift to
+    // WGS84 is another in every place: the parallel is at 39.999956 degrees at one end of the
+    // line, at 39.999938 at the other and at 39.999992 near 102 degrees west, north of both.
+    Geometry line = new WKTReader().read("LINESTRING (-120 40, -80 40)");
+    line.setSRID(4267);
+    Geometry area = WGS84Envelopes.ofGeometry(line);
+    for (double longitude : new double[] {-119, -110, -102, -95, -90, -81}) {
+      // A raster of 10 by 10 pixels of a millionth of a degree with the line through its middle.
+      GridCoverage2D small = raster(4267, longitude, 40.000005, 0.000001, 10);
+      assertTrue(RasterPredicates.rsIntersects(small, line));
+      assertTrue("" + longitude, area.intersects(WGS84Envelopes.ofRaster(small)));
+    }
+    assertFalse(area.intersects(at(-100, 40.001)));
+    assertFalse(area.intersects(at(-100, 39.999)));
+    assertFalse(area.intersects(at(-70, 39.99996)));
+  }
+
+  @Test
   public void testRasterWithoutACrsIsItsOwnEnvelope() throws FactoryException {
     Envelope envelope = WGS84Envelopes.ofRaster(raster(0, 10, 30, 0.5, 20)).getEnvelopeInternal();
     assertEquals(new Envelope(10, 20, 20, 30), envelope);

@@ -324,6 +324,71 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
   }
 
+  describe("raster in longitude and latitude on another datum") {
+    // NAD83 from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
+    // datum to WGS84 counts longitudes from -180 to 180, so in WGS84 the raster is from 170 to 180
+    // and from -180 to -130. The first four points are in the raster and the last is west of it.
+    it("points in the raster's CRS across 180 degrees, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(300, 100, 170, 65, 0.2, 4269),
+        "RS_MakeEmptyRaster(1, 'B', 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269)",
+        Seq(
+          "POINT (185 55)",
+          "POINT (175 50)",
+          "POINT (229 64)",
+          "POINT (181 46)",
+          "POINT (165 55)"),
+        4269,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The predicate draws the footprint through its four corners in WGS84, which are at 170 and
+    // at -130 degrees, and accepts a point in WGS84 between the two the other way round. Whatever
+    // it accepts, a join returns the same rows as a filter.
+    it("points in WGS84: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(300, 100, 170, 65, 0.2, 4269),
+        "RS_MakeEmptyRaster(1, 'B', 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269)",
+        Seq(
+          "POINT (0 55)",
+          "POINT (100 50)",
+          "POINT (-175 55)",
+          "POINT (185 55)",
+          "POINT (175 55)",
+          "POINT (-150 50)"),
+        4326)
+      assert(accepted.nonEmpty)
+    }
+
+    // Two lines in NAD27 from 120 to 80 degrees west, the first along the parallel of 40 degrees
+    // north, through a raster of the same datum that is a hundred-thousandth of a degree wide at
+    // 102 degrees west, and the second a tenth of a degree north of it. The shift to WGS84 takes
+    // the parallel further north at the raster than at either end of the line.
+    it("lines along a parallel and a small raster on one of them, as a join condition") {
+      import sparkSession.implicits._
+      Seq((makeRaster(10, 10, -102, 40.000005, 0.000001, 4267), 0))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("one_raster")
+      Seq(
+        (makeGeometry("LINESTRING (-120 40, -80 40)", 4267), 0),
+        (makeGeometry("LINESTRING (-120 40.1, -80 40.1)", 4267), 1))
+        .toDF("geom", "id")
+        .createOrReplaceTempView("lines_along_a_parallel")
+      val filtered = sparkSession.sql(
+        "SELECT id FROM lines_along_a_parallel WHERE RS_Intersects(" +
+          "RS_MakeEmptyRaster(1, 'B', 10, 10, -102, 40.000005, 0.000001, -0.000001, 0, 0, 4267), " +
+          "geom)")
+      assert(filtered.collect().map(_.getInt(0)).toSeq === Seq(0))
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(l) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint l.id FROM one_raster r " +
+            "JOIN lines_along_a_parallel l ON RS_Intersects(r.rast, l.geom)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(joined.collect().map(_.getInt(0)).toSeq === Seq(0), hint)
+      }
+    }
+  }
+
   describe("raster across the antimeridian") {
     // UTM zone 60 from 173.6 degrees east to 179.6 degrees west, so the area it lies in in WGS84
     // is in two parts. The first four points are inside the raster, the second of them east of
