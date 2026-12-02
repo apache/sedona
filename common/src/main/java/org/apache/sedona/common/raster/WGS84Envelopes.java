@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
+import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
 import com.google.common.geometry.S2Loop;
@@ -36,6 +37,7 @@ import org.apache.sedona.common.S2Geography.SinglePolylineGeography;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.geotools.api.referencing.crs.GeographicCRS;
 import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
@@ -68,8 +70,8 @@ public final class WGS84Envelopes {
 
   private static final GeometryFactory FACTORY = new GeometryFactory();
 
-  /** How many pieces the outline is cut into: 16 to the side of a square. */
-  private static final int PIECES = 64;
+  /** How many pieces the outline is cut into: 4 to the side of a square. */
+  private static final int PIECES = 16;
 
   /** How much is added on each side, as a part of the width and of the height. */
   private static final double MARGIN = 0.1;
@@ -132,6 +134,15 @@ public final class WGS84Envelopes {
     try {
       MathTransform transform =
           CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
+      if (crs instanceof GeographicCRS) {
+        // In longitude and latitude already. The predicates compare such coordinates with those
+        // of a geometry in WGS84 as numbers, so a raster from 230 to 240 degrees east, of a grid
+        // that counts longitudes from 0 to 360, holds a point at 235 degrees and not one at -125.
+        // The area keeps the numbers the outline has.
+        Envelope envelope = JTS.transform(shape, transform).getEnvelopeInternal();
+        envelope.expandBy(MARGIN * envelope.getWidth(), MARGIN * envelope.getHeight());
+        return FACTORY.toGeometry(envelope);
+      }
       double length = shape.getLength();
       Geometry cut = length > 0 ? Densifier.densify(shape, length / PIECES) : shape;
       Geometry outline = JTS.transform(cut, transform);
@@ -146,6 +157,13 @@ public final class WGS84Envelopes {
       bound = S2LatLngRect.full();
     }
 
+    // The predicates transform the four corners of a footprint to WGS84 and read a quadrilateral
+    // wider than half of all longitudes as one across the antimeridian: for such a raster they
+    // accept geometries on the other side of the globe and not those in it. A join has to return
+    // what the predicate accepts, so the area of such an outline has every longitude.
+    if (bound.lng().getLength() > Math.PI) {
+      bound = new S2LatLngRect(bound.lat(), S1Interval.full());
+    }
     bound =
         bound.expanded(
             S2LatLng.fromRadians(

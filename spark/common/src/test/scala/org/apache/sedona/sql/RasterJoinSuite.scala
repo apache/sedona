@@ -284,6 +284,44 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         3857,
         inside = Seq(0, 1, 2, 3))
     }
+
+    // The same places in longitude and latitude, and one more outside the raster. The predicate
+    // transforms the four corners of the raster to WGS84 and reads a footprint wider than half
+    // of all longitudes as one across the antimeridian, so it accepts points outside the raster.
+    // Whatever it accepts, a join returns the same rows as a filter.
+    it("points in longitude and latitude: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857)",
+        Seq(
+          "POINT (0 0)",
+          "POINT (90 30)",
+          "POINT (-90 -60)",
+          "POINT (-99 10)",
+          "POINT (150 0)",
+          "POINT (-150 -69)"),
+        4326)
+      assert(accepted.nonEmpty)
+    }
+  }
+
+  describe("raster in longitude and latitude that counts longitudes from 0 to 360") {
+    // A tile from 230 to 240 degrees east and from the equator to 10 degrees north. The predicate
+    // compares its coordinates with those of a geometry in longitude and latitude as numbers. The
+    // first four points are in the tile, and the last is the first one counted from -180 to 180.
+    it("points in the same coordinates, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, 230, 10, 0.1, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 230, 10, 0.1, -0.1, 0, 0, 4326)",
+        Seq(
+          "POINT (235 5)",
+          "POINT (230.5 0.5)",
+          "POINT (239.5 9.5)",
+          "POINT (232 8)",
+          "POINT (-125 5)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
   }
 
   describe("raster across the antimeridian") {
@@ -365,6 +403,39 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       assert(isUsingOptimizedSpatialJoin(joined), hint)
       assert(ids(joined) === inside, hint)
     }
+  }
+
+  /**
+   * Asserts that RS_Intersects as the condition of a join, partitioned and broadcast on either
+   * side, returns the points that it returns as a filter, whichever they are.
+   *
+   * @return
+   *   the points the filter returns
+   */
+  private def assertJoinReturnsWhatTheFilterReturns(
+      raster: GridCoverage2D,
+      rasterSql: String,
+      points: Seq[String],
+      pointSrid: Int): Seq[Int] = {
+    import sparkSession.implicits._
+    Seq((raster, 0)).toDF("rast", "id").createOrReplaceTempView("one_raster")
+    points.zipWithIndex
+      .map { case (wkt, id) => (makeGeometry(wkt, pointSrid), id) }
+      .toDF("geom", "id")
+      .createOrReplaceTempView("points_of_one_raster")
+    def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+    val filtered = ids(
+      sparkSession.sql(
+        s"SELECT id FROM points_of_one_raster WHERE RS_Intersects($rasterSql, geom)"))
+    for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
+      val joined = sparkSession.sql(
+        s"SELECT $hint p.id FROM one_raster r " +
+          "JOIN points_of_one_raster p ON RS_Intersects(r.rast, p.geom)")
+      assert(isUsingOptimizedSpatialJoin(joined), hint)
+      assert(ids(joined) === filtered, hint)
+    }
+    filtered
   }
 
   private def prepareTempViewsForTestData(): Unit = {

@@ -98,16 +98,26 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
-  public void testRasterWiderThanHalfTheGlobeIsNotTakenForOneAcrossTheAntimeridian()
-      throws FactoryException {
-    // Web Mercator, 100 degrees west to 100 degrees east.
+  public void testRasterWiderThanHalfTheGlobeHasEveryLongitude() throws FactoryException {
+    // Web Mercator, 100 degrees west to 100 degrees east and 83 degrees south to 41 degrees north.
+    // The predicates take the four corners of a footprint to WGS84, and read a footprint wider
+    // than half of all longitudes as one across the antimeridian. So they accept geometries on
+    // the other side of the globe, and the area has every longitude for a join to return them.
     Geometry wide = WGS84Envelopes.ofRaster(raster(3857, -11131949, 5000000, 222638.98, 100));
     assertEquals(1, wide.getNumGeometries());
-    for (double longitude : new double[] {-99, -50, 0, 50, 99}) {
+    for (double longitude : new double[] {-180, -150, -99, -50, 0, 50, 99, 150, 180}) {
       assertTrue(wide.intersects(at(longitude, 0)));
     }
-    assertFalse(wide.intersects(at(150, 0)));
-    assertFalse(wide.intersects(at(-150, 0)));
+    assertFalse(wide.intersects(at(0, 70)));
+    assertFalse(wide.intersects(at(150, 70)));
+
+    // The same of a geometry: a polygon in Web Mercator from 100 degrees west to 100 degrees east.
+    Geometry widePolygon = FACTORY.toGeometry(new Envelope(-11131949, 11131949, -1000000, 1000000));
+    widePolygon.setSRID(3857);
+    Geometry widePolygonArea = WGS84Envelopes.ofGeometry(widePolygon);
+    assertTrue(widePolygonArea.intersects(at(0, 0)));
+    assertTrue(widePolygonArea.intersects(at(150, 0)));
+    assertFalse(widePolygonArea.intersects(at(150, 30)));
 
     // Web Mercator, the whole world.
     Geometry world = WGS84Envelopes.ofRaster(raster(3857, -20037508, 20037508, 400750.16, 100));
@@ -144,6 +154,31 @@ public class WGS84EnvelopesTest {
     assertTrue(envelope.intersects(at(-40, 75)));
     assertTrue(envelope.intersects(at(40, 75)));
     assertFalse(envelope.intersects(at(0, 55)));
+  }
+
+  @Test
+  public void testRasterInLongitudeAndLatitudeKeepsItsCoordinates() throws FactoryException {
+    // A tile from 230 to 240 degrees east, as a grid that counts longitudes from 0 to 360 has it.
+    // The predicates compare the coordinates of such a raster with those of a geometry in
+    // longitude and latitude as numbers, so the area is in the same numbers.
+    Geometry tile = WGS84Envelopes.ofRaster(raster(4326, 230, 10, 0.1, 100));
+    assertTrue(tile.intersects(at(235, 5)));
+    assertTrue(tile.intersects(at(230.1, 0.1)));
+    assertFalse(tile.intersects(at(-125, 5)));
+    assertFalse(tile.intersects(at(250, 5)));
+
+    // From 170 to 190 degrees east.
+    Geometry pastTheAntimeridian = WGS84Envelopes.ofRaster(raster(4326, 170, 10, 0.2, 100));
+    assertTrue(pastTheAntimeridian.intersects(at(175, 5)));
+    assertTrue(pastTheAntimeridian.intersects(at(185, 5)));
+    assertFalse(pastTheAntimeridian.intersects(at(-175, 5)));
+
+    // The whole world from 0 to 360 degrees east.
+    Geometry world =
+        WGS84Envelopes.ofRaster(
+            RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 0, 90, 3.6, -1.8, 0, 0, 4326));
+    assertTrue(world.intersects(at(337, 54)));
+    assertTrue(world.intersects(at(1, -89)));
   }
 
   @Test
