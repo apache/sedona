@@ -18,8 +18,21 @@
  */
 package org.apache.sedona.common.raster;
 
+import com.google.common.geometry.S2LatLng;
+import com.google.common.geometry.S2LatLngRect;
+import com.google.common.geometry.S2Loop;
+import com.google.common.geometry.S2Point;
+import com.google.common.geometry.S2Polygon;
+import com.google.common.geometry.S2Polyline;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.S2Geography.PolygonGeography;
+import org.apache.sedona.common.S2Geography.SinglePointGeography;
+import org.apache.sedona.common.S2Geography.SinglePolylineGeography;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -29,6 +42,7 @@ import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
+import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
@@ -43,11 +57,11 @@ import org.locationtech.jts.geom.Polygon;
  * <p>A raster and a geometry in different CRSs whose areas do not intersect do not intersect
  * either. A join on a raster predicate finds its pairs by these areas.
  *
- * <p>The area is found from points along the outline: of the raster's footprint, or of the
- * geometry's envelope in its own CRS. Their longitudes are followed from one point to the next, so
- * that an outline across the antimeridian, one wider than half the globe and one around a pole are
- * told apart. The envelope of the points alone does not tell: it is nearly as wide as the globe for
- * all three.
+ * <p>The area is the bounding rectangle of a {@link Geography}, which is what {@code ST_Envelope}
+ * gives a geography: the rectangle is on the sphere, so it can lie across the antimeridian, and it
+ * has every longitude up to a pole that is inside the geography. The geography is the outline in
+ * longitude and latitude: points along the raster's footprint, or along the geometry's envelope in
+ * its own CRS, transformed to WGS84.
  */
 public final class WGS84Envelopes {
   private WGS84Envelopes() {}
@@ -111,106 +125,112 @@ public final class WGS84Envelopes {
    *
    * @param shape a polygon without holes, or a line or a point when there is no inside
    * @param crs its CRS
+   * @return the area, which is the whole globe when the outline has no place on it in WGS84
    */
   private static Geometry ofOutline(Geometry shape, CoordinateReferenceSystem crs) {
-    Coordinate[] outline;
+    S2LatLngRect bound;
     try {
       MathTransform transform =
           CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
       double length = shape.getLength();
       Geometry cut = length > 0 ? Densifier.densify(shape, length / PIECES) : shape;
-      outline = JTS.transform(cut, transform).getCoordinates();
-    } catch (TransformException | RuntimeException e) {
-      // The CRS has no coordinates in WGS84 for a part of the outline.
-      return FACTORY.toGeometry(new Envelope(-180, 180, -90, 90));
-    }
-    if (outline.length == 0) {
-      return shape;
-    }
-
-    // The longitude of each point, counted on from that of the first without the jump at the
-    // antimeridian, and how far it has turned when the outline is back where it started.
-    double longitude = outline[0].x;
-    double west = longitude;
-    double east = longitude;
-    double south = outline[0].y;
-    double north = outline[0].y;
-    double latitudes = outline[0].y;
-    boolean besidePole = false;
-    for (int i = 1; i < outline.length; i++) {
-      double step = outline[i].x - outline[i - 1].x;
-      if (step > 180) {
-        step -= 360;
-      } else if (step < -180) {
-        step += 360;
+      Geometry outline = JTS.transform(cut, transform);
+      if (outline.isEmpty()) {
+        return shape;
       }
-      // Between two neighbours of 64 points, a quarter of the circle is a step next to a pole.
-      besidePole |= Math.abs(step) > 90;
-      longitude += step;
-      west = Math.min(west, longitude);
-      east = Math.max(east, longitude);
-      south = Math.min(south, outline[i].y);
-      north = Math.max(north, outline[i].y);
-      latitudes += outline[i].y;
-    }
-    if (!Double.isFinite(west + east + south + north)) {
-      return FACTORY.toGeometry(new Envelope(-180, 180, -90, 90));
+      Geography geography = toGeography(outline, shape, transform);
+      bound = geography == null ? S2LatLngRect.full() : geography.region().getRectBound();
+    } catch (TransformException | RuntimeException | AssertionError e) {
+      // The CRS has no coordinates in WGS84 for a part of the outline, or S2 cannot take it. S2
+      // reports some of that in an assertion.
+      bound = S2LatLngRect.full();
     }
 
-    boolean aroundPole = shape instanceof Polygon && Math.abs(longitude - outline[0].x) >= 180;
-    if (aroundPole || besidePole) {
-      // Every longitude, from the outline to the pole it goes around. An outline that passes
-      // next to a pole is taken to go around it.
-      boolean northPole = isInside(shape, crs, 90);
-      boolean southPole = isInside(shape, crs, -90);
-      if (!northPole && !southPole) {
-        northPole = latitudes > 0;
-        southPole = !northPole;
-      }
-      double margin = MARGIN * (north - south);
-      return FACTORY.toGeometry(
-          new Envelope(
-              -180,
-              180,
-              southPole ? -90 : Math.max(south - margin, -90),
-              northPole ? 90 : Math.min(north + margin, 90)));
-    }
-
-    double marginX = MARGIN * (east - west);
-    double marginY = MARGIN * (north - south);
-    west -= marginX;
-    east += marginX;
-    south = Math.max(south - marginY, -90);
-    north = Math.min(north + marginY, 90);
-    if (east - west >= 360) {
+    bound =
+        bound.expanded(
+            S2LatLng.fromRadians(
+                MARGIN * bound.lat().getLength(), MARGIN * bound.lng().getLength()));
+    double south = Math.max(-90, bound.latLo().degrees());
+    double north = Math.min(90, bound.latHi().degrees());
+    if (bound.lng().isFull()) {
       return FACTORY.toGeometry(new Envelope(-180, 180, south, north));
     }
-    // The west end between -180 and 180, and the part past the antimeridian as a second box.
-    double turns = Math.floor((west + 180) / 360);
-    west -= 360 * turns;
-    east -= 360 * turns;
-    if (east <= 180) {
+    double west = Math.max(-180, bound.lngLo().degrees());
+    double east = Math.min(180, bound.lngHi().degrees());
+    if (!bound.lng().isInverted()) {
       return FACTORY.toGeometry(new Envelope(west, east, south, north));
     }
-    // Two boxes, or two lines or points for an area without a height or a width.
+    // Across the antimeridian: two boxes, or two lines or points for an area without a height or
+    // a width.
     return FACTORY.buildGeometry(
         Arrays.asList(
             FACTORY.toGeometry(new Envelope(west, 180, south, north)),
-            FACTORY.toGeometry(new Envelope(-180, east - 360, south, north))));
+            FACTORY.toGeometry(new Envelope(-180, east, south, north))));
   }
 
-  /** Whether a pole, which the CRS may have no coordinates for, is inside a shape in that CRS. */
-  private static boolean isInside(Geometry shape, CoordinateReferenceSystem crs, double latitude) {
-    try {
-      MathTransform transform =
-          CachedCRSTransformFinder.findTransform(DefaultGeographicCRS.WGS84, crs);
-      double[] pole = {0, latitude};
-      transform.transform(pole, 0, pole, 0, 1);
-      return Double.isFinite(pole[0])
-          && Double.isFinite(pole[1])
-          && shape.intersects(FACTORY.createPoint(new Coordinate(pole[0], pole[1])));
-    } catch (TransformException | RuntimeException e) {
-      return false;
+  /**
+   * An outline in longitude and latitude as a geography. It is built from the points of the
+   * outline, without the WKB and the builder of S2 that a geography otherwise goes through: the
+   * outline of a footprint or of an envelope needs no repair.
+   *
+   * <p>A ring on the sphere has two sides, and a geography takes its smaller side for the inside. A
+   * raster can cover more than half the globe, as a polar grid of the whole northern hemisphere and
+   * some of the southern does. So the inside is the side with the middle of the shape, whichever is
+   * larger.
+   *
+   * @param outline the outline in WGS84
+   * @param shape the same outline in its own CRS, where its middle is found
+   * @param transform from that CRS to WGS84
+   * @return the geography, or null if the outline has a point that is not on the globe or crosses
+   *     itself, as the outline of a raster of the whole world does where its two sides meet on the
+   *     antimeridian
+   */
+  private static Geography toGeography(Geometry outline, Geometry shape, MathTransform transform)
+      throws TransformException {
+    List<S2Point> points = new ArrayList<>(outline.getNumPoints());
+    for (Coordinate coordinate : outline.getCoordinates()) {
+      S2LatLng latLng = S2LatLng.fromDegrees(coordinate.y, coordinate.x);
+      // False for a coordinate that is not a number as well.
+      if (!latLng.isValid()) {
+        return null;
+      }
+      S2Point point = latLng.toPoint();
+      // No point twice in a row, which a loop and a line of S2 do not have.
+      if (points.isEmpty() || !point.equalsPoint(points.get(points.size() - 1))) {
+        points.add(point);
+      }
     }
+    if (shape instanceof Polygon) {
+      while (points.size() > 1 && points.get(points.size() - 1).equalsPoint(points.get(0))) {
+        points.remove(points.size() - 1);
+      }
+    }
+    if (points.size() == 1) {
+      return new SinglePointGeography(points.get(0));
+    }
+    if (!(shape instanceof Polygon) || points.size() < 3) {
+      return new SinglePolylineGeography(new S2Polyline(points));
+    }
+    // S2 has the inside of a loop on its left. An outline that runs clockwise in its own CRS is
+    // turned around, since it mostly runs the same way on the globe, and the middle of the shape
+    // then tells whether it does.
+    if (!Orientation.isCCW(((Polygon) shape).getExteriorRing().getCoordinateSequence())) {
+      Collections.reverse(points);
+    }
+    S2Loop loop = new S2Loop(points);
+    // Only an outline over half of all longitudes or more is checked, at as much again as the
+    // rest costs: the sides of a smaller one do not meet.
+    if (loop.getRectBound().lng().getLength() >= Math.PI && !loop.isValid()) {
+      return null;
+    }
+    Coordinate middle = JTS.transform(shape.getCentroid(), transform).getCoordinate();
+    S2LatLng middleLatLng = S2LatLng.fromDegrees(middle.y, middle.x);
+    if (!middleLatLng.isValid()) {
+      return null;
+    }
+    if (!loop.contains(middleLatLng.toPoint())) {
+      loop.invert();
+    }
+    return new PolygonGeography(new S2Polygon(loop));
   }
 }

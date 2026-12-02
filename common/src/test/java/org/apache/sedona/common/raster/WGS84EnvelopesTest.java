@@ -25,6 +25,7 @@ import static org.junit.Assert.assertTrue;
 
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.coverage.grid.GridCoverage2D;
+import org.geotools.referencing.operation.projection.MapProjection;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
@@ -118,6 +119,34 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testRasterLargerThanHalfTheGlobe() throws FactoryException {
+    // Polar stereographic north, 40,000 km across: the raster reaches 27 degrees south on every
+    // meridian, which is more than half the globe. Its outline is also the outline of the cap
+    // around the south pole that the raster does not cover, and the area is that of the side with
+    // the middle of the raster.
+    Geometry envelope = WGS84Envelopes.ofRaster(raster(3413, -20000000, 20000000, 400000, 100));
+    assertTrue(envelope.intersects(at(0, 90)));
+    assertTrue(envelope.intersects(at(0, 80)));
+    assertTrue(envelope.intersects(at(100, 40)));
+    assertTrue(envelope.intersects(at(-100, 10)));
+    assertTrue(envelope.intersects(at(30, -10)));
+    assertTrue(envelope.intersects(at(-150, -20)));
+    assertFalse(envelope.intersects(at(0, -80)));
+  }
+
+  @Test
+  public void testRasterWithThePoleOnItsCorner() throws FactoryException {
+    // Polar stereographic north, from the pole 2,000 km along two meridians a quarter of the
+    // circle apart.
+    Geometry envelope = WGS84Envelopes.ofRaster(raster(3413, 0, 0, 20000, 100));
+    assertTrue(envelope.intersects(at(0, 90)));
+    assertTrue(envelope.intersects(at(0, 80)));
+    assertTrue(envelope.intersects(at(-40, 75)));
+    assertTrue(envelope.intersects(at(40, 75)));
+    assertFalse(envelope.intersects(at(0, 55)));
+  }
+
+  @Test
   public void testRasterWithoutACrsIsItsOwnEnvelope() throws FactoryException {
     Envelope envelope = WGS84Envelopes.ofRaster(raster(0, 10, 30, 0.5, 20)).getEnvelopeInternal();
     assertEquals(new Envelope(10, 20, 20, 30), envelope);
@@ -151,6 +180,25 @@ public class WGS84EnvelopesTest {
     assertEquals(100, pointEnvelope.getMinX(), 1e-6);
     assertEquals(100, pointEnvelope.getMaxX(), 1e-6);
     assertEquals(0, pointEnvelope.getMinY(), 1e-6);
+  }
+
+  @Test
+  public void testGeometryThatIsNotOnTheGlobeInWgs84LiesEverywhere() throws ParseException {
+    // 9,500 km east of the middle of UTM zone 10, where the zone has no coordinates. With its
+    // assertions off, as they are in Spark, GeoTools takes the point to 277.5 degrees north. A
+    // geometry without a place on the globe is not taken to be apart from any raster.
+    Geometry point = at(10000000, 5000000);
+    point.setSRID(32610);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      Geometry area = WGS84Envelopes.ofGeometry(point);
+      assertTrue(area.intersects(at(0, 0)));
+      assertTrue(area.intersects(at(-150, -60)));
+      assertTrue(area.intersects(at(135, 89)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
   }
 
   @Test
