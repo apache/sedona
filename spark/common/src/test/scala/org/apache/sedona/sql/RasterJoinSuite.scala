@@ -633,5 +633,44 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       val actual = result.collect().map(row => (row.getInt(0), row.getInt(1))).sorted
       assert(actual === expected.sorted)
     }
+
+    // 2,000 km long, 4 km wide and turned by 10 degrees, in Albers for the contiguous states.
+    // RS_DWithin measures to the great circles between the corners of a raster. The first point
+    // is on the one between the northern corners, 160 m north of the raster's own side, which is
+    // straight in Albers. The second is 25 km further north.
+    it("skewed raster and a point on the great circle between its corners") {
+      import sparkSession.implicits._
+      val raster = RasterConstructors.makeEmptyRaster(
+        1,
+        "B",
+        256,
+        256,
+        -2484460,
+        2675618,
+        7693.81,
+        -15.3876,
+        -2.71325,
+        -1356.63,
+        5070)
+      val rasterSql = "RS_MakeEmptyRaster(1, 'B', 256, 256, -2484460, 2675618, " +
+        "7693.81, -15.3876, -2.71325, -1356.63, 5070)"
+      Seq((raster, 0)).toDF("rast", "id").createOrReplaceTempView("skewed_raster")
+      Seq("POINT (-113.67348 44.26914)", "POINT (-113.67348 44.5)").zipWithIndex
+        .map { case (wkt, id) => (makeGeometry(wkt, 4326), id) }
+        .toDF("geom", "id")
+        .createOrReplaceTempView("points_by_a_skewed_raster")
+      def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+      val filtered = sparkSession.sql(
+        s"SELECT id FROM points_by_a_skewed_raster WHERE RS_DWithin($rasterSql, geom, 50)")
+      assert(ids(filtered) === Seq(0))
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint p.id FROM skewed_raster r " +
+            "JOIN points_by_a_skewed_raster p ON RS_DWithin(r.rast, p.geom, 50)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(ids(joined) === Seq(0), hint)
+      }
+    }
   }
 }

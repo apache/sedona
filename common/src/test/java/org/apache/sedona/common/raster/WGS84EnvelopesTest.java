@@ -337,6 +337,51 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testRasterHoldsTheGreatCirclesBetweenItsCorners() throws FactoryException {
+    // 2,000 km long, 4 km wide and turned by 10 degrees, in Albers for the contiguous states.
+    // RS_DWithin measures to the great circles between the corners of a footprint. The one between
+    // the northern corners runs 160 m north of the raster's side, which is straight in Albers, and
+    // a join has to pair what the predicate accepts.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 256, 256, -2484460, 2675618, 7693.81, -15.3876, -2.71325, -1356.63, 5070);
+    Geometry onTheGreatCircle = at(-113.67348, 44.26914);
+    assertTrue(RasterPredicates.rsDWithin(raster, onTheGreatCircle, 50));
+    Geometry area = WGS84Envelopes.ofRaster(raster);
+    assertTrue(area.intersects(onTheGreatCircle));
+    assertFalse(area.intersects(at(-113.67348, 44.5)));
+  }
+
+  @Test
+  public void testGeometryHoldsTheGreatCircleBetweenItsEnds()
+      throws ParseException, FactoryException {
+    // Along the parallel of 13.35 degrees north in Web Mercator, 36 degrees long. The great circle
+    // between its ends is at 14.01 degrees north halfway, and RS_DWithin measures to that.
+    Geometry line = new WKTReader().read("LINESTRING (-2000000 1500000, 2000000 1500000)");
+    line.setSRID(3857);
+    GridCoverage2D onTheGreatCircle = raster(4326, -0.0001, 14.0104, 0.0001, 2);
+    assertTrue(RasterPredicates.rsDWithin(onTheGreatCircle, line, 50));
+    Geometry area = WGS84Envelopes.ofGeometry(line);
+    assertTrue(area.intersects(WGS84Envelopes.ofRaster(onTheGreatCircle)));
+    assertFalse(area.intersects(at(0, 15)));
+  }
+
+  @Test
+  public void testGeometryTooThinForTheGlobeIsTheLineItIsThere() throws ParseException {
+    // 100 km along the middle meridian of Albers for the contiguous states, with ends that are
+    // six millionths of a micrometre apart from west to east. Its envelope has an inside in Albers
+    // and none on the globe, where its two long sides are the same points.
+    Geometry line =
+        new WKTReader().read("LINESTRING (-0.000000000003 1450000, 0.000000000003 1550000)");
+    line.setSRID(5070);
+    Geometry area = WGS84Envelopes.ofGeometry(line);
+    assertTrue(area.intersects(FACTORY.toGeometry(new Envelope(-96.001, -95.999, 36.1, 36.11))));
+    assertTrue(area.intersects(FACTORY.toGeometry(new Envelope(-96.001, -95.999, 36.5, 36.6))));
+    assertTrue(area.intersects(FACTORY.toGeometry(new Envelope(-96.001, -95.999, 36.98, 36.99))));
+    assertFalse(area.intersects(FACTORY.toGeometry(new Envelope(-96.001, -95.999, 37.2, 37.3))));
+  }
+
+  @Test
   public void testGeometryWithAFlatEnvelopeBesideTheAntimeridian() throws ParseException {
     // Along the parallel of 40.9 degrees north in Web Mercator, from 170 to 179.5 degrees east. The
     // envelope of each has no height, and a tenth of its width more on either side takes it across

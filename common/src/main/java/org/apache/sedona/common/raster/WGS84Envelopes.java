@@ -110,17 +110,10 @@ public final class WGS84Envelopes {
         envelope.expandBy(MARGIN * envelope.getWidth(), MARGIN * envelope.getHeight());
         return FACTORY.toGeometry(envelope);
       }
-      Geometry outline = JTS.transform(cut(shape), transform);
-      if (outline.isEmpty()) {
+      if (shape.isEmpty()) {
         return shape;
       }
-      Geography geography = toGeography(outline, shape, transform);
-      bound = geography == null ? S2LatLngRect.full() : geography.region().getRectBound();
-      if (bound.isEmpty()) {
-        // A line whose points are one place on the globe is no line there. Its area is that place.
-        Coordinate place = outline.getCoordinate();
-        bound = S2LatLngRect.fromPoint(S2LatLng.fromDegrees(place.y, place.x));
-      }
+      bound = boundOf(shape, transform);
     } catch (TransformException | RuntimeException | AssertionError e) {
       // The CRS has no coordinates in WGS84 for a part of the outline, or S2 cannot take it. S2
       // reports some of that in an assertion.
@@ -179,35 +172,57 @@ public final class WGS84Envelopes {
   }
 
   /**
-   * An outline in WGS84 as a geography with the middle of the shape inside it, whichever side of
-   * the outline is larger: a raster can cover more than half the globe. Null if a point of the
-   * outline is not on the globe.
+   * The bounding rectangle on the globe of an outline, which is the whole globe if a point of the
+   * outline is not on it. It holds two geographies. One has the sides of the outline as they are in
+   * its CRS, which the predicates compare with in that CRS. The other has the great circles between
+   * its corners, which RS_DWithin measures to. The middle of the shape is inside both, whichever
+   * side of the outline is larger: a raster can cover more than half the globe.
    */
-  private static Geography toGeography(Geometry outline, Geometry shape, MathTransform transform)
+  private static S2LatLngRect boundOf(Geometry shape, MathTransform transform)
       throws TransformException {
-    for (Coordinate coordinate : outline.getCoordinates()) {
+    Geometry cut = cut(shape);
+    Geometry sides = JTS.transform(cut, transform);
+    // A ring or a line that is too thin or too short for the globe makes an empty geography, so
+    // the rectangle holds the points of the outline as well.
+    S2LatLngRect bound = S2LatLngRect.empty();
+    for (Coordinate coordinate : sides.getCoordinates()) {
+      S2LatLng place = S2LatLng.fromDegrees(coordinate.y, coordinate.x);
       // False for a coordinate that is not a number as well.
-      if (!S2LatLng.fromDegrees(coordinate.y, coordinate.x).isValid()) {
-        return null;
+      if (!place.isValid()) {
+        return S2LatLngRect.full();
       }
+      bound = bound.addPoint(place);
     }
-    if (!(shape instanceof Polygon)) {
-      return Constructors.geomToS2Geography(outline, true);
+    boolean reversed = false;
+    Geography ofSides;
+    if (shape instanceof Polygon) {
+      Coordinate middle = JTS.transform(shape.getCentroid(), transform).getCoordinate();
+      S2LatLng middleLatLng = S2LatLng.fromDegrees(middle.y, middle.x);
+      if (!middleLatLng.isValid()) {
+        return S2LatLngRect.full();
+      }
+      // The inside is on the left of a ring that runs counterclockwise. An outline mostly runs on
+      // the globe the way it runs in its own CRS, and the middle of the shape tells whether it
+      // does.
+      reversed = !Orientation.isCCW(((Polygon) shape).getExteriorRing().getCoordinateSequence());
+      ofSides = Constructors.geomToS2Geography(reversed ? sides.reverse() : sides, true);
+      if (!ofSides.region().contains(middleLatLng.toPoint())) {
+        reversed = !reversed;
+        ofSides = Constructors.geomToS2Geography(reversed ? sides.reverse() : sides, true);
+      }
+    } else {
+      ofSides = Constructors.geomToS2Geography(sides, true);
     }
-    // The inside is on the left of a ring that runs counterclockwise. An outline mostly runs on
-    // the globe the way it runs in its own CRS, and the middle of the shape tells whether it does.
-    if (!Orientation.isCCW(((Polygon) shape).getExteriorRing().getCoordinateSequence())) {
-      outline = outline.reverse();
+    bound = bound.union(ofSides.region().getRectBound());
+    if (cut == shape || bound.lng().getLength() > Math.PI) {
+      // A point has no sides. And between corners that are more than half of all longitudes apart
+      // a great circle runs the other way round, while a distance join pairs an outline that wide
+      // with everything.
+      return bound;
     }
-    Coordinate middle = JTS.transform(shape.getCentroid(), transform).getCoordinate();
-    S2LatLng middleLatLng = S2LatLng.fromDegrees(middle.y, middle.x);
-    if (!middleLatLng.isValid()) {
-      return null;
-    }
-    Geography geography = Constructors.geomToS2Geography(outline, true);
-    if (!geography.region().contains(middleLatLng.toPoint())) {
-      geography = Constructors.geomToS2Geography(outline.reverse(), true);
-    }
-    return geography;
+    Geometry corners = JTS.transform(shape, transform);
+    Geography ofCorners =
+        Constructors.geomToS2Geography(reversed ? corners.reverse() : corners, true);
+    return bound.union(ofCorners.region().getRectBound());
   }
 }
