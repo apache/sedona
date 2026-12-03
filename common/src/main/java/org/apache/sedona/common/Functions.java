@@ -295,7 +295,7 @@ public class Functions {
       newCoords[1] = new Coordinate(minX, maxY, minZ);
       newCoords[2] = new Coordinate(maxX, maxY, maxZ);
       newCoords[3] = new Coordinate(maxX, minY, maxZ);
-      newCoords[4] = newCoords[0];
+      newCoords[4] = new Coordinate(newCoords[0]);
       return geometry.getFactory().createPolygon(newCoords);
     }
     return Constructors.polygonFromEnvelope(minX, minY, maxX, maxY, geometry.getFactory());
