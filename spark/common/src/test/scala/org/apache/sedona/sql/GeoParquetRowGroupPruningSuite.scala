@@ -655,7 +655,7 @@ class GeoParquetRowGroupPruningSuite extends TestBaseScala {
           val condition = s"ST_Intersects(gate, $window)"
           assert(
             read(path, condition).schema("payload").dataType ==
-              SpatialTypeSupport.geographyType(4269))
+              SpatialTypeSupport.geographyType)
           // And a column that the file does not have, which is read as nulls
           val schema = StructType(
             Seq(
