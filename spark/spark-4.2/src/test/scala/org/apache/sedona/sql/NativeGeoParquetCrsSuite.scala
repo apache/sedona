@@ -21,9 +21,9 @@ package org.apache.sedona.sql
 import java.io.File
 import java.nio.file.Files
 import org.apache.commons.io.FileUtils
-import org.apache.spark.sql.{Row, SparkSession}
+import org.apache.spark.sql.{DataFrame, Row, SparkSession}
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
-import org.apache.spark.sql.types.{GeometryType, StructField, StructType}
+import org.apache.spark.sql.types.{Geography, GeographyType, GeometryType, StructField, StructType}
 import org.locationtech.jts.geom.Geometry
 import org.scalatest.{BeforeAndAfterAll, FunSuite}
 
@@ -49,6 +49,88 @@ class NativeGeoParquetCrsSuite extends FunSuite with BeforeAndAfterAll {
     finally { FileUtils.deleteDirectory(directory) }
   }
   private def pointExpression(srid: Int): String = s"ST_GeomFromWKB(unhex('$point'), $srid)"
+
+  private def geographyFrame(srid: Int): DataFrame = {
+    val geography = Geography.fromWKB(org.locationtech.jts.io.WKBReader.hexToBytes(point), srid)
+    spark.createDataFrame(
+      java.util.Arrays.asList(Row(geography)),
+      StructType(Seq(StructField("geography", GeographyType(srid)))))
+  }
+
+  test("inferred geography schemas retain the SRIDs of their values") {
+    for (srid <- Seq(4326, 4269); format <- Seq("parquet", "geoparquet")) withPath { path =>
+      geographyFrame(srid).write
+        .format(format)
+        .option("geoparquet.version", "2.0.0")
+        .save(path)
+      val result = spark.read.format("geoparquet").load(path)
+      val expected = if (srid == 4326) GeographyType(4326) else GeographyType("ANY")
+      assert(result.schema("geography").dataType == expected)
+      assert(result.selectExpr("ST_SRID(geography)").head().getInt(0) == srid)
+      assert(result.selectExpr("hex(ST_AsBinary(geography))").head().getString(0) == point)
+    }
+  }
+
+  test("inference rejects different non-4326 geography SRIDs before widening the schema") {
+    for (merge <- Seq(false, true)) withPath { path =>
+      Seq(4269, 4258).foreach { srid =>
+        geographyFrame(srid)
+          .coalesce(1)
+          .write
+          .mode("append")
+          .parquet(path)
+      }
+      val error = intercept[Exception] {
+        spark.read.format("geoparquet").option("mergeSchema", merge).load(path).collect()
+      }
+      assert(Iterator.iterate(error: Throwable)(_.getCause).takeWhile(_ != null).exists { cause =>
+        Option(cause.getMessage).exists(_.contains("different SRIDs"))
+      })
+    }
+  }
+
+  test("an explicit fixed geography schema still validates the file CRS") {
+    withPath { path =>
+      geographyFrame(4269).write.parquet(path)
+      val matching = StructType(Seq(StructField("geography", GeographyType(4269))))
+      val result = spark.read.schema(matching).format("geoparquet").load(path)
+      assert(result.schema("geography").dataType == GeographyType(4269))
+      assert(result.selectExpr("ST_SRID(geography)").head().getInt(0) == 4269)
+      val mismatching = StructType(Seq(StructField("geography", GeographyType(4258))))
+      intercept[Exception] {
+        spark.read.schema(mismatching).format("geoparquet").load(path).collect()
+      }
+    }
+  }
+
+  test("a fixed read schema allows writing an inferred geography ANY column to GeoParquet 2.0") {
+    withPath { path =>
+      geographyFrame(4269).write.parquet(path)
+      val result = spark.read.format("geoparquet").load(path)
+      withPath { output =>
+        intercept[Exception] {
+          result.write.format("geoparquet").option("geoparquet.version", "2.0.0").save(output)
+        }
+      }
+      withPath { output =>
+        spark.read
+          .schema(StructType(Seq(StructField("geography", GeographyType(4269)))))
+          .format("geoparquet")
+          .load(path)
+          .write
+          .format("geoparquet")
+          .option("geoparquet.version", "2.0.0")
+          .save(output)
+        assert(
+          spark.read
+            .format("geoparquet")
+            .load(output)
+            .selectExpr("ST_SRID(geography)")
+            .head()
+            .getInt(0) == 4269)
+      }
+    }
+  }
 
   test("Spark's own Parquet reader reads the GEOMETRY column of a GeoParquet 2.0 file") {
     for (srid <- Seq(4326, 3857, 0)) withPath { path =>

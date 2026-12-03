@@ -239,7 +239,10 @@ class GeoParquetGeographySuite extends TestBaseScala {
     assert(SpatialTypeSupport.isGeography(dataType))
     assert(SpatialTypeSupport.isNativeGeography(dataType) == SpatialTypeSupport.usesNativeTypes)
     if (SpatialTypeSupport.usesNativeTypes) {
-      assert(dataType == SpatialTypeSupport.geographyType(srid))
+      val expected =
+        if (srid == 4326) SpatialTypeSupport.geographyType(4326)
+        else SpatialTypeSupport.geographyType
+      assert(dataType == expected)
     }
   }
 
@@ -689,15 +692,17 @@ class GeoParquetGeographySuite extends TestBaseScala {
         }
       }
 
-      it("reads a list of geographies") {
-        withDirectory { directory =>
-          writeList(
-            new File(directory, "part-0.parquet"),
-            geography("element", None, "spherical"),
-            "POINT (1 2)")
-          val df = read(directory.getPath).selectExpr("id", "items[0] AS geography")
-          assertGeography(df, 4326)
-          assert(ewkt(df) == Seq("SRID=4326; POINT (1 2)"))
+      Seq(4326, 4269).foreach { srid =>
+        it(s"reads a list of geographies with SRID $srid") {
+          withDirectory { directory =>
+            writeList(
+              new File(directory, "part-0.parquet"),
+              geography("element", Some(s"EPSG:$srid"), "spherical"),
+              "POINT (1 2)")
+            val df = read(directory.getPath).selectExpr("id", "items[0] AS geography")
+            assertGeography(df, srid)
+            assert(ewkt(df) == Seq(s"SRID=$srid; POINT (1 2)"))
+          }
         }
       }
 

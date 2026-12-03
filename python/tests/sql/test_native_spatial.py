@@ -157,6 +157,61 @@ def test_native_geography(spark, mode):
         raise AssertionError("Native geography accepted projected EPSG3857")
 
 
+@pytest.mark.parametrize("srid", [4326, 4269])
+@pytest.mark.parametrize("writer", ["parquet", "geoparquet"])
+@pytest.mark.parametrize("merge_schema", [False, True])
+def test_geoparquet_geography_schema(spark, tmp_path, srid, writer, merge_schema):
+    path = str(tmp_path / "geography")
+    source = spark.sql(f"SELECT ST_GeogFromWKT('POINT (1 2)', {srid}) AS geography")
+    source.write.format(writer).option("geoparquet.version", "2.0.0").save(path)
+
+    result = (
+        spark.read.format("geoparquet").option("mergeSchema", merge_schema).load(path)
+    )
+    # Accessing schema exercises PySpark's JSON parser before collecting native values.
+    expected_type = T.GeographyType(4326 if srid == 4326 else "ANY")
+    assert result.schema["geography"].dataType == expected_type
+    value = result.collect()[0].geography
+    assert isinstance(value, T.Geography)
+    assert value.getSrid() == srid
+    assert_shape(value, shapely.set_srid(Point(1, 2), srid))
+    assert result.selectExpr("ST_AsEWKT(geography)").first()[0] == (
+        f"SRID={srid}; POINT (1 2)"
+    )
+
+
+def test_geoparquet_nested_geography_schema(spark, tmp_path):
+    path = str(tmp_path / "nested_geography")
+    spark.sql(
+        "SELECT named_struct('items', array(ST_GeogFromWKT('POINT (1 2)', 4269))) AS holder"
+    ).write.parquet(path)
+    result = spark.read.format("geoparquet").load(path)
+    assert result.schema["holder"].dataType["items"].dataType.elementType == (
+        T.GeographyType("ANY")
+    )
+    assert_shape(
+        result.collect()[0].holder.items[0], shapely.set_srid(Point(1, 2), 4269)
+    )
+
+
+def test_geoparquet_fixed_geography_schema_write(spark, tmp_path):
+    source_path = str(tmp_path / "source")
+    output_path = str(tmp_path / "output")
+    spark.sql("SELECT ST_GeogFromWKT('POINT (1 2)', 4269) AS geography").write.parquet(
+        source_path
+    )
+    fixed = (
+        spark.read.schema("geography GEOGRAPHY(4269)")
+        .format("geoparquet")
+        .load(source_path)
+    )
+    fixed.write.format("geoparquet").option("geoparquet.version", "2.0.0").save(
+        output_path
+    )
+    result = spark.read.format("geoparquet").load(output_path)
+    assert_shape(result.collect()[0].geography, shapely.set_srid(Point(1, 2), 4269))
+
+
 def test_builtin_wrappers(spark, mode):
     wkb = shapely.to_wkb(Point(1, 2), flavor="iso")
     frame = spark.createDataFrame(
