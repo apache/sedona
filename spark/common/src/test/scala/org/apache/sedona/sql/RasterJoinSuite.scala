@@ -379,6 +379,31 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         4326,
         inside = Seq(0, 1))
     }
+
+    // The place at 175 degrees west in UTM zone 1, a place east of the mosaic and one south of it.
+    it("points in a UTM zone, as a filter and as a join condition") {
+      assertPointsInRaster(
+        RasterConstructors.makeEmptyRaster(
+          1,
+          "B",
+          100,
+          100,
+          18924313.43,
+          8399737.89,
+          22263.898,
+          -35337.956,
+          0,
+          0,
+          3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 18924313.43, 8399737.89, 22263.898, -35337.956, " +
+          "0, 0, 3857)",
+        Seq(
+          "POINT (643329.1238847242 5540547.369936055)",
+          "POINT (1358875.9757713254 5607994.602010613)",
+          "POINT (692915.105178961 3320469.2864979077)"),
+        32601,
+        inside = Seq(0))
+    }
   }
 
   describe("two tiles that share a side") {

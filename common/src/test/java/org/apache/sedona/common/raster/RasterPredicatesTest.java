@@ -1165,6 +1165,45 @@ public class RasterPredicatesTest extends RasterTestBase {
       Assert.assertTrue(
           RasterPredicates.rsContains(
               mosaic, geometryOf("MULTIPOINT ((175 50), (-175 50))", 4326)));
+      // The same two places in UTM zone 1 and in UTM zone 60, which are projected as well, and in
+      // longitude and latitude on NAD83. Then the place at 175 degrees west in the Mercator
+      // projection of EPSG:3395, at the western end of its world and past the eastern end of it.
+      Geometry[] inTheMosaic = {
+        geometryOf("POINT (643329.1238847242 5540547.369936055)", 32601),
+        geometryOf("POINT (356670.8761152758 5540547.369936055)", 32660),
+        geometryOf("POINT (-175 50)", 4269),
+        geometryOf("POINT (175 50)", 4269),
+        geometryOf("POINT (-19480910.89 6413524.59)", 3395),
+        geometryOf("POINT (20594105.79 6413524.59)", 3395)
+      };
+      for (Geometry point : inTheMosaic) {
+        String name = point.getSRID() + " " + point.toText();
+        Assert.assertTrue(name, RasterPredicates.rsIntersects(mosaic, point));
+        Assert.assertTrue(name, RasterPredicates.rsContains(mosaic, point));
+      }
+      // A place east of the mosaic and one south of it.
+      Geometry at165West = geometryOf("POINT (1358875.9757713254 5607994.602010613)", 32601);
+      Geometry at30North = geometryOf("POINT (692915.105178961 3320469.2864979077)", 32601);
+      for (Geometry point : new Geometry[] {at165West, at30North}) {
+        Assert.assertFalse(point.toText(), RasterPredicates.rsIntersects(mosaic, point));
+      }
     }
+  }
+
+  @Test
+  public void testPointWithALongitudeInGrads() throws FactoryException, ParseException {
+    // EPSG:4807 has its longitudes in grads from the meridian of Paris, 400 to a turn. The tile is
+    // in Web Mercator, from 165.3 to 167.6 degrees east. The first point is in it. The second is
+    // at 157.7 degrees west, 36 degrees east of the tile, which is what 360 grads are short of a
+    // turn.
+    GridCoverage2D tile =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, 18400000, 5700000, 1000, -1000, 0, 0, 3857);
+    Geometry inTheTile = geometryOf("POINT (182.18 50)", 4807);
+    Assert.assertTrue(RasterPredicates.rsIntersects(tile, inTheTile));
+    Assert.assertTrue(RasterPredicates.rsContains(tile, inTheTile));
+    Geometry eastOfTheTile = geometryOf("POINT (-177.82 50)", 4807);
+    Assert.assertFalse(RasterPredicates.rsIntersects(tile, eastOfTheTile));
+    Assert.assertFalse(RasterPredicates.rsContains(tile, eastOfTheTile));
   }
 }

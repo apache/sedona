@@ -417,7 +417,9 @@ public class RasterPredicates {
     CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
     IntoRasterCRS intoRasterCRS;
     try {
-      intoRasterCRS = new IntoRasterCRS(crs, rasterCRS, (Polygon) footprint);
+      intoRasterCRS =
+          new IntoRasterCRS(
+              crs, rasterCRS, ((Polygon) footprint).getExteriorRing().getCoordinates());
     } catch (TransformException e) {
       return null;
     }
@@ -492,8 +494,9 @@ public class RasterPredicates {
    * only when it returns to where it was.
    */
   private static final class IntoRasterCRS {
-    private static final int[] TURNS = {360, -360};
+    private static final int[] TURNS = {0, 360, -360};
 
+    private final CoordinateReferenceSystem rasterCRS;
     private final MathTransform toRasterCRS;
     private final MathTransform back;
     private final boolean isLongitudeLatitude;
@@ -501,14 +504,20 @@ public class RasterPredicates {
     private final int rasterLongitude;
 
     private final Coordinate[] footprint;
+    /** See {@link #runsPastTheAntimeridian()}. Null until a point is outside the footprint. */
+    private Boolean runsPastTheAntimeridian;
+    /** From WGS84 into the raster's CRS, for a raster that runs past the antimeridian. */
+    private IntoRasterCRS fromWGS84;
+
     private final double[] source = new double[2];
     private final double[] target = new double[2];
     /** Where the last point came back to from the raster's CRS. */
     private final double[] returned = new double[2];
 
     IntoRasterCRS(
-        CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS, Polygon footprint)
+        CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS, Coordinate[] footprint)
         throws TransformException {
+      this.rasterCRS = rasterCRS;
       this.toRasterCRS = CachedCRSTransformFinder.findTransform(crs, rasterCRS);
       this.back = toRasterCRS.inverse();
       // The CRS of a geometry has its longitude first. The CRS of a raster can have its latitude
@@ -519,7 +528,7 @@ public class RasterPredicates {
           !(rasterCRS instanceof GeographicCRS)
               ? -1
               : CRS.getAxisOrder(rasterCRS) == CRS.AxisOrder.NORTH_EAST ? 1 : 0;
-      this.footprint = footprint.getExteriorRing().getCoordinates();
+      this.footprint = footprint;
     }
 
     /**
@@ -533,25 +542,74 @@ public class RasterPredicates {
         return Location.NONE;
       }
       int location = locateInFootprint(inRasterCRS);
-      if (location == Location.EXTERIOR && isLongitudeLatitude) {
-        // A raster can run past the antimeridian of its CRS, as a Web Mercator mosaic from 170 to
-        // 190 degrees east does. A projection that does not take a longitude around the globe
-        // has another place for the point 360 degrees further, and the raster can hold that one.
-        for (int turn : TURNS) {
-          Coordinate copy = transform(vertex, turn);
-          if (copy == null) {
-            continue;
-          }
-          if (copy.distance(inRasterCRS) <= ROUND_TRIP_TOLERANCE * sizeOf(copy)) {
-            break;
-          }
-          location = locateInFootprint(copy);
-          if (location != Location.EXTERIOR) {
-            break;
-          }
-        }
+      if (location == Location.EXTERIOR && runsPastTheAntimeridian()) {
+        location = fromWGS84.locateATurnAway(inRasterCRS);
       }
       return location;
+    }
+
+    /**
+     * Whether a corner of a raster in a projected CRS is past 180 degrees east or west, as the
+     * eastern corners of a Web Mercator mosaic from 170 to 190 degrees east are. A projection that
+     * does not take a longitude around the globe has the place at 175 degrees west at the western
+     * end of its world, and such a raster has it a turn of longitude further east.
+     *
+     * <p>It is found once, for the first point that is outside the footprint.
+     */
+    private boolean runsPastTheAntimeridian() {
+      if (runsPastTheAntimeridian == null) {
+        runsPastTheAntimeridian = false;
+        if (rasterLongitude >= 0) {
+          return false;
+        }
+        try {
+          MathTransform toWGS84 =
+              CachedCRSTransformFinder.findTransform(rasterCRS, DefaultGeographicCRS.WGS84);
+          // The first corner closes the ring as well.
+          for (int i = 1; i < footprint.length; i++) {
+            source[0] = footprint[i].x;
+            source[1] = footprint[i].y;
+            toWGS84.transform(source, 0, target, 0, 1);
+            runsPastTheAntimeridian |= Math.abs(target[0]) > 180;
+          }
+          if (runsPastTheAntimeridian) {
+            fromWGS84 = new IntoRasterCRS(DefaultGeographicCRS.WGS84, rasterCRS, footprint);
+          }
+        } catch (TransformException | RuntimeException e) {
+          // A raster with a corner that has no longitude is compared where its CRS has a point.
+          runsPastTheAntimeridian = false;
+        }
+      }
+      return runsPastTheAntimeridian;
+    }
+
+    /**
+     * Called on {@link #fromWGS84}. A turn is 360 degrees there, whatever the CRS of the point
+     * counts its longitudes in.
+     *
+     * @param inRasterCRS a point in the raster's CRS, outside the footprint
+     * @return where the footprint has its place at the longitudes a turn from the one it is at
+     */
+    private int locateATurnAway(Coordinate inRasterCRS) {
+      source[0] = inRasterCRS.x;
+      source[1] = inRasterCRS.y;
+      try {
+        back.transform(source, 0, returned, 0, 1);
+      } catch (TransformException | RuntimeException e) {
+        return Location.EXTERIOR;
+      }
+      // A point of a projected CRS can be past the end of its world itself, and is turned from the
+      // longitude between -180 and 180.
+      double longitude = returned[0];
+      Coordinate usual = new Coordinate(longitude - 360 * Math.rint(longitude / 360), returned[1]);
+      for (int turn : TURNS) {
+        Coordinate copy = usual.x + turn == longitude ? null : transform(usual, turn);
+        int location = copy == null ? Location.EXTERIOR : locateInFootprint(copy);
+        if (location != Location.EXTERIOR) {
+          return location;
+        }
+      }
+      return Location.EXTERIOR;
     }
 
     /**
