@@ -62,7 +62,7 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
       - run: sudo apt-get remove scala-library scala
-      - run: sudo wget www.scala-lang.org/files/archive/scala-2.12.11.deb
+      - run: sudo wget https://github.com/scala/scala/releases/download/v2.12.11/scala-2.12.11.deb
       - run: sudo dpkg -i scala-2.12.11.deb
       - run: scala -version
       - run: echo "deb https://repo.scala-sbt.org/scalasbt/debian /" | sudo tee -a /etc/apt/sources.list.d/sbt.list
