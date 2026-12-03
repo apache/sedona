@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6817,7 +6816,7 @@
 <span class="n">config</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">builder</span><span class="p">()</span> <span class="o">.</span>\
     <span class="n">config</span><span class="p">(</span><span class="s1">'spark.jars.packages'</span><span class="p">,</span>
            <span class="s1">'org.apache.sedona:sedona-spark-shaded-3.5_2.12:1.9.1,'</span>
-           <span class="s1">'org.datasyslab:geotools-wrapper:1.9.1-33.5'</span><span class="p">)</span><span class="o">.</span> \
+           <span class="s1">'org.datasyslab:geotools-wrapper:2.0.0-33.7'</span><span class="p">)</span><span class="o">.</span> \
     <span class="n">getOrCreate</span><span class="p">()</span>
 </code></pre></div>
 如使用其他 Spark 版本，请将 sedona-spark-shaded 包名中的 <code>3.5</code> 替换为对应的 Spark major.minor 版本，例如 <code>sedona-spark-shaded-4.0_2.13:1.9.1</code>。</p>

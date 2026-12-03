@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5817,7 +5816,7 @@
 <div class="tabbed-set tabbed-alternate" data-tabs="1:1"><input checked="checked" id="__tabbed_1_1" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="__tabbed_1_1">Spark 3.5 与 Scala 2.12</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code>spark-sql<span class="w"> </span>--packages<span class="w"> </span>org.apache.sedona:sedona-spark-shaded-3.5_2.12:&lt;VERSION&gt;,org.datasyslab:geotools-wrapper:1.9.1-33.5<span class="w"> </span><span class="se">\</span>
+<div class="highlight"><pre><span></span><code>spark-sql<span class="w"> </span>--packages<span class="w"> </span>org.apache.sedona:sedona-spark-shaded-3.5_2.12:&lt;VERSION&gt;,org.datasyslab:geotools-wrapper:2.0.0-33.7<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--conf<span class="w"> </span>spark.serializer<span class="o">=</span>org.apache.spark.serializer.KryoSerializer<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--conf<span class="w"> </span>spark.kryo.registrator<span class="o">=</span>org.apache.sedona.viz.core.Serde.SedonaVizKryoRegistrator<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--conf<span class="w"> </span>spark.sql.extensions<span class="o">=</span>org.apache.sedona.viz.sql.SedonaVizExtensions,org.apache.sedona.sql.SedonaSqlExtensions

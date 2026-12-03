@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5809,7 +5808,7 @@
 <h2 id="maven">收集 Maven 链接<a class="headerlink" href="#maven" title="Permanent link">&para;</a></h2>
 <p>您需要让 Glue 作业指向 Sedona 与 Geotools 的 jar。推荐直接使用 Maven 上发布的 jar。下面给出的链接是为 Glue 5.0 准备的。</p>
 <p>Sedona Jar：<a href="https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar">Maven Central</a></p>
-<p>Geotools Jar：<a href="https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/1.9.1-33.5/geotools-wrapper-1.9.1-33.5.jar">Maven Central</a></p>
+<p>Geotools Jar：<a href="https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/2.0.0-33.7/geotools-wrapper-2.0.0-33.7.jar">Maven Central</a></p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>请务必选择 Scala 2.12 与 Spark 3.5 的版本。Scala 2.13 的 jar 与 Glue 5.0 不兼容。</p>
@@ -5823,7 +5822,7 @@
 <h3 id="notebook">Notebook 作业<a class="headerlink" href="#notebook" title="Permanent link">&para;</a></h3>
 <p>在创建 sparkContext 或 glueContext 之前，添加以下 cell magic。第一行指向 jar，第二行直接通过 pip 安装 Sedona Python 包。</p>
 <div class="highlight"><pre><span></span><code># Sedona Config
-%extra_jars https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar, https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/1.9.1-33.5/geotools-wrapper-1.9.1-33.5.jar
+%extra_jars https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar, https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/2.0.0-33.7/geotools-wrapper-2.0.0-33.7.jar
 %additional_python_modules apache-sedona==1.9.1
 </code></pre></div>
 <p>如果您使用 Glue 提供的示例 notebook，则第一个 cell 现在大致应是：</p>
@@ -5833,7 +5832,7 @@
 %number_of_workers 5
 
 # Sedona Config
-%extra_jars https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar, https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/1.9.1-33.5/geotools-wrapper-1.9.1-33.5.jar
+%extra_jars https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar, https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/2.0.0-33.7/geotools-wrapper-2.0.0-33.7.jar
 %additional_python_modules apache-sedona==1.9.1
 
 

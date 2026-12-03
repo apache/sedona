@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5884,7 +5883,7 @@ sudo<span class="w"> </span>mkdir<span class="w"> </span>/jars
 sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar"</span>
 
 <span class="c1"># 下载 GeoTools jar</span>
-sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/geotools-wrapper-1.9.1-33.5.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/1.9.1-33.5/geotools-wrapper-1.9.1-33.5.jar"</span>
+sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/geotools-wrapper-2.0.0-33.7.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/2.0.0-33.7/geotools-wrapper-2.0.0-33.7.jar"</span>
 
 <span class="c1"># 安装必要的 Python 库</span>
 sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>pandas
@@ -5901,7 +5900,7 @@ sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </
 <span class="w">  </span><span class="o">{</span>
 <span class="w">    </span><span class="s2">"Classification"</span>:<span class="s2">"spark-defaults"</span>,
 <span class="w">    </span><span class="s2">"Properties"</span>:<span class="o">{</span>
-<span class="w">      </span><span class="s2">"spark.yarn.dist.jars"</span>:<span class="w"> </span><span class="s2">"/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar,/jars/geotools-wrapper-1.9.1-33.5.jar"</span>,
+<span class="w">      </span><span class="s2">"spark.yarn.dist.jars"</span>:<span class="w"> </span><span class="s2">"/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar,/jars/geotools-wrapper-2.0.0-33.7.jar"</span>,
 <span class="w">      </span><span class="s2">"spark.serializer"</span>:<span class="w"> </span><span class="s2">"org.apache.spark.serializer.KryoSerializer"</span>,
 <span class="w">      </span><span class="s2">"spark.kryo.registrator"</span>:<span class="w"> </span><span class="s2">"org.apache.sedona.core.serde.SedonaKryoRegistrator"</span>,
 <span class="w">      </span><span class="s2">"spark.sql.extensions"</span>:<span class="w"> </span><span class="s2">"org.apache.sedona.viz.sql.SedonaVizExtensions,org.apache.sedona.sql.SedonaSqlExtensions"</span>
@@ -5935,7 +5934,7 @@ sudo<span class="w"> </span>R<span class="w"> </span>-e<span class="w"> </span><
 <span class="nf">Sys.setenv</span><span class="p">(</span>
 <span class="w">  </span><span class="s">"SEDONA_JAR_FILES"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">paste</span><span class="p">(</span>
 <span class="w">    </span><span class="s">"/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar"</span><span class="p">,</span>
-<span class="w">    </span><span class="s">"/jars/geotools-wrapper-1.9.1-33.5.jar"</span><span class="p">,</span>
+<span class="w">    </span><span class="s">"/jars/geotools-wrapper-2.0.0-33.7.jar"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">sep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">":"</span>
 <span class="w">  </span><span class="p">)</span>
 <span class="p">)</span>
@@ -5945,7 +5944,7 @@ sudo<span class="w"> </span>R<span class="w"> </span>-e<span class="w"> </span><
 <p>上面的 Jupyter 示例不需要这一步，因为 EMR 以 cluster 部署模式运行 Livy，driver 运行在能收到这些 jar 的 YARN 容器中。</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code>SEDONA_JAR_FILES</code> 是一个以 <code>:</code> 分隔的 jar 列表，设置它只会替换 Sedona 的 Maven 坐标。<code>apache.sedona</code> 仍会通过 <code>--packages</code> 请求 <code>org.datasyslab:geotools-wrapper:1.9.1-33.5</code>，因此无论如何 driver 都需要能访问 Maven Central，或者 Ivy 缓存中已有该 jar。在 <code>SEDONA_JAR_FILES</code> 中列出 GeoTools wrapper 的 jar 并无害处。如果不设置 <code>SEDONA_JAR_FILES</code>，<code>apache.sedona</code> 还会请求 <code>org.apache.sedona:sedona-spark-shaded-&lt;spark 版本&gt;_&lt;scala 版本&gt;:1.9.1</code>。Ivy 会按用户缓存下载的 jar，因此只有首次连接需要下载，但在网络较慢时，首次连接可能超过 <code>sparklyr.connect.timeout</code> 的默认值。</p>
+<p><code>SEDONA_JAR_FILES</code> 是一个以 <code>:</code> 分隔的 jar 列表，设置它只会替换 Sedona 的 Maven 坐标。<code>apache.sedona</code> 仍会通过 <code>--packages</code> 请求 <code>org.datasyslab:geotools-wrapper:2.0.0-33.7</code>，因此无论如何 driver 都需要能访问 Maven Central，或者 Ivy 缓存中已有该 jar。在 <code>SEDONA_JAR_FILES</code> 中列出 GeoTools wrapper 的 jar 并无害处。如果不设置 <code>SEDONA_JAR_FILES</code>，<code>apache.sedona</code> 还会请求 <code>org.apache.sedona:sedona-spark-shaded-&lt;spark 版本&gt;_&lt;scala 版本&gt;:1.9.1</code>。Ivy 会按用户缓存下载的 jar，因此只有首次连接需要下载，但在网络较慢时，首次连接可能超过 <code>sparklyr.connect.timeout</code> 的默认值。</p>
 </div>
 <h3 id="r_1">验证 R 端安装<a class="headerlink" href="#r_1" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nf">sdf_sql</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span><span class="w"> </span><span class="s">"SELECT ST_Point(0.0, 0.0) AS geom"</span><span class="p">)</span><span class="w"> </span><span class="o">%&gt;%</span><span class="w"> </span><span class="nf">collect</span><span class="p">()</span>

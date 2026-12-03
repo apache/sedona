@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5798,7 +5797,7 @@ spark.driver.maxResultSize 5g
 <p>Spark Connect runs SQL functions in the remote server process. The Sedona jars and SQL extension must therefore be configured when the server starts. Installing Sedona only on the Python client, or calling <code>SedonaContext.create()</code> after connecting, does not register Sedona SQL functions on the server.</p>
 <p>From the root of your Spark distribution, start the server with packages that match your Spark and Scala versions:</p>
 <div class="highlight"><pre><span></span><code>./sbin/start-connect-server.sh<span class="w"> </span><span class="se">\</span>
-<span class="w">  </span>--packages<span class="w"> </span>org.apache.spark:spark-connect_&lt;SCALA_VERSION&gt;:&lt;SPARK_VERSION&gt;,org.apache.sedona:sedona-spark-shaded-&lt;SPARK_MAJOR_MINOR&gt;_&lt;SCALA_VERSION&gt;:1.9.1,org.datasyslab:geotools-wrapper:1.9.1-33.5<span class="w"> </span><span class="se">\</span>
+<span class="w">  </span>--packages<span class="w"> </span>org.apache.spark:spark-connect_&lt;SCALA_VERSION&gt;:&lt;SPARK_VERSION&gt;,org.apache.sedona:sedona-spark-shaded-&lt;SPARK_MAJOR_MINOR&gt;_&lt;SCALA_VERSION&gt;:1.9.1,org.datasyslab:geotools-wrapper:2.0.0-33.7<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--repositories<span class="w"> </span>https://artifacts.unidata.ucar.edu/repository/unidata-all<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--conf<span class="w"> </span>spark.serializer<span class="o">=</span>org.apache.spark.serializer.KryoSerializer<span class="w"> </span><span class="se">\</span>
 <span class="w">  </span>--conf<span class="w"> </span>spark.kryo.registrator<span class="o">=</span>org.apache.sedona.core.serde.SedonaKryoRegistrator<span class="w"> </span><span class="se">\</span>
