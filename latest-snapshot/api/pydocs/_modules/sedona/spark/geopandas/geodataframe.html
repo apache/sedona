@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.geopandas.geodataframe &mdash; Apache Sedona Python Documentation</title>
@@ -2925,18 +2924,18 @@
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">GeoDataFrame</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""Explode multi-part geometries into separate rows.</span>
 
-<span class="sd">        Attribute columns remain alongside every geometry part. The operation</span>
-<span class="sd">        uses Sedona's native ``ST_Dump`` expression and remains distributed.</span>
-<span class="sd">        Preserving row and part order while rebuilding the distributed index</span>
-<span class="sd">        requires a global sort and shuffle.</span>
+<span class="sd">        The other columns remain alongside every geometry part, in their order.</span>
+<span class="sd">        The operation uses Sedona's native ``ST_Dump`` expression and remains</span>
+<span class="sd">        distributed. Preserving row and part order while rebuilding the</span>
+<span class="sd">        distributed index requires a global sort and shuffle.</span>
 
 <span class="sd">        Parameters</span>
 <span class="sd">        ----------</span>
 <span class="sd">        column : column label, default None</span>
-<span class="sd">            Column to explode. ``None`` selects the active geometry column. As</span>
-<span class="sd">            in GeoPandas, selecting any geometry-typed column explodes the</span>
-<span class="sd">            active geometry column; selecting a non-geometry column delegates</span>
-<span class="sd">            to pandas-on-Spark.</span>
+<span class="sd">            Column to explode. ``None`` selects the active geometry column. A</span>
+<span class="sd">            geometry column is exploded into its parts, whether it is the</span>
+<span class="sd">            active geometry or not, as in GeoPandas 1.2.1 and later; selecting</span>
+<span class="sd">            a non-geometry column delegates to pandas-on-Spark.</span>
 <span class="sd">        ignore_index : bool, default False</span>
 <span class="sd">            If True, label the result index 0, 1, ..., n - 1 and ignore</span>
 <span class="sd">            ``index_parts``.</span>
@@ -2988,10 +2987,10 @@
                 <span class="bp">self</span><span class="o">.</span><span class="n">_geometry_column_name</span><span class="p">,</span>
             <span class="p">)</span>
 
-        <span class="c1"># GeoPandas explodes the active geometry even when ``column`` names a</span>
-        <span class="c1"># different geometry-typed column. Preserve that compatibility quirk.</span>
-        <span class="n">geometry_label</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">geometry</span><span class="o">.</span><span class="n">_column_label</span>
-        <span class="n">geometry_position</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span><span class="o">.</span><span class="n">column_labels</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">geometry_label</span><span class="p">)</span>
+        <span class="c1"># The geometry column that ``column`` names is the one exploded, whether</span>
+        <span class="c1"># it is the active geometry or not, and the columns keep their order,</span>
+        <span class="c1"># as in GeoPandas 1.2.1 and later.</span>
+        <span class="n">geometry_position</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span><span class="o">.</span><span class="n">column_labels</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">selected</span><span class="o">.</span><span class="n">_column_label</span><span class="p">)</span>
         <span class="n">result_internal</span> <span class="o">=</span> <span class="n">expand_geometry_column</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_internal</span><span class="p">,</span>
             <span class="n">geometry_position</span><span class="o">=</span><span class="n">geometry_position</span><span class="p">,</span>
@@ -2999,20 +2998,6 @@
             <span class="n">ignore_index</span><span class="o">=</span><span class="n">ignore_index</span><span class="p">,</span>
             <span class="n">index_parts</span><span class="o">=</span><span class="n">index_parts</span><span class="p">,</span>
             <span class="n">temp_prefix</span><span class="o">=</span><span class="s2">"frame_explode"</span><span class="p">,</span>
-        <span class="p">)</span>
-        <span class="c1"># GeoPandas rebuilds a geometry explode by dropping the active column</span>
-        <span class="c1"># and adding it back after the attributes, so keep that output order.</span>
-        <span class="n">data_order</span> <span class="o">=</span> <span class="p">[</span>
-            <span class="n">position</span>
-            <span class="k">for</span> <span class="n">position</span> <span class="ow">in</span> <span class="nb">range</span><span class="p">(</span><span class="nb">len</span><span class="p">(</span><span class="n">result_internal</span><span class="o">.</span><span class="n">column_labels</span><span class="p">))</span>
-            <span class="k">if</span> <span class="n">position</span> <span class="o">!=</span> <span class="n">geometry_position</span>
-        <span class="p">]</span> <span class="o">+</span> <span class="p">[</span><span class="n">geometry_position</span><span class="p">]</span>
-        <span class="n">result_internal</span> <span class="o">=</span> <span class="n">result_internal</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span>
-            <span class="n">column_labels</span><span class="o">=</span><span class="p">[</span><span class="n">result_internal</span><span class="o">.</span><span class="n">column_labels</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">data_order</span><span class="p">],</span>
-            <span class="n">data_spark_columns</span><span class="o">=</span><span class="p">[</span>
-                <span class="n">result_internal</span><span class="o">.</span><span class="n">data_spark_columns</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">data_order</span>
-            <span class="p">],</span>
-            <span class="n">data_fields</span><span class="o">=</span><span class="p">[</span><span class="n">result_internal</span><span class="o">.</span><span class="n">data_fields</span><span class="p">[</span><span class="n">i</span><span class="p">]</span> <span class="k">for</span> <span class="n">i</span> <span class="ow">in</span> <span class="n">data_order</span><span class="p">],</span>
         <span class="p">)</span>
         <span class="k">return</span> <span class="n">_as_geodataframe_with_geometry</span><span class="p">(</span>
             <span class="n">PandasOnSparkDataFrame</span><span class="p">(</span><span class="n">result_internal</span><span class="p">),</span>
