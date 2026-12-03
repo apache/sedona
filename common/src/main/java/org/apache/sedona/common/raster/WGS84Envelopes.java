@@ -46,16 +46,10 @@ import org.locationtech.jts.geom.Polygon;
 
 /**
  * The area in WGS84 that a raster or a geometry in any CRS lies in: one box, or two for an area
- * across the antimeridian.
+ * across the antimeridian. A join on a raster predicate finds its pairs by these areas.
  *
- * <p>A raster and a geometry in different CRSs whose areas do not intersect do not intersect
- * either. A join on a raster predicate finds its pairs by these areas.
- *
- * <p>The area is the bounding rectangle of a {@link Geography}, which is what {@code ST_Envelope}
- * gives a geography: the rectangle is on the sphere, so it can lie across the antimeridian, and it
- * has every longitude up to a pole that is inside the geography. The geography is the outline in
- * longitude and latitude: points along the raster's footprint, or along the geometry's envelope in
- * its own CRS, transformed to WGS84.
+ * <p>In a projected CRS the area is the bounding rectangle of a {@link Geography} made of points
+ * along the outline, which is what {@code ST_Envelope} gives a geography.
  */
 public final class WGS84Envelopes {
   private WGS84Envelopes() {}
@@ -68,12 +62,7 @@ public final class WGS84Envelopes {
   /** How much is added on each side, as a part of the width and of the height. */
   private static final double MARGIN = 0.1;
 
-  /**
-   * The area of a raster.
-   *
-   * @param raster the raster
-   * @return its area in WGS84, or its own envelope if the raster has no CRS
-   */
+  /** The area of a raster in WGS84, or its own envelope if the raster has no CRS. */
   public static Geometry ofRaster(GridCoverage2D raster) {
     Geometry footprint;
     try {
@@ -84,13 +73,7 @@ public final class WGS84Envelopes {
     return ofFootprint(footprint, raster.getCoordinateReferenceSystem());
   }
 
-  /**
-   * The area of a raster given by its footprint.
-   *
-   * @param footprint the raster's footprint, in the raster's CRS
-   * @param crs the raster's CRS
-   * @return its area in WGS84, or the envelope of the footprint if the raster has no CRS
-   */
+  /** The area of a raster given by its footprint in the raster's CRS. */
   static Geometry ofFootprint(Geometry footprint, CoordinateReferenceSystem crs) {
     if (crs == null || crs instanceof DefaultEngineeringCRS) {
       return FACTORY.toGeometry(footprint.getEnvelopeInternal());
@@ -98,13 +81,7 @@ public final class WGS84Envelopes {
     return ofOutline(footprint, crs);
   }
 
-  /**
-   * The area of a geometry.
-   *
-   * @param geometry the geometry
-   * @return the geometry itself if it is in WGS84 or has no SRID, and otherwise the area in WGS84
-   *     of its envelope
-   */
+  /** The geometry itself if it is in WGS84 or has no SRID, otherwise the area of its envelope. */
   public static Geometry ofGeometry(Geometry geometry) {
     int srid = geometry.getSRID();
     if (srid <= 0 || srid == 4326) {
@@ -114,23 +91,15 @@ public final class WGS84Envelopes {
         FACTORY.toGeometry(geometry.getEnvelopeInternal()), FunctionsGeoTools.sridToCRS(srid));
   }
 
-  /**
-   * The area in WGS84 of what is inside an outline.
-   *
-   * @param shape a polygon without holes, or a line or a point when there is no inside
-   * @param crs its CRS
-   * @return the area, which is the whole globe when the outline has no place on it in WGS84
-   */
+  /** The area of an outline: a polygon without holes, or a line or a point. */
   private static Geometry ofOutline(Geometry shape, CoordinateReferenceSystem crs) {
     S2LatLngRect bound;
     try {
       MathTransform transform =
           CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
       if (crs instanceof GeographicCRS) {
-        // In longitude and latitude already. The predicates compare such coordinates with those
-        // of a geometry in WGS84 as numbers, so a raster from 230 to 240 degrees east, of a grid
-        // that counts longitudes from 0 to 360, holds a point at 235 degrees and not one at -125.
-        // The area keeps the numbers the outline has in WGS84.
+        // The predicates compare longitudes and latitudes as numbers: a raster from 230 to 240
+        // degrees east holds a point at 235 degrees and not one at -125. The area keeps them.
         Envelope envelope;
         if (transform.isIdentity() || transform instanceof LinearTransform) {
           // WGS84 itself, or its axes in another order or unit: the corners are enough.
@@ -158,10 +127,9 @@ public final class WGS84Envelopes {
       bound = S2LatLngRect.full();
     }
 
-    // The predicates transform the four corners of a footprint to WGS84 and read a quadrilateral
-    // wider than half of all longitudes as one across the antimeridian: for such a raster they
-    // accept geometries on the other side of the globe and not those in it. A join has to return
-    // what the predicate accepts, so the area of such an outline has every longitude.
+    // The predicates read a footprint wider than half of all longitudes as one across the
+    // antimeridian and accept geometries on the other side of the globe. A join has to return what
+    // they accept, so such an outline has every longitude.
     if (bound.lng().getLength() > Math.PI) {
       bound = new S2LatLngRect(bound.lat(), S1Interval.full());
     }
@@ -179,8 +147,7 @@ public final class WGS84Envelopes {
     if (!bound.lng().isInverted()) {
       return FACTORY.toGeometry(new Envelope(west, east, south, north));
     }
-    // Across the antimeridian: two boxes, or two lines or points for an area without a height or
-    // a width.
+    // Across the antimeridian: two boxes, or two lines or points for a flat area.
     return FACTORY.buildGeometry(
         Arrays.asList(
             FACTORY.toGeometry(new Envelope(west, 180, south, north)),
@@ -194,26 +161,11 @@ public final class WGS84Envelopes {
   }
 
   /**
-   * The envelope in WGS84 of an outline in longitude and latitude on another datum.
-   *
-   * <p>The shift between two datums is another in every place, so a line along a parallel can be
-   * further north between its ends than at either of them, and the envelope is that of points along
-   * the outline.
-   *
-   * <p>The way to WGS84 is through coordinates from the centre of the Earth, and it counts
-   * longitudes from -180 to 180 whatever the outline counts them from. An outline across 180
-   * degrees comes out in two parts with an envelope around everything between them, and the
-   * predicates take that for the footprint when the geometry is in another CRS. So the area of such
-   * an outline has every longitude: where it is, for a geometry in its own CRS, and where the
-   * predicates take it to be.
-   *
-   * <p>The poles of two datums are up to a few hundred metres apart, so what ends at the pole of
-   * one can lie around the pole of the other. An outline within a degree of a pole has every
-   * longitude up to that pole.
-   *
-   * @param shape the outline in its own CRS
-   * @param transform from that CRS to WGS84
-   * @return the envelope
+   * The envelope in WGS84 of an outline in longitude and latitude on another datum, from points
+   * along it: the shift between two datums is another in every place. The way to WGS84 counts
+   * longitudes from -180 to 180, so an outline across 180 degrees comes out in two parts, which the
+   * predicates read as what is between them, and it has every longitude. So has an outline within a
+   * degree of a pole, up to the pole: the poles of two datums are a few hundred metres apart.
    */
   private static Envelope onAnotherDatum(Geometry shape, MathTransform transform)
       throws TransformException {
@@ -227,18 +179,9 @@ public final class WGS84Envelopes {
   }
 
   /**
-   * An outline in longitude and latitude as a geography.
-   *
-   * <p>A ring on the sphere has two sides, and a geography takes the smaller side for its inside
-   * unless it is made with the orientation of its rings. A raster can cover more than half the
-   * globe, as a polar grid of the whole northern hemisphere and some of the southern does. So the
-   * geography is made with that orientation, of an outline that has the middle of the shape on its
-   * left, whichever side is larger.
-   *
-   * @param outline the outline in WGS84
-   * @param shape the same outline in its own CRS, where its middle is found
-   * @param transform from that CRS to WGS84
-   * @return the geography, or null if the outline has a point that is not on the globe
+   * An outline in WGS84 as a geography with the middle of the shape inside it, whichever side of
+   * the outline is larger: a raster can cover more than half the globe. Null if a point of the
+   * outline is not on the globe.
    */
   private static Geography toGeography(Geometry outline, Geometry shape, MathTransform transform)
       throws TransformException {
@@ -251,9 +194,8 @@ public final class WGS84Envelopes {
     if (!(shape instanceof Polygon)) {
       return Constructors.geomToS2Geography(outline, true);
     }
-    // The inside is on the left of a ring that runs counterclockwise. An outline that runs
-    // clockwise in its own CRS is turned around, since it mostly runs the same way on the globe,
-    // and the middle of the shape then tells whether it does.
+    // The inside is on the left of a ring that runs counterclockwise. An outline mostly runs on
+    // the globe the way it runs in its own CRS, and the middle of the shape tells whether it does.
     if (!Orientation.isCCW(((Polygon) shape).getExteriorRing().getCoordinateSequence())) {
       outline = outline.reverse();
     }
