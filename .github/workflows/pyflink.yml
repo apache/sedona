@@ -72,9 +72,12 @@ jobs:
           uv add apache-flink==1.20.1
           uv sync
       - name: Run PyFlink tests
+        env:
+          GEOTOOLS_WRAPPER_VERSION: '2.0.0-33.7'
         run: |
-          wget -q https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/1.8.0-33.1-rc1/geotools-wrapper-1.8.0-33.1-rc1.jar
-          SEDONA_PYFLINK_EXTRA_JARS="${PWD}/$(find flink-shaded/target -name 'sedona-flink*.jar'),${PWD}/geotools-wrapper-1.8.0-33.1-rc1.jar"
+          wrapper_jar="geotools-wrapper-${GEOTOOLS_WRAPPER_VERSION}.jar"
+          wget -q "https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/${GEOTOOLS_WRAPPER_VERSION}/${wrapper_jar}"
+          SEDONA_PYFLINK_EXTRA_JARS="${PWD}/$(find flink-shaded/target -name 'sedona-flink*.jar'),${PWD}/${wrapper_jar}"
           export SEDONA_PYFLINK_EXTRA_JARS
           cd python
           PYTHONPATH=$(pwd) uv run pytest -v -s ./tests/flink

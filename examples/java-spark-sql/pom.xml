@@ -33,7 +33,7 @@
         <javax.scope>test</javax.scope>
 
         <sedona.version>1.8.0</sedona.version>
-        <geotools.version>1.8.0-33.1</geotools.version>
+        <geotools.version>2.0.0-33.7</geotools.version>
         <spark.version>4.0.1</spark.version>
         <spark.compat.version>4.0</spark.compat.version>
         <scala.compat.version>2.13</scala.compat.version>

@@ -80,7 +80,7 @@ For faster iteration during notebook authoring, you can replicate the harness wi
 Then export the Sedona Maven coordinates (the docker image bakes the JAR in directly; locally you let Maven pull it):
 
 ```bash
-export PYSPARK_SUBMIT_ARGS="--packages org.apache.sedona:sedona-spark-shaded-4.0_2.13:1.9.1,org.datasyslab:geotools-wrapper:1.9.1-33.5 --driver-memory 4g pyspark-shell"
+export PYSPARK_SUBMIT_ARGS="--packages org.apache.sedona:sedona-spark-shaded-4.0_2.13:1.9.1,org.datasyslab:geotools-wrapper:2.0.0-33.7 --driver-memory 4g pyspark-shell"
 ```
 
 Convert and run:
