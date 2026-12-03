@@ -23,7 +23,7 @@ import org.apache.parquet.hadoop.ParquetFileWriter
 import org.apache.parquet.schema.{GroupType, MessageType}
 import org.apache.spark.sql.{AnalysisException, SparkSession}
 import org.apache.spark.sql.execution.datasources.geoparquet.internal.PortableSQLConf
-import org.apache.spark.sql.types.{ArrayType, DataType, MapType, StructType}
+import org.apache.spark.sql.types.StructType
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
 import scala.collection.JavaConverters._
@@ -87,7 +87,7 @@ object GeoParquetUtils {
       filesToTouch,
       sparkSession,
       geometryColumns = geometrySchema)
-    val resolved = geometrySchema match {
+    geometrySchema match {
       case None => inferred
       case Some(geometryFields) =>
         val resolver = sparkSession.sessionState.conf.resolver
@@ -113,29 +113,6 @@ object GeoParquetUtils {
             }
           }))
     }
-    // Keep fixed types until every file's CRS has been checked. Widening them earlier would
-    // hide incompatible SRIDs from schema merging.
-    resolved.map(schema =>
-      StructType(
-        schema.fields.map(field => field.copy(dataType = geographyTypeForRead(field.dataType)))))
-  }
-
-  /**
-   * PySpark 4.2 cannot parse the JSON schema of a fixed geography type other than 4326. Infer ANY
-   * for those columns while the reader keeps each value's original SRID. This conversion runs
-   * only after schema inference; explicit fixed read schemas retain their validation.
-   */
-  private def geographyTypeForRead(dataType: DataType): DataType = dataType match {
-    case StructType(fields) =>
-      StructType(fields.map(field => field.copy(dataType = geographyTypeForRead(field.dataType))))
-    case array: ArrayType => array.copy(elementType = geographyTypeForRead(array.elementType))
-    case map: MapType =>
-      map.copy(
-        keyType = geographyTypeForRead(map.keyType),
-        valueType = geographyTypeForRead(map.valueType))
-    case fixed if SpatialTypeSupport.geographySrid(fixed).exists(_ != 4326) =>
-      SpatialTypeSupport.geographyType
-    case other => other
   }
 
   case class FileTypes(

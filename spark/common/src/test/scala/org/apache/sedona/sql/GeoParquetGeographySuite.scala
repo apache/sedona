@@ -239,10 +239,7 @@ class GeoParquetGeographySuite extends TestBaseScala {
     assert(SpatialTypeSupport.isGeography(dataType))
     assert(SpatialTypeSupport.isNativeGeography(dataType) == SpatialTypeSupport.usesNativeTypes)
     if (SpatialTypeSupport.usesNativeTypes) {
-      val expected =
-        if (srid == 4326) SpatialTypeSupport.geographyType(4326)
-        else SpatialTypeSupport.geographyType
-      assert(dataType == expected)
+      assert(dataType == SpatialTypeSupport.geographyType(srid))
     }
   }
 
@@ -845,31 +842,42 @@ class GeoParquetGeographySuite extends TestBaseScala {
         }
       }
 
-      it("does not leave out a file that states another SRID for a nested geography column") {
-        withDirectory { directory =>
-          writeNestedGeography(new File(directory, "part-0.parquet"), 0, None, "POINT (1 2)")
-          writeNestedGeography(
-            new File(directory, "part-1.parquet"),
-            1,
-            Some("EPSG:4269"),
-            "POINT (3 4)")
-          def load(ignoreCorruptFiles: String): Seq[String] = ewkt(
-            reader(ignoreCorruptFiles)
-              .load(directory.getPath)
-              .selectExpr("id", "holder.geography AS geography"))
-          for (ignoreCorruptFiles <- Seq("false", "true")) {
-            if (SpatialTypeSupport.usesNativeTypes) {
-              // The type of the column names the SRID of the first file
-              val message = messages(intercept[Exception](load(ignoreCorruptFiles)))
-              assert(message.contains("'geography'"))
-              assert(message.contains("4269"))
-            } else {
-              assert(
-                load(ignoreCorruptFiles) ==
-                  Seq("SRID=4326; POINT (1 2)", "SRID=4269; POINT (3 4)"))
+      // The first file gives the column its type. SRID 4326 is the one that a file states by
+      // leaving the CRS out, so the pair of two other SRIDs is a case of its own.
+      Seq((None, 4326, 4269), (Some("EPSG:4269"), 4269, 4258)).foreach {
+        case (firstCrs, first, second) =>
+          it(
+            "does not leave out a file that states another SRID for a nested geography column " +
+              s"(SRID $first, then SRID $second)") {
+            withDirectory { directory =>
+              writeNestedGeography(
+                new File(directory, "part-0.parquet"),
+                0,
+                firstCrs,
+                "POINT (1 2)")
+              writeNestedGeography(
+                new File(directory, "part-1.parquet"),
+                1,
+                Some(s"EPSG:$second"),
+                "POINT (3 4)")
+              def load(ignoreCorruptFiles: String): Seq[String] = ewkt(
+                reader(ignoreCorruptFiles)
+                  .load(directory.getPath)
+                  .selectExpr("id", "holder.geography AS geography"))
+              for (ignoreCorruptFiles <- Seq("false", "true")) {
+                if (SpatialTypeSupport.usesNativeTypes) {
+                  // The type of the column names the SRID of the first file
+                  val message = messages(intercept[Exception](load(ignoreCorruptFiles)))
+                  assert(message.contains("'geography'"))
+                  assert(message.contains(s"requires SRID $first but contains SRID $second"))
+                } else {
+                  assert(
+                    load(ignoreCorruptFiles) ==
+                      Seq(s"SRID=$first; POINT (1 2)", s"SRID=$second; POINT (3 4)"))
+                }
+              }
             }
           }
-        }
       }
 
       it("leaves out a corrupt file before it compares what the files state about a column") {

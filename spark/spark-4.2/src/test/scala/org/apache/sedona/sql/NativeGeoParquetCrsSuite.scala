@@ -57,21 +57,40 @@ class NativeGeoParquetCrsSuite extends FunSuite with BeforeAndAfterAll {
       StructType(Seq(StructField("geography", GeographyType(srid)))))
   }
 
-  test("inferred geography schemas retain the SRIDs of their values") {
+  test("the type of a geography column that a read infers names the SRID of the files") {
     for (srid <- Seq(4326, 4269); format <- Seq("parquet", "geoparquet")) withPath { path =>
       geographyFrame(srid).write
         .format(format)
         .option("geoparquet.version", "2.0.0")
         .save(path)
       val result = spark.read.format("geoparquet").load(path)
-      val expected = if (srid == 4326) GeographyType(4326) else GeographyType("ANY")
-      assert(result.schema("geography").dataType == expected)
+      assert(result.schema("geography").dataType == GeographyType(srid))
       assert(result.selectExpr("ST_SRID(geography)").head().getInt(0) == srid)
       assert(result.selectExpr("hex(ST_AsBinary(geography))").head().getString(0) == point)
     }
   }
 
-  test("inference rejects different non-4326 geography SRIDs before widening the schema") {
+  test("a copy of a file keeps a geography column whose SRID is not 4326") {
+    // Neither writer takes GEOGRAPHY(ANY), so a copy needs the one SRID in the type of the read
+    for (format <- Seq("parquet", "geoparquet")) withPath { path =>
+      geographyFrame(4269).write.parquet(path)
+      withPath { output =>
+        spark.read
+          .format("geoparquet")
+          .load(path)
+          .write
+          .format(format)
+          .option("geoparquet.version", "2.0.0")
+          .save(output)
+        val result = spark.read.format("geoparquet").load(output)
+        assert(result.schema("geography").dataType == GeographyType(4269))
+        assert(result.selectExpr("ST_SRID(geography)").head().getInt(0) == 4269)
+        assert(result.selectExpr("hex(ST_AsBinary(geography))").head().getString(0) == point)
+      }
+    }
+  }
+
+  test("a read rejects files that state SRID 4269 and SRID 4258 for a geography column") {
     for (merge <- Seq(false, true)) withPath { path =>
       Seq(4269, 4258).foreach { srid =>
         geographyFrame(srid)
@@ -86,49 +105,6 @@ class NativeGeoParquetCrsSuite extends FunSuite with BeforeAndAfterAll {
       assert(Iterator.iterate(error: Throwable)(_.getCause).takeWhile(_ != null).exists { cause =>
         Option(cause.getMessage).exists(_.contains("different SRIDs"))
       })
-    }
-  }
-
-  test("an explicit fixed geography schema still validates the file CRS") {
-    withPath { path =>
-      geographyFrame(4269).write.parquet(path)
-      val matching = StructType(Seq(StructField("geography", GeographyType(4269))))
-      val result = spark.read.schema(matching).format("geoparquet").load(path)
-      assert(result.schema("geography").dataType == GeographyType(4269))
-      assert(result.selectExpr("ST_SRID(geography)").head().getInt(0) == 4269)
-      val mismatching = StructType(Seq(StructField("geography", GeographyType(4258))))
-      intercept[Exception] {
-        spark.read.schema(mismatching).format("geoparquet").load(path).collect()
-      }
-    }
-  }
-
-  test("a fixed read schema allows writing an inferred geography ANY column to GeoParquet 2.0") {
-    withPath { path =>
-      geographyFrame(4269).write.parquet(path)
-      val result = spark.read.format("geoparquet").load(path)
-      withPath { output =>
-        intercept[Exception] {
-          result.write.format("geoparquet").option("geoparquet.version", "2.0.0").save(output)
-        }
-      }
-      withPath { output =>
-        spark.read
-          .schema(StructType(Seq(StructField("geography", GeographyType(4269)))))
-          .format("geoparquet")
-          .load(path)
-          .write
-          .format("geoparquet")
-          .option("geoparquet.version", "2.0.0")
-          .save(output)
-        assert(
-          spark.read
-            .format("geoparquet")
-            .load(output)
-            .selectExpr("ST_SRID(geography)")
-            .head()
-            .getInt(0) == 4269)
-      }
     }
   }
 

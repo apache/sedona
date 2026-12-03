@@ -144,7 +144,7 @@ Sedona 的函数，例如 `ST_AsText` 和 `ST_Buffer`，可以处理这样的列
 
 `GEOGRAPHY` 列会被读取为地理列：在 Spark 4.1 上是 Sedona 的地理类型，在 Spark 4.2 及更高版本上是 Spark 原生地理类型。SRID 按上述规则取自 `crs` 属性，因此没有该属性的列 SRID 为 4326，使用其他地理坐标系（例如 NAD83，即 `EPSG:4269`）的列 SRID 为该坐标系的 SRID。
 
-在 Spark 4.2 及更高版本上，schema 推断对 SRID 4326 返回 `GEOGRAPHY(4326)`，对其他受支持的地理坐标系返回 `GEOGRAPHY(ANY)`。每个值保留原始 SRID，使 PySpark 可以解析推断出的 schema。Sedona 在推断出 `GEOGRAPHY(ANY)` 之前仍会检查各文件的 CRS 是否兼容。
+PySpark 4.2 自带一张空间参考系统表，其中只有 SRID 0、3857 和 4326。仅靠这张表，程序在读取其他 SRID 的原生几何列或地理列（例如 NAD83 地理列）的 schema，或收集其中的行时会失败，并报出 `ST_INVALID_CRS_VALUE` 之类的错误。导入了 `sedona.spark` 的程序没有这个限制：此时 PySpark 会在 Spark 会话的 JVM 中查找表里没有的 SRID。Spark Connect 客户端的进程中没有 JVM，因此这个限制在那里依然存在。要在 Spark Connect 客户端中读取这样的列，请在 schema 中把它声明为 `GEOMETRY(ANY)` 或 `GEOGRAPHY(ANY)` 类型。
 
 有三类 `GEOGRAPHY` 列需要您提供 schema。
 
@@ -167,7 +167,7 @@ schema = StructType([StructField("geography", LegacyGeographyType())])
 df = sedona.read.schema(schema).format("geoparquet").load("/tmp/somewhere")
 ```
 
-第三类是在 Spark 4.2 及更高版本上，各文件声明的 SRID 不一致的列。Sedona 会在推断 schema 时拒绝读取。显式提供 schema，并为该列使用 `GEOGRAPHY(ANY)` 类型即可读取这些文件，每个地理对象保留其所在文件的 SRID：
+第三类是在 Spark 4.2 及更高版本上，各文件声明的 SRID 不一致的列。Spark 原生地理类型的一列只有一个 SRID，因此 Sedona 会在扫描文件之前拒绝读取。在 schema 中为该列使用 `GEOGRAPHY(ANY)` 类型即可读取这些文件，每个地理对象保留其所在文件的 SRID：
 
 ```python
 df = (
@@ -355,8 +355,6 @@ Sedona 必须在写出第一行之前知道 CRS，因此会把第一个几何对
 地理列的行组同样带有地理空间统计信息。Parquet 库没有针对地理列的算法，因此由 Sedona 计算：几何类型，以及以经纬度表示的边界框。该边界框覆盖地理对象在球面上的边，而不仅是顶点。多边形包围极点时，边界框延伸到该极点；跨越 180° 经线时，其 `xmin` 大于 `xmax`，与 Parquet 格式的定义一致。边界框不含 Z 和 M 的范围。把 Parquet 选项 `parquet.column.statistics.enabled` 或 `parquet.column.statistics.enabled#<column_name>` 设为 `false` 即可关闭这些统计信息，与关闭 Parquet 库自身的统计信息相同。加密文件不带这些统计信息。
 
 地理列的 CRS 遵循几何列的规则，`geoparquet.crs` 和 `geoparquet.crs.<column_name>` 同样适用。在 Spark 4.1 上有一点不同：没有 SRID 的地理对象按 OGC:CRS84 写出，文件中没有任何地理对象的列也是如此。
-
-在 Spark 4.2 及更高版本上，GeoParquet 的一列必须使用同一个 CRS，因此写出 `GEOGRAPHY(ANY)` 列会失败。读取 NAD83 地理列并准备写出 GeoParquet 2.0 时，请在读取 schema 中指定固定 CRS：`sedona.read.schema("geography GEOGRAPHY(4269)").format("geoparquet").load("/tmp/input")`。读取器会检查文件的 CRS 是否与显式 schema 一致，并为写入器保留 SRID 4269。
 
 `GEOGRAPHY` 逻辑类型要求使用地理 CRS，经度范围为 -180 到 180，纬度范围为 -90 到 90。Spark 4.1 上 Sedona 自有的地理类型接受任意 SRID 和任意坐标，因此如果地理列的 CRS 是投影 CRS，或者某个地理对象超出上述范围，写入会失败。
 

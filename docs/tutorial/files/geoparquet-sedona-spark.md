@@ -144,7 +144,7 @@ Sedona's functions, such as `ST_AsText` and `ST_Buffer`, accept such a column. S
 
 `GEOGRAPHY` columns are read as geography columns: Sedona's geography type on Spark 4.1, and Spark's native geography type on Spark 4.2 and later. The SRID comes from the `crs` property by the rules above, so a column without one has SRID 4326, and a column in another geographic CRS, such as NAD83 (`EPSG:4269`), has the SRID of that CRS.
 
-On Spark 4.2 and later, schema inference returns `GEOGRAPHY(4326)` for SRID 4326 and `GEOGRAPHY(ANY)` for other supported geographic CRSs. Each value keeps its original SRID. This allows PySpark to parse the inferred schema. Sedona checks that the files have compatible CRSs before inferring `GEOGRAPHY(ANY)`.
+PySpark 4.2 has its own table of spatial reference systems, with SRID 0, 3857 and 4326 only. On its own, it fails with an error such as `ST_INVALID_CRS_VALUE` when a program reads the schema or collects the rows of a native geometry or geography column with another SRID, such as a NAD83 geography column. A program that imports `sedona.spark` does not have this limit: PySpark then looks up the SRIDs that its table lacks in the JVM of the Spark session. A Spark Connect client has no JVM in its process, so the limit stays there. To read such a column from a Spark Connect client, give it the type `GEOMETRY(ANY)` or `GEOGRAPHY(ANY)` in a schema.
 
 Three kinds of `GEOGRAPHY` columns need a schema from you.
 
@@ -167,7 +167,7 @@ schema = StructType([StructField("geography", LegacyGeographyType())])
 df = sedona.read.schema(schema).format("geoparquet").load("/tmp/somewhere")
 ```
 
-The third, on Spark 4.2 and later, is a column for which the files state different SRIDs. Sedona rejects this read during schema inference. An explicit schema with the type `GEOGRAPHY(ANY)` for the column reads them, and each geography keeps the SRID of its file:
+The third, on Spark 4.2 and later, is a column for which the files state different SRIDs. Spark's native geography type names one SRID for a column, so Sedona rejects the read before it scans the files. A schema with the type `GEOGRAPHY(ANY)` for the column reads them, and each geography keeps the SRID of its file:
 
 ```python
 df = (
@@ -360,8 +360,6 @@ A geography column is stored in the `GEOGRAPHY` logical type with spherical edge
 The row groups of a geography column have geospatial statistics as well. The Parquet library has no algorithm for a geography column, so Sedona computes them: the geometry types, and a bounding box in longitude and latitude. The box covers the edges of the geographies on the sphere and not only their vertices. It reaches a pole for a polygon around that pole, and its `xmin` is above its `xmax` when it crosses the antimeridian, as the Parquet format defines. It has no bounds for Z and M. The Parquet options `parquet.column.statistics.enabled` and `parquet.column.statistics.enabled#<column_name>` turn these statistics off with the value `false`, as they do for the statistics of the Parquet library. An encrypted file gets none.
 
 The CRS of a geography column follows the rules of a geometry column, and `geoparquet.crs` and `geoparquet.crs.<column_name>` apply to it as well. There is one difference on Spark 4.1: a geography without an SRID is written as OGC:CRS84, and so is a column without any geography in the file.
-
-On Spark 4.2 and later, a write of `GEOGRAPHY(ANY)` fails because a GeoParquet column requires one CRS. To read a NAD83 geography column for a GeoParquet 2.0 write, supply its fixed CRS in the read schema: `sedona.read.schema("geography GEOGRAPHY(4269)").format("geoparquet").load("/tmp/input")`. The reader checks that the file CRS matches the explicit schema and preserves SRID 4269 for the writer.
 
 The `GEOGRAPHY` logical type takes a geographic CRS, with longitudes from -180 to 180 and latitudes from -90 to 90. Sedona's own geography type on Spark 4.1 takes any SRID and any coordinates, so a write fails for a geography column whose CRS is a projected one, and for a geography outside these bounds.
 
