@@ -42,15 +42,16 @@ import org.geotools.referencing.CRS;
 import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.locationtech.jts.algorithm.Orientation;
+import org.locationtech.jts.algorithm.PointLocation;
+import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
 import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.Location;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
-import org.locationtech.jts.geom.util.GeometryTransformer;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.WKBWriter;
 
@@ -68,10 +69,7 @@ public class RasterPredicates {
    * @return true if the raster intersects the query window
    */
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
-    Geometry rasterGeometry = geometries.getLeft();
-    Geometry queryWindow = geometries.getRight();
-    return rasterGeometry.intersects(queryWindow);
+    return intersects(footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry);
   }
 
   /**
@@ -85,15 +83,23 @@ public class RasterPredicates {
    */
   static boolean intersects(
       Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
+    Boolean ofPoints = comparePoints(rasterFootprint, rasterCRS, geometry, false);
+    if (ofPoints != null) {
+      return ofPoints;
+    }
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry);
     return geometries.getLeft().intersects(geometries.getRight());
   }
 
   public static boolean rsContains(GridCoverage2D raster, Geometry geometry) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
-    Geometry rasterGeometry = geometries.getLeft();
-    Geometry queryWindow = geometries.getRight();
-    return rasterGeometry.contains(queryWindow);
+    Geometry footprint = footprintOf(raster);
+    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
+    Boolean ofPoints = comparePoints(footprint, rasterCRS, geometry, true);
+    if (ofPoints != null) {
+      return ofPoints;
+    }
+    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(footprint, rasterCRS, geometry);
+    return geometries.getLeft().contains(geometries.getRight());
   }
 
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
@@ -302,15 +308,18 @@ public class RasterPredicates {
     return Pair.of(transformedLeft, transformedRight);
   }
 
-  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D raster, Geometry queryWindow) {
-    Geometry rasterGeometry;
+  private static Geometry footprintOf(GridCoverage2D raster) {
     try {
-      rasterGeometry = GeometryFunctions.convexHull(raster);
+      return GeometryFunctions.convexHull(raster);
     } catch (FactoryException | TransformException e) {
       throw new RuntimeException("Failed to calculate the convex hull of the raster", e);
     }
-    return convertCRSIfNeeded(rasterGeometry, raster.getCoordinateReferenceSystem(), queryWindow);
+  }
+
+  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
+      GridCoverage2D raster, Geometry queryWindow) {
+    return convertCRSIfNeeded(
+        footprintOf(raster), raster.getCoordinateReferenceSystem(), queryWindow);
   }
 
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
@@ -330,18 +339,12 @@ public class RasterPredicates {
       return Pair.of(rasterGeometry, queryWindow);
     }
 
-    // A point is compared with the raster in the raster's CRS. The sides of a raster's footprint
-    // are straight there and curved in every other CRS, so the footprint is left as it is, and
-    // the point is the side that is transformed.
-    CoordinateReferenceSystem queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
-    Geometry queryWindowInRasterCRS =
-        transformGeometryToRasterCRS(queryWindow, queryWindowCRS, rasterCRS);
-    if (queryWindowInRasterCRS != null) {
-      return Pair.of(rasterGeometry, queryWindowInRasterCRS);
-    }
-
-    // A line or a polygon, or a point the raster's CRS cannot take. Both sides are transformed to
-    // WGS84 before testing for relationship.
+    // Raster has a non-authoritative CRS, or the CRS of the raster is different from the
+    // CRS of the query window. We'll transform both sides to a common CRS (WGS84) before
+    // testing for relationship. A query window made of points does not come here from
+    // RS_Intersects and RS_Contains, see comparePoints.
+    CoordinateReferenceSystem queryWindowCRS;
+    queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
     Geometry transformedQueryWindow = transformGeometryToWGS84(queryWindow, queryWindowCRS);
 
     // Transform the raster envelope. Here we don't use the envelope transformation method
@@ -367,41 +370,86 @@ public class RasterPredicates {
   private static final double ROUND_TRIP_TOLERANCE = 1e-6;
 
   /**
-   * Transforms a geometry made of points into the CRS of a raster, or finds that the CRS cannot
-   * take it.
+   * How near a side of a raster a point is taken to be on it, as a fraction of the size of its
+   * coordinates, or of 10,000 where they are smaller: 4 micrometres at a northing of 4,000 km. To
+   * that comes twice what the point misses itself by when it goes back to its own CRS and into the
+   * raster's once more, which is a centimetre where the datum changes.
    *
-   * <p><b>Points the CRS has no coordinates for.</b> A projection has coordinates for a part of the
-   * globe only: UTM zone 10 for the longitudes around 123 degrees west, the Mercator projection for
-   * everything but the poles. For a point outside that part GeoTools throws in some cases, and only
-   * when JVM assertions are enabled in most. Otherwise it returns coordinates that mean nothing,
-   * and that can be inside the raster: a point in Siberia gets coordinates inside a tall raster of
-   * UTM zone 10. So every point is transformed back as well, and the geometry is taken to be in the
-   * raster's CRS only when each of its points returns to where it was.
-   *
-   * <p><b>Lines and polygons</b> are not transformed. A side that is straight in the geometry's CRS
-   * is a curve in the raster's, and its two ends do not tell where it runs between them.
-   *
-   * @param geometry the geometry
-   * @param crs the CRS of the geometry
-   * @param rasterCRS the CRS of the raster
-   * @return the geometry in the raster's CRS, or null if it has a line or a polygon in it, or a
-   *     point the raster's CRS has no coordinates for
+   * <p>A transformation is not exact. GeoTools takes the equator to y = -7.08e-10 m in Web
+   * Mercator, so without this a point on the side that two tiles share there would be in the
+   * southern tile and not on the side of the northern one.
    */
-  private static Geometry transformGeometryToRasterCRS(
-      Geometry geometry, CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS) {
-    if (geometry.getDimension() != 0) {
+  private static final double SIDE_TOLERANCE = 1e-12;
+
+  /**
+   * Compares a geometry made of points with a raster in another CRS, point by point.
+   *
+   * <p>A point is transformed into the CRS of the raster and compared with the footprint there,
+   * where the sides of the footprint are straight and are curves in every other CRS. A point that
+   * CRS cannot take is compared in WGS84 with the footprint transformed there, as a line or a
+   * polygon is. So a point is in a raster or not whatever it is collected with.
+   *
+   * @param footprint the footprint of the raster, in its CRS
+   * @param rasterCRS the CRS of the raster
+   * @param geometry the geometry
+   * @param contains whether the raster is asked to contain the geometry, and otherwise to intersect
+   *     it
+   * @return the answer, or null for a geometry that is compared as a whole: one with a line or a
+   *     polygon in it, or one in the CRS of the raster
+   */
+  private static Boolean comparePoints(
+      Geometry footprint,
+      CoordinateReferenceSystem rasterCRS,
+      Geometry geometry,
+      boolean contains) {
+    if (geometry.getDimension() != 0
+        || !(footprint instanceof Polygon)
+        || ((Polygon) footprint).getNumInteriorRing() > 0) {
       return null;
     }
-    // The CRS of a geometry has its longitude first. The CRS of a raster's footprint can have its
-    // latitude first.
-    boolean isLongitudeLatitude =
-        crs instanceof GeographicCRS && CRS.getAxisOrder(crs) == CRS.AxisOrder.EAST_NORTH;
+    if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
+      rasterCRS = DefaultGeographicCRS.WGS84;
+    }
+    int srid = geometry.getSRID() <= 0 ? 4326 : geometry.getSRID();
+    if (isCRSMatchesSRID(rasterCRS, srid)) {
+      return null;
+    }
+    CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
+    IntoRasterCRS intoRasterCRS;
     try {
-      MathTransform transform = CachedCRSTransformFinder.findTransform(crs, rasterCRS);
-      return new IntoRasterCRS(transform, isLongitudeLatitude).transform(geometry);
-    } catch (TransformException | NotInRasterCRSException e) {
+      intoRasterCRS = new IntoRasterCRS(crs, rasterCRS, (Polygon) footprint);
+    } catch (TransformException e) {
       return null;
     }
+
+    Geometry footprintInWGS84 = null;
+    boolean isInside = false;
+    for (Coordinate vertex : geometry.getCoordinates()) {
+      int location = intoRasterCRS.locate(vertex);
+      if (location == Location.NONE) {
+        if (footprintInWGS84 == null) {
+          footprintInWGS84 = transformGeometryToWGS84(footprint, rasterCRS);
+        }
+        Coordinate inWGS84 =
+            transformGeometryToWGS84(geometry.getFactory().createPoint(vertex), crs)
+                .getCoordinate();
+        location =
+            inWGS84 == null
+                ? Location.EXTERIOR
+                : SimplePointInAreaLocator.locate(inWGS84, footprintInWGS84);
+      }
+      if (location == Location.EXTERIOR) {
+        if (contains) {
+          return false;
+        }
+      } else if (!contains) {
+        return true;
+      } else if (location == Location.INTERIOR) {
+        isInside = true;
+      }
+    }
+    // A raster contains points that are in it or on its sides, if one of them is in it.
+    return contains && isInside;
   }
 
   /**
@@ -423,64 +471,140 @@ public class RasterPredicates {
       dx = Math.min(dx, Math.abs(360 - dx)) * Math.cos(Math.toRadians(start.y));
     }
     double dy = Math.abs(returned.y - start.y);
-    double size = Math.max(1, Math.max(Math.abs(start.x), Math.abs(start.y)));
     // False for a coordinate that is not a number as well.
-    return Math.max(Math.abs(dx), dy) <= ROUND_TRIP_TOLERANCE * size;
+    return Math.max(Math.abs(dx), dy) <= ROUND_TRIP_TOLERANCE * sizeOf(start);
   }
 
-  /** Thrown inside {@link IntoRasterCRS} for a point the raster's CRS has no coordinates for. */
-  private static final class NotInRasterCRSException extends RuntimeException {
-    NotInRasterCRSException() {
-      super(null, null, false, false);
-    }
+  private static double sizeOf(Coordinate coordinate) {
+    return Math.max(1, Math.max(Math.abs(coordinate.x), Math.abs(coordinate.y)));
   }
 
   /**
-   * Transforms the points of a geometry into the CRS of a raster, see {@link
-   * #transformGeometryToRasterCRS}. One is made for one geometry.
+   * Finds where a point of another CRS is in the footprint of a raster, in the CRS of the raster.
+   * One is made for one geometry.
+   *
+   * <p><b>Points the CRS has no coordinates for.</b> A projection has coordinates for a part of the
+   * globe only: UTM zone 10 for the longitudes around 123 degrees west, the Mercator projection for
+   * everything but the poles. For a point outside that part GeoTools throws in some cases, and only
+   * when JVM assertions are enabled in most. Otherwise it returns coordinates that mean nothing,
+   * and that can be inside the raster: a point in Siberia gets coordinates inside a tall raster of
+   * UTM zone 10. So every point is transformed back as well, and is taken to be in the raster's CRS
+   * only when it returns to where it was.
    */
-  private static final class IntoRasterCRS extends GeometryTransformer {
+  private static final class IntoRasterCRS {
+    private static final int[] TURNS = {360, -360};
+
     private final MathTransform toRasterCRS;
     private final MathTransform back;
     private final boolean isLongitudeLatitude;
+    /** Which coordinate of the raster's CRS is a longitude: 0, 1, or -1 if none is. */
+    private final int rasterLongitude;
+
+    private final Coordinate[] footprint;
     private final double[] source = new double[2];
     private final double[] target = new double[2];
+    /** Where the last point came back to from the raster's CRS. */
+    private final double[] returned = new double[2];
 
-    IntoRasterCRS(MathTransform toRasterCRS, boolean isLongitudeLatitude)
+    IntoRasterCRS(
+        CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS, Polygon footprint)
         throws TransformException {
-      this.toRasterCRS = toRasterCRS;
+      this.toRasterCRS = CachedCRSTransformFinder.findTransform(crs, rasterCRS);
       this.back = toRasterCRS.inverse();
-      this.isLongitudeLatitude = isLongitudeLatitude;
+      // The CRS of a geometry has its longitude first. The CRS of a raster can have its latitude
+      // first.
+      this.isLongitudeLatitude =
+          crs instanceof GeographicCRS && CRS.getAxisOrder(crs) == CRS.AxisOrder.EAST_NORTH;
+      this.rasterLongitude =
+          !(rasterCRS instanceof GeographicCRS)
+              ? -1
+              : CRS.getAxisOrder(rasterCRS) == CRS.AxisOrder.NORTH_EAST ? 1 : 0;
+      this.footprint = footprint.getExteriorRing().getCoordinates();
     }
 
-    @Override
-    protected CoordinateSequence transformCoordinates(CoordinateSequence coords, Geometry parent) {
-      Coordinate[] vertices = new Coordinate[coords.size()];
-      for (int i = 0; i < vertices.length; i++) {
-        vertices[i] = thereAndBack(coords.getCoordinate(i));
+    /**
+     * @param vertex a point in its own CRS
+     * @return {@link Location#INTERIOR}, {@link Location#BOUNDARY} or {@link Location#EXTERIOR} of
+     *     the footprint, or {@link Location#NONE} for a point the raster's CRS cannot take
+     */
+    int locate(Coordinate vertex) {
+      Coordinate inRasterCRS = transform(vertex, 0);
+      if (inRasterCRS == null) {
+        return Location.NONE;
       }
-      return createCoordinateSequence(vertices);
-    }
-
-    private Coordinate thereAndBack(Coordinate vertex) {
-      Coordinate inRasterCRS = transform(toRasterCRS, vertex);
-      if (!isSamePlace(vertex, transform(back, inRasterCRS), isLongitudeLatitude)) {
-        throw new NotInRasterCRSException();
+      int location = locateInFootprint(inRasterCRS);
+      if (location == Location.EXTERIOR && isLongitudeLatitude) {
+        // A raster can run past the antimeridian of its CRS, as a Web Mercator mosaic from 170 to
+        // 190 degrees east does. A projection that does not take a longitude around the globe
+        // has another place for the point 360 degrees further, and the raster can hold that one.
+        for (int turn : TURNS) {
+          Coordinate copy = transform(vertex, turn);
+          if (copy == null) {
+            continue;
+          }
+          if (copy.distance(inRasterCRS) <= ROUND_TRIP_TOLERANCE * sizeOf(copy)) {
+            break;
+          }
+          location = locateInFootprint(copy);
+          if (location != Location.EXTERIOR) {
+            break;
+          }
+        }
       }
-      return inRasterCRS;
+      return location;
     }
 
-    private Coordinate transform(MathTransform transform, Coordinate coordinate) {
-      source[0] = coordinate.x;
-      source[1] = coordinate.y;
+    /**
+     * @param vertex a point in its own CRS
+     * @param turn degrees to add to its longitude
+     * @return the point in the raster's CRS, or null if that CRS cannot take it
+     */
+    private Coordinate transform(Coordinate vertex, int turn) {
+      source[0] = vertex.x + turn;
+      source[1] = vertex.y;
       try {
-        transform.transform(source, 0, target, 0, 1);
+        toRasterCRS.transform(source, 0, target, 0, 1);
+        // A longitude of the raster's own that is outside -180 to 180 is not where a join looks
+        // for the point: GeoTools takes a Web Mercator x of 26,160,080 m to 235 degrees east.
+        if (rasterLongitude >= 0
+            && (Math.abs(target[rasterLongitude]) > 180
+                || Math.abs(target[1 - rasterLongitude]) > 90)) {
+          return null;
+        }
+        back.transform(target, 0, returned, 0, 1);
       } catch (TransformException | RuntimeException e) {
         // GeoTools has an IllegalArgumentException as well, for a latitude it cannot write into
         // the warning it logs about a coordinate that is out of range.
-        throw new NotInRasterCRSException();
+        return null;
       }
-      return new Coordinate(target[0], target[1]);
+      return isSamePlace(vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude)
+          ? new Coordinate(target[0], target[1])
+          : null;
+    }
+
+    /** Where the point that was transformed last is in the footprint, see SIDE_TOLERANCE. */
+    private int locateInFootprint(Coordinate point) {
+      double size = sizeOf(point);
+      double distance =
+          org.locationtech.jts.algorithm.Distance.pointToSegmentString(point, footprint);
+      if (distance <= ROUND_TRIP_TOLERANCE * size
+          && distance <= SIDE_TOLERANCE * Math.max(1e4, size) + 2 * miss(point)) {
+        return Location.BOUNDARY;
+      }
+      return PointLocation.locateInRing(point, footprint);
+    }
+
+    /**
+     * How far the point that was transformed last is from itself after it has gone back to its own
+     * CRS and into the raster's once more.
+     */
+    private double miss(Coordinate point) {
+      try {
+        toRasterCRS.transform(returned, 0, target, 0, 1);
+      } catch (TransformException | RuntimeException e) {
+        return 0;
+      }
+      return Math.hypot(target[0] - point.x, target[1] - point.y);
     }
   }
 

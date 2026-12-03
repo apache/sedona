@@ -20,6 +20,7 @@ package org.apache.sedona.common.raster;
 
 import java.awt.image.DataBuffer;
 import java.io.IOException;
+import org.apache.sedona.common.FunctionsGeoTools;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -930,6 +931,17 @@ public class RasterPredicatesTest extends RasterTestBase {
         RasterConstructors.makeEmptyRaster(1, "d", 100, 100, 230, 10, 0.1, -0.1, 0, 0, 4326);
     Assert.assertTrue(RasterPredicates.rsIntersects(tile, geometryOf("POINT (235 5)", 4326)));
     Assert.assertFalse(RasterPredicates.rsIntersects(tile, geometryOf("POINT (-125 5)", 4326)));
+
+    // The same place in Web Mercator, at 125 degrees west and at 235 degrees east, 6,000 km past
+    // the end of the usual world. GeoTools takes the second to a longitude of 235. In WGS84, where
+    // a join looks for the point, it is at 125 degrees west, so it is compared there and is not in
+    // the tile, as before.
+    Geometry at125West = geometryOf("POINT (-13914936.35 557305.26)", 3857);
+    Geometry at235East = geometryOf("POINT (26160080.33641929 557305.2572745768)", 3857);
+    for (Geometry point : new Geometry[] {at125West, at235East}) {
+      Assert.assertFalse(RasterPredicates.rsIntersects(tile, point));
+      Assert.assertFalse(RasterPredicates.rsContains(tile, point));
+    }
   }
 
   @Test
@@ -996,5 +1008,163 @@ public class RasterPredicatesTest extends RasterTestBase {
         RasterConstructors.makeEmptyRaster(
             1, "d", 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3031);
     Assert.assertTrue(RasterPredicates.rsIntersects(antarctic, geometryOf("POINT (57 -90)", 4326)));
+  }
+
+  @Test
+  public void testMultipointIsComparedPointByPoint() throws FactoryException, ParseException {
+    // UTM zone 10, 600 km wide and 3,000 km tall. Its northern and southern sides are curves in
+    // longitude and latitude. The first point is 1 km inside the northern side, and north of the
+    // straight line between the northern corners. The second is 2 km south of the southern side,
+    // and north of the line between the southern corners. UTM zone 10 has no coordinates for the
+    // third, which is in Japan and is compared in WGS84 with the quadrilateral through the
+    // corners. Each point is compared where it can be, whatever it is collected with.
+    GridCoverage2D tallUtm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 200000, 6000000, 6000, -30000, 0, 0, 32610);
+    Geometry inside = geometryOf("POINT (-123 54.1391164025)", 4326);
+    Geometry south = geometryOf("POINT (-123 27.10)", 4326);
+    Geometry insideAndJapan = geometryOf("MULTIPOINT ((-123 54.1391164025), (140 36))", 4326);
+    Geometry japanAndInside = geometryOf("MULTIPOINT ((140 36), (-123 54.1391164025))", 4326);
+    Geometry southAndJapan = geometryOf("MULTIPOINT ((-123 27.10), (140 36))", 4326);
+    Geometry japanAndSouth = geometryOf("MULTIPOINT ((140 36), (-123 27.10))", 4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        Assert.assertTrue(RasterPredicates.rsIntersects(tallUtm, inside));
+        Assert.assertFalse(RasterPredicates.rsIntersects(tallUtm, south));
+        // A point in the raster is found with a point the raster's CRS cannot take beside it.
+        for (Geometry both : new Geometry[] {insideAndJapan, japanAndInside}) {
+          Assert.assertTrue(RasterPredicates.rsIntersects(tallUtm, both));
+          Assert.assertTrue(Rasterization.intersects(tallUtm, both));
+          Assert.assertFalse(RasterPredicates.rsContains(tallUtm, both));
+          Assert.assertFalse(RasterPredicates.rsWithin(tallUtm, both));
+        }
+        // And two points outside the raster are not in it together.
+        for (Geometry both : new Geometry[] {southAndJapan, japanAndSouth}) {
+          Assert.assertFalse(RasterPredicates.rsIntersects(tallUtm, both));
+          Assert.assertFalse(Rasterization.intersects(tallUtm, both));
+          Assert.assertFalse(RasterPredicates.rsContains(tallUtm, both));
+        }
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+
+    // A raster holds a multipoint whose points are in it, one in the raster's CRS and one in
+    // WGS84: the second is 22 degrees east of the middle of UTM zone 33.
+    GridCoverage2D wideUtm =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 5800000, 20000, -20000, 0, 0, 32633);
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      Assert.assertTrue(
+          RasterPredicates.rsContains(wideUtm, geometryOf("MULTIPOINT ((16 45), (37 45))", 4326)));
+      Assert.assertFalse(
+          RasterPredicates.rsContains(wideUtm, geometryOf("MULTIPOINT ((16 45), (37 55))", 4326)));
+      Assert.assertTrue(
+          RasterPredicates.rsIntersects(
+              wideUtm, geometryOf("MULTIPOINT ((16 60), (37 45))", 4326)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
+  }
+
+  @Test
+  public void testPointOnTheSideTwoTilesShare() throws FactoryException, ParseException {
+    // Two Web Mercator tiles on either side of the equator. GeoTools takes the latitude zero to
+    // y = -7.08e-10 m, which is south of the side the tiles share by less than a nanometre. A
+    // point that is on a side as nearly as the transformation is exact is on that side: it
+    // intersects both tiles, and neither contains it. The third point is the corner the tiles
+    // share in the west.
+    GridCoverage2D north =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, -500000, 1000000, 3906.25, -3906.25, 0, 0, 3857);
+    GridCoverage2D south =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, -500000, 0, 3906.25, -3906.25, 0, 0, 3857);
+    for (String wkt : new String[] {"POINT (0 0)", "POINT (1 0)", "POINT (-4.491576420597608 0)"}) {
+      for (GridCoverage2D tile : new GridCoverage2D[] {north, south}) {
+        Assert.assertTrue(wkt, RasterPredicates.rsIntersects(tile, geometryOf(wkt, 4326)));
+        Assert.assertFalse(wkt, RasterPredicates.rsContains(tile, geometryOf(wkt, 4326)));
+      }
+    }
+    // A metre from the side a point is in one tile and not in the other.
+    Assert.assertTrue(RasterPredicates.rsContains(north, geometryOf("POINT (0 0.00001)", 4326)));
+    Assert.assertFalse(RasterPredicates.rsIntersects(south, geometryOf("POINT (0 0.00001)", 4326)));
+    Assert.assertTrue(RasterPredicates.rsContains(south, geometryOf("POINT (0 -0.00001)", 4326)));
+    Assert.assertFalse(
+        RasterPredicates.rsIntersects(north, geometryOf("POINT (0 -0.00001)", 4326)));
+    // A raster contains points on its side together with a point inside it, and not on their own.
+    Assert.assertTrue(
+        RasterPredicates.rsContains(north, geometryOf("MULTIPOINT ((0 0), (0 1))", 4326)));
+    Assert.assertFalse(
+        RasterPredicates.rsContains(north, geometryOf("MULTIPOINT ((0 0), (1 0))", 4326)));
+    Assert.assertFalse(
+        RasterPredicates.rsContains(north, geometryOf("MULTIPOINT ((0 0), (0 -1))", 4326)));
+  }
+
+  @Test
+  public void testCornerOfARasterThatWasTransformedToWgs84IsOnItsSide()
+      throws FactoryException, TransformException {
+    // A raster in UTM zone 10 on NAD27. Its corners and the middles of its sides are transformed
+    // to WGS84 as ST_Transform does it. They return a centimetre from where they were, which is
+    // what the change of datum is exact to, and are on the sides of the raster all the same.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 26710);
+    double[][] onTheSides = {
+      {500000, 4060000}, {560000, 4060000}, {560000, 4000000}, {500000, 4000000},
+      {530000, 4060000}, {560000, 4030000}, {530000, 4000000}, {500000, 4030000}
+    };
+    for (double[] place : onTheSides) {
+      Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(place[0], place[1]));
+      Geometry inWgs84 = FunctionsGeoTools.transform(point, "EPSG:26710", "EPSG:4326");
+      inWgs84.setSRID(4326);
+      Assert.assertTrue(point.toText(), RasterPredicates.rsIntersects(raster, inWgs84));
+      Assert.assertFalse(point.toText(), RasterPredicates.rsContains(raster, inWgs84));
+    }
+    // A metre inside a side and a metre outside it.
+    Geometry inside =
+        FunctionsGeoTools.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(500001, 4030000)),
+            "EPSG:26710",
+            "EPSG:4326");
+    inside.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsContains(raster, inside));
+    Geometry outside =
+        FunctionsGeoTools.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(499999, 4030000)),
+            "EPSG:26710",
+            "EPSG:4326");
+    outside.setSRID(4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, outside));
+  }
+
+  @Test
+  public void testRasterThatRunsPastTheAntimeridianOfItsCrs()
+      throws FactoryException, ParseException {
+    // A Web Mercator mosaic from 170 to 190 degrees east and from 40 to 60 degrees north. Its
+    // eastern half is past the end of the usual world, which is at x = 20,037,508 m. A point at
+    // 175 degrees west is in it, 5 degrees past the antimeridian.
+    GridCoverage2D east =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 18924313.43, 8399737.89, 22263.898, -35337.956, 0, 0, 3857);
+    // The same mosaic at the other end of the world, from 190 to 170 degrees west.
+    GridCoverage2D west =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, -21150703.23, 8399737.89, 22263.898, -35337.956, 0, 0, 3857);
+    for (GridCoverage2D mosaic : new GridCoverage2D[] {east, west}) {
+      for (String wkt : new String[] {"POINT (175 50)", "POINT (-175 50)"}) {
+        Assert.assertTrue(wkt, RasterPredicates.rsIntersects(mosaic, geometryOf(wkt, 4326)));
+        Assert.assertTrue(wkt, RasterPredicates.rsContains(mosaic, geometryOf(wkt, 4326)));
+      }
+      for (String wkt : new String[] {"POINT (165 50)", "POINT (-165 50)", "POINT (-175 30)"}) {
+        Assert.assertFalse(wkt, RasterPredicates.rsIntersects(mosaic, geometryOf(wkt, 4326)));
+      }
+      Assert.assertTrue(
+          RasterPredicates.rsContains(
+              mosaic, geometryOf("MULTIPOINT ((175 50), (-175 50))", 4326)));
+    }
   }
 }
