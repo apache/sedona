@@ -543,6 +543,11 @@ public class Constructors {
       if (hole != null) loops.add(hole);
     }
     if (loops.isEmpty()) return null;
+    if (oriented && loops.size() == 1 && loops.get(0).isValid()) {
+      // One ring that is a loop as it stands is the polygon: the builder would make the same of
+      // it. Any other ring goes through the builder.
+      return new S2Polygon(loops.get(0));
+    }
     // Now feed those loops into S2Builder + S2PolygonLayer:
     S2Builder builder = new S2Builder.Builder().build();
     S2PolygonLayer polyLayer = new S2PolygonLayer();

@@ -415,6 +415,21 @@ public class ConstructorsTest {
   }
 
   @Test
+  public void orientedRingThatIsNoLoopHasNoInside() throws Exception {
+    // A ring that runs up a meridian and down it again. It encloses nothing, and it is no loop for
+    // S2, which does not take a vertex twice. Such a ring is an empty polygon, with the orientation
+    // as without it.
+    Geometry upAndDown =
+        org.apache.sedona.common.Constructors.geomFromWKT(
+            "POLYGON ((10 0, 10 5, 10 10, 10 5, 10 0))", 4326);
+    for (boolean oriented : new boolean[] {true, false}) {
+      Geography geography = Constructors.geomToS2Geography(upAndDown, oriented);
+      assertTrue(((PolygonGeography) geography).polygon.isEmpty());
+      assertTrue(geography.region().getRectBound().isEmpty());
+    }
+  }
+
+  @Test
   public void orientedPointsAndLinesAreAsWithoutTheOrientation() throws Exception {
     for (String wkt :
         new String[] {
