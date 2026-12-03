@@ -2710,18 +2710,18 @@ class GeoDataFrame(GeoFrame, pspd.DataFrame):
     ) -> GeoDataFrame:
         """Explode multi-part geometries into separate rows.
 
-        Attribute columns remain alongside every geometry part. The operation
-        uses Sedona's native ``ST_Dump`` expression and remains distributed.
-        Preserving row and part order while rebuilding the distributed index
-        requires a global sort and shuffle.
+        The other columns remain alongside every geometry part, in their order.
+        The operation uses Sedona's native ``ST_Dump`` expression and remains
+        distributed. Preserving row and part order while rebuilding the
+        distributed index requires a global sort and shuffle.
 
         Parameters
         ----------
         column : column label, default None
-            Column to explode. ``None`` selects the active geometry column. As
-            in GeoPandas, selecting any geometry-typed column explodes the
-            active geometry column; selecting a non-geometry column delegates
-            to pandas-on-Spark.
+            Column to explode. ``None`` selects the active geometry column. A
+            geometry column is exploded into its parts, whether it is the
+            active geometry or not, as in GeoPandas 1.2.1 and later; selecting
+            a non-geometry column delegates to pandas-on-Spark.
         ignore_index : bool, default False
             If True, label the result index 0, 1, ..., n - 1 and ignore
             ``index_parts``.
@@ -2773,10 +2773,10 @@ class GeoDataFrame(GeoFrame, pspd.DataFrame):
                 self._geometry_column_name,
             )
 
-        # GeoPandas explodes the active geometry even when ``column`` names a
-        # different geometry-typed column. Preserve that compatibility quirk.
-        geometry_label = self.geometry._column_label
-        geometry_position = self._internal.column_labels.index(geometry_label)
+        # The geometry column that ``column`` names is the one exploded, whether
+        # it is the active geometry or not, and the columns keep their order,
+        # as in GeoPandas 1.2.1 and later.
+        geometry_position = self._internal.column_labels.index(selected._column_label)
         result_internal = expand_geometry_column(
             self._internal,
             geometry_position=geometry_position,
@@ -2784,20 +2784,6 @@ class GeoDataFrame(GeoFrame, pspd.DataFrame):
             ignore_index=ignore_index,
             index_parts=index_parts,
             temp_prefix="frame_explode",
-        )
-        # GeoPandas rebuilds a geometry explode by dropping the active column
-        # and adding it back after the attributes, so keep that output order.
-        data_order = [
-            position
-            for position in range(len(result_internal.column_labels))
-            if position != geometry_position
-        ] + [geometry_position]
-        result_internal = result_internal.copy(
-            column_labels=[result_internal.column_labels[i] for i in data_order],
-            data_spark_columns=[
-                result_internal.data_spark_columns[i] for i in data_order
-            ],
-            data_fields=[result_internal.data_fields[i] for i in data_order],
         )
         return _as_geodataframe_with_geometry(
             PandasOnSparkDataFrame(result_internal),
