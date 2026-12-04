@@ -144,6 +144,8 @@ Sedona's functions, such as `ST_AsText` and `ST_Buffer`, accept such a column. S
 
 `GEOGRAPHY` columns are read as geography columns: Sedona's geography type on Spark 4.1, and Spark's native geography type on Spark 4.2 and later. The SRID comes from the `crs` property by the rules above, so a column without one has SRID 4326, and a column in another geographic CRS, such as NAD83 (`EPSG:4269`), has the SRID of that CRS.
 
+PySpark 4.2 has its own table of spatial reference systems, with SRID 0, 3857 and 4326 only. On its own, it fails with an error such as `ST_INVALID_CRS_VALUE` when a program reads the schema or collects the rows of a native geometry or geography column with another SRID, such as a NAD83 geography column. A program that imports `sedona.spark` does not have this limit: PySpark then looks up the SRIDs that its table lacks in the JVM of the Spark session. A Spark Connect client has no JVM in its process, so the limit stays there. To read such a column from a Spark Connect client, give it the type `GEOMETRY(ANY)` or `GEOGRAPHY(ANY)` in a schema.
+
 Three kinds of `GEOGRAPHY` columns need a schema from you.
 
 The first is a column whose edges follow an algorithm other than `spherical`, which is `vincenty`, `thomas`, `andoyer` or `karney`. Sedona computes on a sphere, so it rejects the column. A schema in which the column is binary returns its WKB:

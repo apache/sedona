@@ -129,6 +129,59 @@ USES_NATIVE_SPATIAL_TYPES = tuple(
     int(part) for part in pyspark.__version__.split(".")[:2]
 ) >= (4, 2)
 
+
+def _use_spatial_reference_systems_of_jvm():
+    """Let PySpark's spatial types take every SRID that the JVM of the session takes.
+
+    PySpark 4.2 keeps its own table of spatial reference systems, which has SRID 0, 3857
+    and 4326, while the JVM has the EPSG and ESRI systems of PROJ. PySpark therefore fails
+    to parse the schema of a column such as ``GEOGRAPHY(4269)``, which the JVM states as
+    ``geography(OGC:CRS83, SPHERICAL)``, and rejects ``GeographyType(4269)``. With this,
+    PySpark looks up a system that its table lacks in the JVM of the active Spark context.
+    Nothing changes in a process without one, such as a Spark Connect client.
+    """
+    try:
+        from py4j.protocol import Py4JError
+        from pyspark import SparkContext
+        from pyspark.sql.geo_utils import (
+            SpatialReferenceSystemCache,
+            SpatialReferenceSystemInformation,
+        )
+    except ImportError:  # a Spark Connect client, which has no JVM
+        return
+
+    class JvmSpatialReferenceSystemCache(SpatialReferenceSystemCache):
+        def __init__(self):
+            super().__init__()
+            self._from_jvm = {}
+
+        def get_srs_by_srid(self, srid):
+            return super().get_srs_by_srid(srid) or self._jvm_srs(srid)
+
+        def get_srs_by_string_id(self, string_id):
+            return super().get_srs_by_string_id(string_id) or self._jvm_srs(string_id)
+
+        def _jvm_srs(self, key):
+            if key not in self._from_jvm:
+                context = SparkContext._active_spark_context
+                if context is None or context._jvm is None:
+                    return None
+                jvm_types = context._jvm.org.apache.spark.sql.internal.types
+                try:
+                    registry = jvm_types.SpatialReferenceSystemCache.getInstance()
+                    srs = registry.getSrsInfo(key)
+                except (Py4JError, TypeError):  # no such registry, or no such key type
+                    return None
+                if srs is None:
+                    return None
+                self._from_jvm[key] = SpatialReferenceSystemInformation(
+                    srs.srid(), srs.stringId(), srs.isGeographic()
+                )
+            return self._from_jvm[key]
+
+    SpatialReferenceSystemCache._instance = JvmSpatialReferenceSystemCache()
+
+
 if USES_NATIVE_SPATIAL_TYPES:
 
     class LegacyGeometryType(GeometryType):
@@ -138,6 +191,8 @@ if USES_NATIVE_SPATIAL_TYPES:
         """Explicit Sedona geography UDT for native Spark schema resolution."""
 
     from pyspark.sql.types import GeographyType, GeometryType
+
+    _use_spatial_reference_systems_of_jvm()
 else:
     # Older Spark requires each value's registered __UDT__ to equal its schema.
     LegacyGeometryType = GeometryType
@@ -194,8 +249,9 @@ def to_spark_geography(geometry):
 
     An unset Shapely SRID (0) becomes Spark geography's default 4326 on 4.2+.
     Other SRIDs are preserved for Spark's JVM boundary to validate. Older
-    runtimes retain Sedona's Geography wrapper and SRID. Use an ANY schema
-    where PySpark's CRS mapping cannot represent a supported non-default SRID.
+    runtimes retain Sedona's Geography wrapper and SRID. A schema that names
+    another SRID, such as ``GeographyType(4269)``, takes a Spark session in
+    this process. Use an ANY schema in a Spark Connect client.
     This conversion does not change Sedona's S2 computation semantics.
     """
     if geometry is None:

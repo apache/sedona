@@ -157,6 +157,101 @@ def test_native_geography(spark, mode):
         raise AssertionError("Native geography accepted projected EPSG3857")
 
 
+@pytest.mark.parametrize("srid", [4326, 4269, 4258])
+@pytest.mark.parametrize("writer", ["parquet", "geoparquet"])
+@pytest.mark.parametrize("merge_schema", [False, True])
+def test_geoparquet_geography_schema(spark, tmp_path, srid, writer, merge_schema):
+    path = str(tmp_path / "geography")
+    source = spark.sql(f"SELECT ST_GeogFromWKT('POINT (1 2)', {srid}) AS geography")
+    source.write.format(writer).option("geoparquet.version", "2.0.0").save(path)
+
+    result = (
+        spark.read.format("geoparquet").option("mergeSchema", merge_schema).load(path)
+    )
+    # The type of the column names the SRID of the files. The JVM states it as the name of
+    # a CRS, and PySpark's own table has that name for SRID 4326 only.
+    assert result.schema["geography"].dataType == T.GeographyType(srid)
+    value = result.collect()[0].geography
+    assert isinstance(value, T.Geography)
+    assert value.getSrid() == srid
+    assert_shape(value, shapely.set_srid(Point(1, 2), srid))
+    assert result.selectExpr("ST_AsEWKT(geography)").first()[0] == (
+        f"SRID={srid}; POINT (1 2)"
+    )
+
+
+def test_geoparquet_nested_geography_schema(spark, tmp_path):
+    path = str(tmp_path / "nested_geography")
+    spark.sql(
+        "SELECT named_struct('items', array(ST_GeogFromWKT('POINT (1 2)', 4269))) AS holder"
+    ).write.parquet(path)
+    result = spark.read.format("geoparquet").load(path)
+    assert result.schema["holder"].dataType["items"].dataType.elementType == (
+        T.GeographyType(4269)
+    )
+    assert_shape(
+        result.collect()[0].holder.items[0], shapely.set_srid(Point(1, 2), 4269)
+    )
+
+
+@pytest.mark.parametrize("writer", ["parquet", "geoparquet"])
+def test_geoparquet_geography_copy(spark, tmp_path, writer):
+    # A copy keeps the type that the read inferred, and both writers need one SRID in it
+    source_path = str(tmp_path / "source")
+    output_path = str(tmp_path / "output")
+    spark.sql("SELECT ST_GeogFromWKT('POINT (1 2)', 4269) AS geography").write.parquet(
+        source_path
+    )
+    source = spark.read.format("geoparquet").load(source_path)
+    source.write.format(writer).option("geoparquet.version", "2.0.0").save(output_path)
+    result = spark.read.format("geoparquet").load(output_path)
+    assert result.schema == source.schema
+    assert result.schema["geography"].dataType == T.GeographyType(4269)
+    assert_shape(result.collect()[0].geography, shapely.set_srid(Point(1, 2), 4269))
+
+
+@pytest.mark.parametrize("version", ["1.1.0", "2.0.0"])
+def test_geoparquet_geometry_schema(spark, tmp_path, version):
+    # A geometry column in a projected CRS, which PySpark's own table does not have either
+    path = str(tmp_path / "geometry")
+    source = spark.sql("SELECT ST_GeomFromWKT('POINT (1 2)', 32610) AS geometry")
+    source.write.format("geoparquet").option("geoparquet.version", version).save(path)
+    result = spark.read.format("geoparquet").load(path)
+    assert result.schema["geometry"].dataType == T.GeometryType(32610)
+    value = result.collect()[0].geometry
+    assert isinstance(value, T.Geometry)
+    assert_shape(value, shapely.set_srid(Point(1, 2), 32610))
+
+
+def test_spatial_types_of_registered_srids(spark, mode):
+    # PySpark's own table has SRID 0, 3857 and 4326. The rest is looked up in the JVM.
+    nad83 = T.GeographyType(4269)
+    assert (nad83.srid, nad83.jsonValue()) == (4269, "geography(OGC:CRS83, SPHERICAL)")
+    schema = T.StructType([T.StructField("g", nad83)])
+    assert T.StructType.fromJson(json.loads(schema.json())) == schema
+    utm = T.GeometryType(32610)
+    assert (utm.srid, utm.jsonValue()) == (32610, "geometry(EPSG:32610)")
+    # A geography takes a geographic CRS only, and neither type takes an SRID without a CRS
+    for rejected in (lambda: T.GeographyType(32610), lambda: T.GeometryType(999999)):
+        with pytest.raises(Exception, match="ST_INVALID_SRID_VALUE"):
+            rejected()
+
+    value = types.to_spark_geography(shapely.set_srid(Point(1, 2), 4269))
+    frame = spark.createDataFrame([(value,)], schema)
+    assert frame.schema == schema
+    assert_shape(frame.collect()[0].g, shapely.set_srid(Point(1, 2), 4269))
+
+
+def test_spatial_types_without_jvm(spark, monkeypatch):
+    # A process without a JVM, such as a Spark Connect client, has PySpark's own table only
+    from pyspark import SparkContext
+
+    monkeypatch.setattr(SparkContext, "_active_spark_context", None)
+    assert T.GeographyType(4326).jsonValue() == "geography(OGC:CRS84, SPHERICAL)"
+    with pytest.raises(Exception, match="ST_INVALID_SRID_VALUE"):
+        T.GeographyType(4267)
+
+
 def test_builtin_wrappers(spark, mode):
     wkb = shapely.to_wkb(Point(1, 2), flavor="iso")
     frame = spark.createDataFrame(

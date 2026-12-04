@@ -144,6 +144,8 @@ Sedona 的函数，例如 `ST_AsText` 和 `ST_Buffer`，可以处理这样的列
 
 `GEOGRAPHY` 列会被读取为地理列：在 Spark 4.1 上是 Sedona 的地理类型，在 Spark 4.2 及更高版本上是 Spark 原生地理类型。SRID 按上述规则取自 `crs` 属性，因此没有该属性的列 SRID 为 4326，使用其他地理坐标系（例如 NAD83，即 `EPSG:4269`）的列 SRID 为该坐标系的 SRID。
 
+PySpark 4.2 自带一张空间参考系统表，其中只有 SRID 0、3857 和 4326。仅靠这张表，程序在读取其他 SRID 的原生几何列或地理列（例如 NAD83 地理列）的 schema，或收集其中的行时会失败，并报出 `ST_INVALID_CRS_VALUE` 之类的错误。导入了 `sedona.spark` 的程序没有这个限制：此时 PySpark 会在 Spark 会话的 JVM 中查找表里没有的 SRID。Spark Connect 客户端的进程中没有 JVM，因此这个限制在那里依然存在。要在 Spark Connect 客户端中读取这样的列，请在 schema 中把它声明为 `GEOMETRY(ANY)` 或 `GEOGRAPHY(ANY)` 类型。
+
 有三类 `GEOGRAPHY` 列需要您提供 schema。
 
 第一类是边的插值算法不是 `spherical` 的列，即 `vincenty`、`thomas`、`andoyer` 或 `karney`。Sedona 在球面上计算，因此会拒绝这样的列。在 schema 中把该列声明为二进制类型，即可读出它的 WKB：
