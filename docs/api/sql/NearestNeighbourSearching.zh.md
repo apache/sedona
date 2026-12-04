@@ -24,15 +24,19 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 
 简介：用于在空间数据集中查找一个点或区域的 k 个最近邻的连接操作。
 
-格式：`ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)`
+格式：
 
-其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。use_spheroid 是一个布尔值，决定是否使用椭球距离。
+`ST_KNN(R: Table, S: Table, k: Integer)`
+
+`ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)`
+
+`ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean, include_tie_breakers: Boolean)`
+
+其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。use_spheroid 是一个布尔值，决定是否使用椭球距离。include_tie_breakers 是一个布尔值，决定是否返回并列的结果，详见[并列](#ties)。
 
 查询侧表包含用于在对象侧表中查找 k 近邻的几何对象。
 
 当查询数据或对象数据中存在非点几何（其他几何类型）时，会取每个几何对象的质心。
-
-当距离上出现并列时，只有在下面的 sedona 配置被设置为 true 时，结果才会包含所有并列的几何对象：
 
 **关于内连接的说明：**
 
@@ -40,13 +44,33 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 - 它只返回那些至少存在一个在 k 近邻范围内的匹配邻居的对。
 - 如果某个查询点没有有效邻居（例如 k 设得太大），它会被从结果中排除。
 
+### 并列 { #ties }
+
+可能有多个对象与查询几何对象的距离恰好等于它到第 k 个最近邻的距离。默认情况下，连接返回 `k` 个邻居，不包含其余并列的对象。当 `include_tie_breakers` 为 `true` 时，结果包含所有并列的对象，因此一个查询几何对象的邻居可能多于 `k` 个。当它为 `false` 时，结果最多包含 `k` 个邻居。
+
+SQL 示例：
+
+```sql
+SELECT *
+FROM queries JOIN objects
+ON ST_KNN(queries.geom, objects.geom, 3, false, true)
+```
+
+`include_tie_breakers` 必须是常量 `true` 或 `false`。该参数自 `v2.0.0` 起可用。
+
+调用 `ST_KNN` 时如果没有给出 `include_tie_breakers`，则由下面的 sedona 配置决定。该配置在未设置时为 `false`：
+
 ```
 spark.sedona.join.knn.includeTieBreakers=true
 ```
 
 ### Geography 上的 ST_KNN
 
-格式：`ST_KNN(R: Geography, S: Geography, k: Integer)`
+格式：
+
+`ST_KNN(R: Geography, S: Geography, k: Integer)`
+
+`ST_KNN(R: Geography, S: Geography, k: Integer, include_tie_breakers: Boolean)`
 
 起始版本：`v2.0.0`
 
@@ -54,15 +78,18 @@ spark.sedona.join.knn.includeTieBreakers=true
 
 邻居按 [ST_Distance](geography/Geography-Functions/ST_Distance.md) 对两个 geography 返回的距离排序，即两者在球面上的最短距离，单位为米。由此带来三点不同：
 
-- 没有 `use_spheroid` 参数。Geography 始终在球面上度量，因此只有三参数形式接受 geography。
+- 没有 `use_spheroid` 参数，因为 geography 始终在球面上度量。因此对 geography 来说 `include_tie_breakers` 是第四个参数，而对 geometry 来说它是第五个参数。五参数形式不接受 geography。
 - 线和面不会被替换为质心。到一个面的距离是到该面上最近点的距离；当查询对象位于面内时，距离为零。
 - 跨越反子午线（±180° 经线）以及极点附近的邻居都能被正确找到。
 
 两个参数都必须是 geography。如果要把 geography 与 geometry 连接，请先用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换 geometry。
 
+!!!note
+    第四个参数对 geometry 表示 `use_spheroid`，对 geography 表示 `include_tie_breakers`。把查询从 geometry 列改为 geography 列时，请检查这个参数。
+
 Geography 上的 `ST_KNN` 连接以广播连接的方式执行，因此其中一侧必须能放入内存。两侧都可以被广播。请给较小的一侧加上广播提示，或者把 `sedona.join.autoBroadcastJoinThreshold` 设置得足够大，让 Sedona 自动广播它。如果两侧都没有被广播，查询规划会报错。仅支持内连接。
 
-本页的其他规则同样适用于 geography：NULL 和空的 geography 会被跳过；只有当 `spark.sedona.join.knn.includeTieBreakers` 为 `true` 时才返回并列的结果；`ON` 中经优化后仍保留在连接条件里的其他谓词作用于 `ST_KNN` 已选出的邻居。
+本页的其他规则同样适用于 geography：NULL 和空的 geography 会被跳过；只有当 `include_tie_breakers` 为 `true`，或者没有给出该参数且 `spark.sedona.join.knn.includeTieBreakers` 为 `true` 时，才返回[并列](#ties)的结果；`ON` 中经优化后仍保留在连接条件里的其他谓词作用于 `ST_KNN` 已选出的邻居。
 
 SQL 示例：
 

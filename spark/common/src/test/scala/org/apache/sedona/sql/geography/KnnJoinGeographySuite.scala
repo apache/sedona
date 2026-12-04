@@ -109,6 +109,15 @@ class KnnJoinGeographySuite extends TestBaseScala {
 
   private val knn3 = expr("ST_KNN(qgeog, ogeog, 3)")
 
+  // Object 14 is the nearest to the query, and objects 10, 11 and 12 are tied for second place.
+  private val tieQueries = Seq((1, "POINT(0 0)"))
+  private val tieObjects = Seq(
+    (10, "POINT(1 0)"),
+    (11, "POINT(1 0)"),
+    (12, "POINT(1 0)"),
+    (13, "POINT(3 0)"),
+    (14, "POINT(0.5 0)"))
+
   describe("ST_KNN(geography, geography, k) broadcast join planning") {
 
     it("plans a geography KNN join that broadcasts the object side") {
@@ -188,12 +197,13 @@ class KnnJoinGeographySuite extends TestBaseScala {
       assert(exception.getMessage.contains("ST_KNN on geography supports inner joins only"))
     }
 
-    it("rejects ST_KNN(geog, geog, k, useSpheroid) at analysis time") {
-      // Spherical ranking is the definition for geography, so there is no 4-argument overload.
+    it("rejects ST_KNN(geog, geog, k, useSpheroid, includeTieBreakers) at analysis time") {
+      // Spherical ranking is the definition for geography, so no overload takes use_spheroid:
+      // the fourth argument is include_tie_breakers and the 5-argument form is geometry-only.
       val queries = queriesDf(randomPoints(10, 1))
       val objects = objectsDf(randomPoints(20, 2))
       val message = analysisFailure {
-        queries.join(broadcast(objects), expr("ST_KNN(qgeog, ogeog, 3, true)"))
+        queries.join(broadcast(objects), expr("ST_KNN(qgeog, ogeog, 3, true, true)"))
       }
       assert(message.contains("st_knn"), message)
       assert(
@@ -378,6 +388,41 @@ class KnnJoinGeographySuite extends TestBaseScala {
               (13, "POINT(3 0)"),
               (14, "POINT(0.5 0)")))
           val joined = join(queries, objects, expr("ST_KNN(qgeog, ogeog, 2)"))
+          assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
+        }
+      }
+
+      it("returns all neighbours tied at the k-th distance when include_tie_breakers is true") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+          val joined =
+            join(
+              queriesDf(tieQueries),
+              objectsDf(tieObjects),
+              expr("ST_KNN(qgeog, ogeog, 2, true)"))
+          assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
+        }
+      }
+
+      it("returns exactly k neighbours when include_tie_breakers is false") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "true")) {
+          val joined =
+            join(
+              queriesDf(tieQueries),
+              objectsDf(tieObjects),
+              expr("ST_KNN(qgeog, ogeog, 2, false)"))
+          val result = pairs(joined)
+          assert(result.size === 2, result)
+          assert(result.contains((1, 14)), result)
+          assert(result.forall { case (_, oid) => oid == 14 || oid <= 12 }, result)
+        }
+      }
+
+      it("supports include_tie_breakers in the DataFrame API") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+          val joined = join(
+            queriesDf(tieQueries),
+            objectsDf(tieObjects),
+            ST_KNN(col("qgeog"), col("ogeog"), lit(2), lit(true)))
           assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
         }
       }

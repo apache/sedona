@@ -98,4 +98,18 @@ object st_predicates {
     wrapExpression[ST_KNN](a, b, distance, useSphere)
   def ST_KNN(a: String, b: String, distance: Double, useSphere: Boolean): Column =
     wrapExpression[ST_KNN](a, b, distance, useSphere)
+  def ST_KNN(
+      a: Column,
+      b: Column,
+      distance: Column,
+      useSphere: Column,
+      includeTieBreakers: Column): Column =
+    wrapExpression[ST_KNN](a, b, distance, useSphere, includeTieBreakers)
+  def ST_KNN(
+      a: String,
+      b: String,
+      distance: Double,
+      useSphere: Boolean,
+      includeTieBreakers: Boolean): Column =
+    wrapExpression[ST_KNN](a, b, distance, useSphere, includeTieBreakers)
 }
