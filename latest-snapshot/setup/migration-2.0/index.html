@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5966,6 +5965,17 @@ so queries that use it fail until rewritten:</p>
   <code>allTouched</code>.</li>
 </ul>
 </li>
+<li><strong><code>RS_Intersects</code>, <code>RS_Contains</code> and <code>RS_Within</code> compare a raster and a point in the raster's
+  CRS</strong> when the two are in different CRSs. They used to transform both to WGS84, where a raster
+  was the quadrilateral through its four corners. The sides of a raster are curves in longitude
+  and latitude, so results change for points near the sides of a raster in a conic, azimuthal or
+  polar projection, and a point inside a raster around a pole is now found. So are the points in
+  a projected raster wider than 180 degrees of longitude, such as a Web Mercator raster of the
+  whole world, which was taken for a raster across the antimeridian. Results for a smaller raster
+  in a UTM zone or in Web Mercator change little or not at all. A join on one of these predicates
+  used to return nothing for most of a raster around a pole or wider than 180 degrees, and now
+  returns the points in all of it. A line or a polygon is still compared with a raster in WGS84.
+  See <a href="../../api/sql/Raster-Predicates/RS_Intersects/">RS_Intersects</a>.</li>
 <li><strong><code>RS_Resample</code> and <code>RS_ReprojectMatch</code></strong> raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.</li>
 <li><strong><code>RS_SetBandNoDataValue(raster, band, NULL)</code></strong> now removes that band's no-data value from
@@ -6001,7 +6011,7 @@ so queries that use it fail until rewritten:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 06:31:36 UTC">December 1, 2026 06:31:36</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 4, 2026 05:48:52 UTC">December 4, 2026 05:48:52</span>
   </span>
 
     
