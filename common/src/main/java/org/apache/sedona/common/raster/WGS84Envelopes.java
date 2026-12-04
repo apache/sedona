@@ -18,7 +18,6 @@
  */
 package org.apache.sedona.common.raster;
 
-import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
 import java.util.Arrays;
@@ -46,7 +45,8 @@ import org.locationtech.jts.geom.Polygon;
 
 /**
  * The area in WGS84 that a raster or a geometry in any CRS lies in: one box, or two for an area
- * across the antimeridian. A join on a raster predicate finds its pairs by these areas.
+ * across the antimeridian. A join on a raster predicate finds its pairs by these areas, and the
+ * predicates ask them whether a raster and a geometry are apart.
  *
  * <p>In a projected CRS the area is the bounding rectangle of a {@link Geography} made of points
  * along the outline, which is what {@code ST_Envelope} gives a geography.
@@ -120,12 +120,6 @@ public final class WGS84Envelopes {
       bound = S2LatLngRect.full();
     }
 
-    // The predicates read a footprint wider than half of all longitudes as one across the
-    // antimeridian and accept geometries on the other side of the globe. A join has to return what
-    // they accept, so such an outline has every longitude.
-    if (bound.lng().getLength() > Math.PI) {
-      bound = new S2LatLngRect(bound.lat(), S1Interval.full());
-    }
     bound =
         bound.expanded(
             S2LatLng.fromRadians(
@@ -156,8 +150,8 @@ public final class WGS84Envelopes {
   /**
    * The envelope in WGS84 of an outline in longitude and latitude on another datum, from points
    * along it: the shift between two datums is another in every place. The way to WGS84 counts
-   * longitudes from -180 to 180, so an outline across 180 degrees comes out in two parts, which the
-   * predicates read as what is between them, and it has every longitude. So has an outline within a
+   * longitudes from -180 to 180, so an outline across 180 degrees comes out in two parts with an
+   * envelope around what is between them, and it has every longitude. So has an outline within a
    * degree of a pole, up to the pole: the poles of two datums are a few hundred metres apart.
    */
   private static Envelope onAnotherDatum(Geometry shape, MathTransform transform)

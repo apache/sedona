@@ -37,6 +37,7 @@ import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
+import org.geotools.referencing.operation.projection.MapProjection;
 import org.junit.Test;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.ParseException;
@@ -630,6 +631,142 @@ public class RasterBandEditorsTest extends RasterTestBase {
             Constructors.geomFromWKT("POINT (250500 5050500)", 32610), "EPSG:32610", "EPSG:4326");
     inside.setSRID(4326);
     assertNotNull(RasterBandEditors.clip(raster, 1, inside, false, -9999, false, true));
+  }
+
+  @Test
+  public void testClipOfATileSelectsWhatTheClipOfItsParentSelects()
+      throws FactoryException, TransformException, ParseException {
+    // A line of 100 km in UTM zone 10 and a raster in longitude and latitude. RS_Clip moves the
+    // two ends of the line into the raster's CRS and selects the pixels on the straight line
+    // between them. The line itself is a curve there, 190 m north of that straight line. The
+    // raster has pixels of 174 m. Its lower half has the straight line in the middle of its first
+    // row and the curve above it, in the upper half. Clipped on its own, the lower half has the
+    // pixels it has when the whole raster is clipped.
+    Geometry line = Constructors.geomFromWKT("LINESTRING (450000 5000000, 550000 5000000)", 32610);
+    double latitude =
+        FunctionsGeoTools.transform(line, "EPSG:32610", "EPSG:4326").getCoordinates()[0].y;
+    int width = 256;
+    double pixel = 0.4 / width;
+    double top = latitude + 0.5 * pixel;
+    double[] ones = new double[width * 512];
+    Arrays.fill(ones, 1);
+    GridCoverage2D parent =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            512,
+            -123.2,
+            top + 256 * pixel,
+            pixel,
+            -pixel,
+            0,
+            0,
+            4326,
+            new double[][] {ones});
+    GridCoverage2D tile =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            256,
+            -123.2,
+            top,
+            pixel,
+            -pixel,
+            0,
+            0,
+            4326,
+            new double[][] {Arrays.copyOf(ones, width * 256)});
+
+    for (boolean allTouched : new boolean[] {false, true}) {
+      GridCoverage2D ofParent =
+          RasterBandEditors.clip(parent, 1, line, allTouched, -9999, false, true);
+      GridCoverage2D ofTile = RasterBandEditors.clip(tile, 1, line, allTouched, -9999, false, true);
+      assertNotNull(ofTile);
+      double[] lowerHalf =
+          Arrays.copyOfRange(MapAlgebra.bandAsArray(ofParent, 1), width * 256, width * 512);
+      assertArrayEquals(lowerHalf, MapAlgebra.bandAsArray(ofTile, 1), 0);
+      assertEquals(width, Arrays.stream(lowerHalf).filter(value -> value == 1).count());
+    }
+  }
+
+  @Test
+  public void testClipOfATileWithAGeometryThatReachesFarFromIt()
+      throws FactoryException, TransformException, ParseException {
+    // A line along the latitude of 45 degrees and a raster of UTM zone 10 with pixels of 10 m.
+    // RS_Clip selects the pixels on the straight line between the two ends of the line, in the
+    // 18th row from the bottom of the tile. The line itself is a curve there, 175 m south of that
+    // straight line: 2 m below the tile, in the one row more that the parent has. A geometry that
+    // has this line and reaches Carolina as well, which UTM zone 10 has no coordinates for, selects
+    // the same pixels of the tile, whether the tile is clipped on its own or with its parent.
+    double ofTheLine =
+        FunctionsGeoTools.transform(
+                Constructors.geomFromWKT("POINT (-123 45)", 4326), "EPSG:4326", "EPSG:32610")
+            .getCoordinate()
+            .y;
+    int width = 256;
+    double pixel = 10;
+    double top = ofTheLine + 2 + 256 * pixel;
+    double[] ones = new double[width * 257];
+    Arrays.fill(ones, 1);
+    GridCoverage2D parent =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            257,
+            500000 - 128 * pixel,
+            top,
+            pixel,
+            -pixel,
+            0,
+            0,
+            32610,
+            new double[][] {ones});
+    GridCoverage2D tile =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            256,
+            500000 - 128 * pixel,
+            top,
+            pixel,
+            -pixel,
+            0,
+            0,
+            32610,
+            new double[][] {Arrays.copyOf(ones, width * 256)});
+    String[] geometries = {
+      "LINESTRING (-123.6 45, -122.4 45)",
+      "MULTILINESTRING ((-123.6 45, -122.4 45), (-80 35, -79 35.5))",
+      "MULTILINESTRING ((-80 35, -79 35.5), (-123.6 45, -122.4 45))",
+      "LINESTRING (-123.6 45, -122.4 45, -79 35.5)",
+      "LINESTRING (-79 35.5, -123.6 45, -122.4 45)"
+    };
+
+    // Spark runs without JVM assertions, and GeoTools then gives a place far from a UTM zone
+    // coordinates that mean nothing, where it throws with them.
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      for (String wkt : geometries) {
+        Geometry geometry = Constructors.geomFromWKT(wkt, 4326);
+        for (boolean allTouched : new boolean[] {false, true}) {
+          GridCoverage2D ofParent =
+              RasterBandEditors.clip(parent, 1, geometry, allTouched, -9999, false, true);
+          GridCoverage2D ofTile =
+              RasterBandEditors.clip(tile, 1, geometry, allTouched, -9999, false, true);
+          assertNotNull(wkt, ofTile);
+          double[] rowsOfTheTile = Arrays.copyOf(MapAlgebra.bandAsArray(ofParent, 1), width * 256);
+          assertArrayEquals(wkt, rowsOfTheTile, MapAlgebra.bandAsArray(ofTile, 1), 0);
+          assertEquals(wkt, width, Arrays.stream(rowsOfTheTile).filter(v -> v == 1).count());
+        }
+      }
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
   }
 
   @Test

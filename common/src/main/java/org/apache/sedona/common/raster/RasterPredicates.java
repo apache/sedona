@@ -43,8 +43,14 @@ import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.PointLocation;
+import org.locationtech.jts.algorithm.RectangleLineIntersector;
 import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
+import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateArrays;
+import org.locationtech.jts.geom.CoordinateList;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.LineString;
@@ -52,28 +58,35 @@ import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Location;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.util.GeometryTransformer;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.WKBWriter;
 
 public class RasterPredicates {
   /**
    * Test if a raster intersects a query window. A raster or a query window without a CRS is taken
-   * to be in WGS84. If the two are in different CRSs, a point or a multipoint is transformed into
-   * the CRS of the raster and tested against the raster's footprint there. A line or a polygon, or
-   * a point the raster's CRS cannot take, and the footprint are both transformed to WGS84 and
-   * tested there. Please note that the CRS transformation will be lenient, which means that the
-   * transformation may not be accurate.
+   * to be in WGS84. If the two are in different CRSs, the query window is drawn in the CRS of the
+   * raster, with its sides cut into pieces where they are curves there, and tested against the
+   * raster's footprint there. If the raster's CRS cannot take the query window, the query window
+   * and the footprint are both transformed to WGS84 and tested there. Please note that the CRS
+   * transformation will be lenient, which means that the transformation may not be accurate.
    *
    * @param raster the raster
    * @param geometry the query window
    * @return true if the raster intersects the query window
    */
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
-    return intersects(footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry);
+    return intersects(
+        footprintOf(raster),
+        raster.getCoordinateReferenceSystem(),
+        geometry,
+        Drawing.TO_A_VERTEX_INSIDE);
   }
 
   /**
-   * {@link #rsIntersects(GridCoverage2D, Geometry)} for a raster given by its footprint and its
+   * Whether a geometry intersects a raster as the rasterizer draws it: with its vertices in the
+   * raster's CRS and straight sides between them, where {@link #rsIntersects(GridCoverage2D,
+   * Geometry)} follows the curves those sides are. The raster is given by its footprint and its
    * CRS, for a caller that does not test the raster's convex hull.
    *
    * @param rasterFootprint the raster's footprint, in the raster's CRS
@@ -83,12 +96,21 @@ public class RasterPredicates {
    */
   static boolean intersects(
       Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
+    return intersects(rasterFootprint, rasterCRS, geometry, Drawing.STRAIGHT_TO_THE_FOOTPRINT);
+  }
+
+  private static boolean intersects(
+      Geometry rasterFootprint,
+      CoordinateReferenceSystem rasterCRS,
+      Geometry geometry,
+      Drawing drawing) {
     Boolean ofPoints = comparePoints(rasterFootprint, rasterCRS, geometry, false);
     if (ofPoints != null) {
       return ofPoints;
     }
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry);
-    return geometries.getLeft().intersects(geometries.getRight());
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry, drawing);
+    return geometries != null && geometries.getLeft().intersects(geometries.getRight());
   }
 
   public static boolean rsContains(GridCoverage2D raster, Geometry geometry) {
@@ -98,29 +120,27 @@ public class RasterPredicates {
     if (ofPoints != null) {
       return ofPoints;
     }
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(footprint, rasterCRS, geometry);
-    return geometries.getLeft().contains(geometries.getRight());
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(footprint, rasterCRS, geometry, Drawing.WHOLE);
+    return geometries != null && geometries.getLeft().contains(geometries.getRight());
   }
 
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
-    Geometry rasterGeometry = geometries.getLeft();
-    Geometry queryWindow = geometries.getRight();
-    return rasterGeometry.within(queryWindow);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(
+            footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry, Drawing.WHOLE);
+    return geometries != null && geometries.getLeft().within(geometries.getRight());
   }
 
   public static boolean rsIntersects(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
-    Geometry leftGeometry = geometries.getLeft();
-    Geometry rightGeometry = geometries.getRight();
-    return leftGeometry.intersects(rightGeometry);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(left, right, Drawing.TO_A_VERTEX_INSIDE);
+    return geometries != null && geometries.getLeft().intersects(geometries.getRight());
   }
 
   public static boolean rsContains(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
-    Geometry leftGeometry = geometries.getLeft();
-    Geometry rightGeometry = geometries.getRight();
-    return leftGeometry.contains(rightGeometry);
+    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right, Drawing.WHOLE);
+    return geometries != null && geometries.getLeft().contains(geometries.getRight());
   }
 
   /**
@@ -316,14 +336,32 @@ public class RasterPredicates {
     }
   }
 
-  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D raster, Geometry queryWindow) {
-    return convertCRSIfNeeded(
-        footprintOf(raster), raster.getCoordinateReferenceSystem(), queryWindow);
+  /** How a line or a polygon is drawn in the CRS of a raster, see {@link IntoRasterCRS#draw}. */
+  private enum Drawing {
+    /** All of it, with its sides as the curves they are in that CRS. */
+    WHOLE,
+    /** The same up to its first vertex inside the footprint, which tells that the two intersect. */
+    TO_A_VERTEX_INSIDE,
+    /**
+     * With straight sides between its vertices, as the rasterizer draws it, up to its first vertex
+     * inside the footprint or its first side that reaches it. A vertex that the raster's CRS cannot
+     * take is left out, with the two sides that end at it.
+     */
+    STRAIGHT_TO_THE_FOOTPRINT
   }
 
+  /**
+   * The raster's footprint and the query window in one CRS, to test one against the other.
+   *
+   * @param drawing how the query window is drawn if it is in another CRS than the raster's
+   * @return the two, or null if they are found to be apart before they are in one CRS
+   */
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      Geometry rasterGeometry, CoordinateReferenceSystem rasterCRS, Geometry queryWindow) {
+      Geometry rasterGeometry,
+      CoordinateReferenceSystem rasterCRS,
+      Geometry queryWindow,
+      Drawing drawing) {
+    CoordinateReferenceSystem givenRasterCRS = rasterCRS;
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
     }
@@ -339,20 +377,114 @@ public class RasterPredicates {
       return Pair.of(rasterGeometry, queryWindow);
     }
 
-    // Raster has a non-authoritative CRS, or the CRS of the raster is different from the
-    // CRS of the query window. We'll transform both sides to a common CRS (WGS84) before
-    // testing for relationship. A query window made of points does not come here from
+    // The two are compared in the raster's CRS. The sides of a raster's footprint are straight
+    // there and curved in every other CRS, so the query window is the one that is drawn there, in
+    // the frame of the footprint. A query window made of points does not come here from
     // RS_Intersects and RS_Contains, see comparePoints.
-    CoordinateReferenceSystem queryWindowCRS;
-    queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
-    Geometry transformedQueryWindow = transformGeometryToWGS84(queryWindow, queryWindowCRS);
+    //
+    // A query window of many vertices or of long sides costs many transformations, and most
+    // rasters of a table are nowhere near it. So it is drawn as far as FEW_PIECES go, and if they
+    // do not draw it, the areas the two lie in in WGS84 are compared, as a join compares them
+    // before it asks this predicate. Then the middle of the raster is looked for in it, and only
+    // then is it drawn in full.
+    CoordinateReferenceSystem queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
+    Geometry drawn =
+        draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, FEW_PIECES, drawing);
+    if (drawn == null) {
+      if (isApartInWGS84(rasterGeometry, givenRasterCRS, queryWindow)) {
+        return null;
+      }
+      drawn = draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, MAX_PIECES, drawing);
+    }
+    if (drawn != null) {
+      return Pair.of(inItsFrame(rasterGeometry), drawn);
+    }
 
-    // Transform the raster envelope. Here we don't use the envelope transformation method
-    // provided by GeoTools since it performs poorly when the raster envelope crosses the
-    // anti-meridian.
-    Geometry transformedRasterGeometry = transformGeometryToWGS84(rasterGeometry, rasterCRS);
+    // The raster's CRS cannot take the query window: it reaches far from the raster, or lies
+    // across an edge of that CRS. The two are compared in WGS84 instead.
+    Geometry transformedQueryWindow = transformGeometryToWGS84(queryWindow, queryWindowCRS);
+    Geometry transformedRasterGeometry =
+        transformGeometryToWGS84(withPointsAlongItsSides(rasterGeometry), rasterCRS);
     return Pair.of(transformedRasterGeometry, transformedQueryWindow);
   }
+
+  /**
+   * Whether a raster and a geometry lie in areas of WGS84 that do not intersect. If the area of the
+   * geometry cannot be found, they are not said to be apart.
+   *
+   * @param rasterGeometry the raster's footprint, in the raster's CRS
+   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param queryWindow the geometry
+   */
+  private static boolean isApartInWGS84(
+      Geometry rasterGeometry, CoordinateReferenceSystem rasterCRS, Geometry queryWindow) {
+    try {
+      return !WGS84Envelopes.ofFootprint(rasterGeometry, rasterCRS)
+          .intersects(WGS84Envelopes.ofGeometry(queryWindow));
+    } catch (RuntimeException e) {
+      return false;
+    }
+  }
+
+  /**
+   * A raster's footprint with points along its sides, 256 to the side of a square, for a CRS in
+   * which those sides are curves. Between two of the points the side of a raster of 400 km is
+   * within a metre of the straight line in longitude and latitude.
+   */
+  private static Geometry withPointsAlongItsSides(Geometry footprint) {
+    return Densifier.densify(footprint, footprint.getLength() / 1024);
+  }
+
+  /**
+   * Draws a geometry in the CRS of a raster, see {@link IntoRasterCRS#draw}.
+   *
+   * @param footprint the footprint of the raster, in its CRS: four corners
+   * @return the geometry in the frame of the footprint, or null if it is not drawn
+   */
+  private static Geometry draw(
+      Geometry geometry,
+      CoordinateReferenceSystem crs,
+      Geometry footprint,
+      CoordinateReferenceSystem rasterCRS,
+      int maxPieces,
+      Drawing drawing) {
+    if (!(footprint instanceof Polygon) || footprint.getNumPoints() != 5) {
+      return null;
+    }
+    try {
+      Coordinate[] ring = ((Polygon) footprint).getExteriorRing().getCoordinates();
+      return new IntoRasterCRS(crs, rasterCRS, ring).draw(geometry, maxPieces, drawing);
+    } catch (TransformException e) {
+      return null;
+    }
+  }
+
+  /** The footprint of a raster in its own frame, which {@link IntoRasterCRS#draw} draws in. */
+  private static Geometry inItsFrame(Geometry footprint) {
+    return footprint.getFactory().toGeometry(new Envelope(0, 1, 0, 1));
+  }
+
+  /**
+   * How far the side of a geometry may be, in the raster's CRS, from the straight pieces it is
+   * drawn with there, as a fraction of the size of the raster's footprint: 60 cm for a raster of 60
+   * km, a hundredth of a pixel for one of 1,000 pixels.
+   */
+  private static final double CURVE_TOLERANCE = 1e-5;
+
+  /**
+   * How many times a side is cut in half before it is found not to be a curve from one end to the
+   * other in the raster's CRS: into 65,536 pieces.
+   */
+  private static final int MAX_HALVINGS = 16;
+
+  /**
+   * How many vertices and cuts a geometry is drawn with before the areas of the two are compared.
+   * They cost what the area of a raster costs.
+   */
+  private static final int FEW_PIECES = 32;
+
+  /** How many vertices and cuts a geometry gets before it is compared in WGS84 instead. */
+  private static final int MAX_PIECES = 1 << 22;
 
   /**
    * How far a vertex may be from where it started after it has been transformed into the raster's
@@ -386,8 +518,8 @@ public class RasterPredicates {
    *
    * <p>A point is transformed into the CRS of the raster and compared with the footprint there,
    * where the sides of the footprint are straight and are curves in every other CRS. A point that
-   * CRS cannot take is compared in WGS84 with the footprint transformed there, as a line or a
-   * polygon is. So a point is in a raster or not whatever it is collected with.
+   * CRS cannot take is compared in WGS84 with the footprint transformed there. So a point is in a
+   * raster or not whatever it is collected with.
    *
    * @param footprint the footprint of the raster, in its CRS
    * @param rasterCRS the CRS of the raster
@@ -407,6 +539,7 @@ public class RasterPredicates {
         || ((Polygon) footprint).getNumInteriorRing() > 0) {
       return null;
     }
+    CoordinateReferenceSystem givenRasterCRS = rasterCRS;
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
     }
@@ -432,13 +565,19 @@ public class RasterPredicates {
         if (footprintInWGS84 == null) {
           footprintInWGS84 = transformGeometryToWGS84(footprint, rasterCRS);
         }
-        Coordinate inWGS84 =
-            transformGeometryToWGS84(geometry.getFactory().createPoint(vertex), crs)
-                .getCoordinate();
+        Point point = geometry.getFactory().createPoint(vertex);
+        point.setSRID(srid);
+        Coordinate inWGS84 = transformGeometryToWGS84(point, crs).getCoordinate();
         location =
             inWGS84 == null
                 ? Location.EXTERIOR
                 : SimplePointInAreaLocator.locate(inWGS84, footprintInWGS84);
+        // The four corners of a raster wider than half of all longitudes are read as a footprint
+        // across the antimeridian there. A point is not in a raster whose area it is outside of,
+        // which is where a join looks for the raster.
+        if (location != Location.EXTERIOR && isApartInWGS84(footprint, givenRasterCRS, point)) {
+          location = Location.EXTERIOR;
+        }
       }
       if (location == Location.EXTERIOR) {
         if (contains) {
@@ -482,8 +621,8 @@ public class RasterPredicates {
   }
 
   /**
-   * Finds where a point of another CRS is in the footprint of a raster, in the CRS of the raster.
-   * One is made for one geometry.
+   * Finds where a point of another CRS is in the footprint of a raster, in the CRS of the raster,
+   * and draws a line or a polygon there. One is made for one geometry.
    *
    * <p><b>Points the CRS has no coordinates for.</b> A projection has coordinates for a part of the
    * globe only: UTM zone 10 for the longitudes around 123 degrees west, the Mercator projection for
@@ -504,9 +643,12 @@ public class RasterPredicates {
     private final int rasterLongitude;
 
     private final Coordinate[] footprint;
-    /** See {@link #runsPastTheAntimeridian()}. Null until a point is outside the footprint. */
-    private Boolean runsPastTheAntimeridian;
-    /** From WGS84 into the raster's CRS, for a raster that runs past the antimeridian. */
+    /**
+     * How far east or west the corners of a raster in a projected CRS are, in degrees of longitude
+     * without their sign. Negative until a point is outside the footprint.
+     */
+    private double farthestLongitude = -1;
+    /** From WGS84 into the raster's CRS, for a raster that reaches the antimeridian. */
     private IntoRasterCRS fromWGS84;
 
     private final double[] source = new double[2];
@@ -542,45 +684,61 @@ public class RasterPredicates {
         return Location.NONE;
       }
       int location = locateInFootprint(inRasterCRS);
-      if (location == Location.EXTERIOR && runsPastTheAntimeridian()) {
+      if (location == Location.EXTERIOR && reachesTheAntimeridian()) {
         location = fromWGS84.locateATurnAway(inRasterCRS);
       }
       return location;
     }
 
     /**
-     * Whether a corner of a raster in a projected CRS is past 180 degrees east or west, as the
-     * eastern corners of a Web Mercator mosaic from 170 to 190 degrees east are. A projection that
-     * does not take a longitude around the globe has the place at 175 degrees west at the western
-     * end of its world, and such a raster has it a turn of longitude further east.
+     * Whether a corner of a raster in a projected CRS is at 180 degrees east or west or past it, as
+     * the eastern corners of the last tile of a row of Web Mercator tiles are. A projection that
+     * does not take a longitude around the globe has the antimeridian at both ends of its world,
+     * and a place on it with a longitude of -180 degrees is on the eastern side of such a tile, a
+     * turn of longitude from where the projection takes it.
+     *
+     * <p>GeoTools takes the eastern corners of such a tile to 180 degrees or to a longitude that is
+     * above or below it in its last digit, so a corner reaches the antimeridian as nearly as a
+     * point is on a side.
      *
      * <p>It is found once, for the first point that is outside the footprint.
      */
-    private boolean runsPastTheAntimeridian() {
-      if (runsPastTheAntimeridian == null) {
-        runsPastTheAntimeridian = false;
+    private boolean reachesTheAntimeridian() {
+      if (farthestLongitude < 0) {
+        farthestLongitude = 0;
         if (rasterLongitude >= 0) {
           return false;
         }
         try {
           MathTransform toWGS84 =
               CachedCRSTransformFinder.findTransform(rasterCRS, DefaultGeographicCRS.WGS84);
+          double farthest = 0;
           // The first corner closes the ring as well.
           for (int i = 1; i < footprint.length; i++) {
             source[0] = footprint[i].x;
             source[1] = footprint[i].y;
             toWGS84.transform(source, 0, target, 0, 1);
-            runsPastTheAntimeridian |= Math.abs(target[0]) > 180;
+            farthest = Math.max(farthest, Math.abs(target[0]));
           }
-          if (runsPastTheAntimeridian) {
+          if (farthest >= 180 * (1 - SIDE_TOLERANCE)) {
             fromWGS84 = new IntoRasterCRS(DefaultGeographicCRS.WGS84, rasterCRS, footprint);
+            farthestLongitude = farthest;
           }
         } catch (TransformException | RuntimeException e) {
           // A raster with a corner that has no longitude is compared where its CRS has a point.
-          runsPastTheAntimeridian = false;
         }
       }
-      return runsPastTheAntimeridian;
+      return farthestLongitude > 0;
+    }
+
+    /**
+     * Whether a corner of a raster in a projected CRS is past 180 degrees east or west, as the
+     * eastern corners of a Web Mercator mosaic from 170 to 190 degrees east are. Such a raster has
+     * the place at 175 degrees west inside it, a turn of longitude east of where the projection
+     * takes it.
+     */
+    private boolean runsPastTheAntimeridian() {
+      return reachesTheAntimeridian() && farthestLongitude > 180 * (1 + SIDE_TOLERANCE);
     }
 
     /**
@@ -642,14 +800,21 @@ public class RasterPredicates {
 
     /** Where the point that was transformed last is in the footprint, see SIDE_TOLERANCE. */
     private int locateInFootprint(Coordinate point) {
-      double size = sizeOf(point);
       double distance =
           org.locationtech.jts.algorithm.Distance.pointToSegmentString(point, footprint);
-      if (distance <= ROUND_TRIP_TOLERANCE * size
-          && distance <= SIDE_TOLERANCE * Math.max(1e4, size) + 2 * miss(point)) {
-        return Location.BOUNDARY;
-      }
-      return PointLocation.locateInRing(point, footprint);
+      return isOnASide(point, distance)
+          ? Location.BOUNDARY
+          : PointLocation.locateInRing(point, footprint);
+    }
+
+    /**
+     * Whether the point that was transformed last, this far from a side of the footprint, is taken
+     * to be on that side, see SIDE_TOLERANCE.
+     */
+    private boolean isOnASide(Coordinate point, double distance) {
+      double size = sizeOf(point);
+      return distance <= ROUND_TRIP_TOLERANCE * size
+          && distance <= SIDE_TOLERANCE * Math.max(1e4, size) + 2 * miss(point);
     }
 
     /**
@@ -664,10 +829,304 @@ public class RasterPredicates {
       }
       return Math.hypot(target[0] - point.x, target[1] - point.y);
     }
+
+    /**
+     * Draws a line or a polygon in the CRS of the raster.
+     *
+     * <p><b>Sides.</b> A side that is straight in the geometry's CRS is a curve in the raster's.
+     * The north side of a box of 15 degrees of longitude is, in a UTM zone, 26 km from the straight
+     * line between its two ends. So a side is not transformed by its ends alone: it is cut in half,
+     * and each half again, until its middle and its first quarter are within {@link
+     * #CURVE_TOLERANCE} of the straight line between its ends in the raster's CRS. A side that is
+     * short or straight there is not cut.
+     *
+     * <p><b>Vertices the CRS has no coordinates for.</b> Every vertex, and every point a side is
+     * cut at, is transformed back as a point is, and the geometry is drawn only when each of them
+     * returns to where it was.
+     *
+     * <p><b>Sides across an edge of the CRS.</b> A CRS has edges: longitude and latitude and the
+     * Mercator projection end at the antimeridian. A side across such an edge is in two parts in
+     * that CRS, far from each other, and no number of cuts draws it from one end to the other. A
+     * geometry with such a side is not drawn.
+     *
+     * <p><b>A raster that runs past the antimeridian of its CRS</b> has a part of a geometry a turn
+     * of longitude from where the projection takes it. Nothing is drawn for such a raster.
+     *
+     * <p><b>A raster that ends at the antimeridian</b> has a geometry that ends there as well, with
+     * the other of the two longitudes of the antimeridian, at the other end of its world. To tell
+     * whether the two intersect, a geometry in longitude and latitude is drawn a turn of longitude
+     * from where it is as well.
+     *
+     * <p><b>The frame of the footprint.</b> A transformation is not exact, see SIDE_TOLERANCE: a
+     * line along a side that two tiles share would come out a nanometre inside one of them and
+     * outside the other. So the geometry is drawn in the frame of the footprint, in which the
+     * footprint is the square from 0 to 1 whichever way the raster is turned, and a vertex that is
+     * on the line of a side as nearly as a point is on a side is put on that line.
+     *
+     * <p><b>A polygon around the raster</b> has no vertex in it, and all of the polygon would be
+     * drawn to find that the two intersect. The middle of the raster tells as much, see {@link
+     * #isAroundTheMiddle}, and is looked for before a geometry is drawn in full.
+     *
+     * @param geometry a geometry in its own CRS
+     * @param maxPieces how many vertices and cuts it may be drawn with
+     * @param drawing how much of it is drawn, and whether its sides are drawn straight
+     * @return the geometry in the frame of the footprint, or a part of it that reaches the
+     *     footprint if the drawing may stop there, or null if it is not drawn
+     */
+    Geometry draw(Geometry geometry, int maxPieces, Drawing drawing) {
+      Sides sides = new Sides(maxPieces, drawing);
+      if (sides.area == 0 || runsPastTheAntimeridian()) {
+        return null;
+      }
+      try {
+        if (maxPieces == MAX_PIECES && drawing != Drawing.WHOLE && isAroundTheMiddle(geometry)) {
+          return geometry.getFactory().createPoint(new Coordinate(0.5, 0.5));
+        }
+        Geometry drawn = sides.transform(geometry);
+        if (drawing != Drawing.WHOLE && isLongitudeLatitude && reachesTheAntimeridian()) {
+          Envelope envelope = geometry.getEnvelopeInternal();
+          double antimeridian = 180 * (1 - SIDE_TOLERANCE);
+          for (int turn : new int[] {360, -360}) {
+            if (turn > 0
+                ? envelope.getMinX() <= -antimeridian
+                : envelope.getMaxX() >= antimeridian) {
+              sides.turn = turn;
+              drawn =
+                  geometry
+                      .getFactory()
+                      .createGeometryCollection(new Geometry[] {drawn, sides.transform(geometry)});
+            }
+          }
+        }
+        return sides.leftOut ? null : drawn;
+      } catch (DrawingStopped e) {
+        return sides.reached;
+      }
+    }
+
+    /**
+     * Whether a geometry has a polygon around the middle of the footprint. The middle is looked for
+     * in the CRS of the geometry, where the sides of the polygon are straight, and has to be a
+     * place that the raster's CRS takes, as a vertex has to be.
+     */
+    private boolean isAroundTheMiddle(Geometry geometry) {
+      source[0] = (footprint[0].x + footprint[2].x) / 2;
+      source[1] = (footprint[0].y + footprint[2].y) / 2;
+      try {
+        back.transform(source, 0, returned, 0, 1);
+      } catch (TransformException | RuntimeException e) {
+        return false;
+      }
+      Coordinate middle = new Coordinate(returned[0], returned[1]);
+      if (SimplePointInAreaLocator.locate(middle, geometry) != Location.INTERIOR) {
+        return false;
+      }
+      Coordinate inRasterCRS = transform(middle, 0);
+      return inRasterCRS != null && locateInFootprint(inRasterCRS) == Location.INTERIOR;
+    }
+
+    /** The sides of a geometry in the frame of the footprint, see {@link #draw}. */
+    private final class Sides extends GeometryTransformer {
+      private final int maxPieces;
+      private final Drawing drawing;
+      private final double tolerance;
+      /** The sides of the footprint from its first corner to its second and to its last. */
+      private final Coordinate first = footprint[0];
+
+      private final double toSecondX = footprint[1].x - first.x;
+      private final double toSecondY = footprint[1].y - first.y;
+      private final double toLastX = footprint[3].x - first.x;
+      private final double toLastY = footprint[3].y - first.y;
+      private final double area = toSecondX * toLastY - toSecondY * toLastX;
+      private final RectangleLineIntersector frame =
+          new RectangleLineIntersector(new Envelope(0, 1, 0, 1));
+      private int pieces;
+      /** Degrees that are added to the longitudes of the geometry. */
+      private int turn;
+      /** Whether a vertex of straight sides was left out: the raster's CRS cannot take it. */
+      private boolean leftOut;
+      /** The vertex inside the footprint, or the straight side into it, the drawing stopped at. */
+      private Geometry reached;
+
+      Sides(int maxPieces, Drawing drawing) {
+        this.maxPieces = maxPieces;
+        this.drawing = drawing;
+        Envelope envelope = CoordinateArrays.envelope(footprint);
+        this.tolerance = CURVE_TOLERANCE * Math.max(envelope.getWidth(), envelope.getHeight());
+      }
+
+      @Override
+      protected CoordinateSequence transformCoordinates(
+          CoordinateSequence coords, Geometry parent) {
+        boolean straight = drawing == Drawing.STRAIGHT_TO_THE_FOOTPRINT;
+        CoordinateList result = new CoordinateList();
+        Coordinate previous = null;
+        Coordinate previousInRasterCRS = null;
+        for (int i = 0; i < coords.size(); i++) {
+          Coordinate vertex = coords.getCoordinate(i);
+          Coordinate vertexInRasterCRS = thereAndBack(vertex);
+          if (vertexInRasterCRS == null) {
+            leftOut = true;
+            previous = null;
+            continue;
+          }
+          Coordinate vertexInFrame = inFrame(vertexInRasterCRS);
+          if (previous != null && straight) {
+            stopIfItReaches(result.get(result.size() - 1), vertexInFrame);
+          } else if (previous != null) {
+            cut(previous, previousInRasterCRS, vertex, vertexInRasterCRS, 0, result);
+          }
+          result.add(vertexInFrame, true);
+          previous = vertex;
+          previousInRasterCRS = vertexInRasterCRS;
+        }
+        // What is left of a geometry that a vertex was left out of is not compared.
+        return leftOut ? coords : createCoordinateSequence(result.toCoordinateArray());
+      }
+
+      /**
+       * Stops at a straight side that reaches the footprint. The rasterizer burns that side
+       * whatever the rest of the geometry is, so it tells that the two intersect in a geometry with
+       * a vertex that is left out as well, which is not compared as a whole.
+       */
+      private void stopIfItReaches(Coordinate start, Coordinate end) {
+        if (frame.intersects(start, end)) {
+          reached = factory.createLineString(new Coordinate[] {start, end});
+          throw new DrawingStopped();
+        }
+      }
+
+      /**
+       * The vertex that was transformed last in the frame of the footprint.
+       *
+       * @throws DrawingStopped at a vertex inside the footprint, if the drawing may stop there
+       */
+      private Coordinate inFrame(Coordinate vertex) {
+        double x = vertex.x - first.x;
+        double y = vertex.y - first.y;
+        double alongSecond = (x * toLastY - y * toLastX) / area;
+        double alongLast = (toSecondX * y - toSecondY * x) / area;
+        Coordinate inFrame =
+            new Coordinate(
+                onASide(alongSecond, Math.hypot(toLastX, toLastY), vertex),
+                onASide(alongLast, Math.hypot(toSecondX, toSecondY), vertex));
+        if (drawing != Drawing.WHOLE
+            && inFrame.x > 0
+            && inFrame.x < 1
+            && inFrame.y > 0
+            && inFrame.y < 1) {
+          reached = factory.createPoint(inFrame);
+          throw new DrawingStopped();
+        }
+        return inFrame;
+      }
+
+      /**
+       * A coordinate in the frame of the footprint, or the 0 or 1 of the side it is on.
+       *
+       * @param sideLength the length of the two sides that this coordinate is 0 and 1 on
+       */
+      private double onASide(double coordinate, double sideLength, Coordinate vertex) {
+        double side = coordinate < 0.5 ? 0 : 1;
+        double distance = Math.abs((coordinate - side) * area) / sideLength;
+        return isOnASide(vertex, distance) ? side : coordinate;
+      }
+
+      /**
+       * Adds the points between the two ends of a side that the side has to be drawn through.
+       *
+       * <p>The middle of a side alone does not tell: a side that bends one way and then the other,
+       * as one does that crosses the middle of a projection at an angle, has its middle on the
+       * straight line between its ends.
+       */
+      private void cut(
+          Coordinate start,
+          Coordinate startInRasterCRS,
+          Coordinate end,
+          Coordinate endInRasterCRS,
+          int halvings,
+          CoordinateList result) {
+        Coordinate middle = new Coordinate((start.x + end.x) / 2, (start.y + end.y) / 2);
+        Coordinate quarter = new Coordinate((start.x + middle.x) / 2, (start.y + middle.y) / 2);
+        Coordinate middleInRasterCRS = there(middle);
+        if (isOnTheLine(middleInRasterCRS, startInRasterCRS, endInRasterCRS)
+            && isBetween(middleInRasterCRS, startInRasterCRS, endInRasterCRS)
+            && isOnTheLine(there(quarter), startInRasterCRS, endInRasterCRS)) {
+          return;
+        }
+        // A side that is still not drawn after this many cuts is not a curve from one end to the
+        // other in the raster's CRS: it leaves that CRS on one edge and comes back on another, as
+        // a side across the antimeridian does in the Mercator projection.
+        if (halvings == MAX_HALVINGS) {
+          throw new DrawingStopped();
+        }
+        middleInRasterCRS = thereAndBack(middle);
+        Coordinate middleInFrame = inFrame(middleInRasterCRS);
+        cut(start, startInRasterCRS, middle, middleInRasterCRS, halvings + 1, result);
+        result.add(middleInFrame, true);
+        cut(middle, middleInRasterCRS, end, endInRasterCRS, halvings + 1, result);
+      }
+
+      /** False for a point whose coordinates are not numbers as well. */
+      private boolean isOnTheLine(Coordinate point, Coordinate start, Coordinate end) {
+        return org.locationtech.jts.algorithm.Distance.pointToSegment(point, start, end)
+            <= tolerance;
+      }
+
+      /**
+       * Whether the middle of a side is somewhere between its two ends, and not at one of them. On
+       * the two sides of an edge of the raster's CRS the two halves of a side are far apart, and
+       * its middle is on the straight line between them all the same, next to one end.
+       */
+      private boolean isBetween(Coordinate middle, Coordinate start, Coordinate end) {
+        return Math.max(middle.distance(start), middle.distance(end))
+            <= 0.75 * start.distance(end) + tolerance;
+      }
+
+      /**
+       * A vertex, or a point a side is cut at, in the raster's CRS.
+       *
+       * @return null for a vertex of straight sides that the raster's CRS cannot take: the sides
+       *     between the other vertices are the ones the rasterizer burns all the same
+       * @throws DrawingStopped for such a point of sides that are drawn as curves
+       */
+      private Coordinate thereAndBack(Coordinate vertex) {
+        if (++pieces > maxPieces) {
+          throw new DrawingStopped();
+        }
+        Coordinate inRasterCRS = IntoRasterCRS.this.transform(vertex, turn);
+        if (inRasterCRS == null && drawing != Drawing.STRAIGHT_TO_THE_FOOTPRINT) {
+          throw new DrawingStopped();
+        }
+        return inRasterCRS;
+      }
+
+      /** A point of a side in the raster's CRS, which is not transformed back. */
+      private Coordinate there(Coordinate point) {
+        source[0] = point.x + turn;
+        source[1] = point.y;
+        try {
+          toRasterCRS.transform(source, 0, target, 0, 1);
+        } catch (TransformException | RuntimeException e) {
+          throw new DrawingStopped();
+        }
+        return new Coordinate(target[0], target[1]);
+      }
+    }
+  }
+
+  /**
+   * Thrown where {@link IntoRasterCRS#draw} stops: at a part of a geometry that it does not draw,
+   * or at a part that reaches the footprint.
+   */
+  private static final class DrawingStopped extends RuntimeException {
+    DrawingStopped() {
+      super(null, null, false, false);
+    }
   }
 
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D left, GridCoverage2D right) {
+      GridCoverage2D left, GridCoverage2D right, Drawing drawing) {
     Geometry leftGeometry;
     Geometry rightGeometry;
     try {
@@ -690,11 +1149,61 @@ public class RasterPredicates {
       return Pair.of(leftGeometry, rightGeometry);
     }
 
-    // Transform both sides to WGS84, and then return transformed geometries for evaluating
-    // predicates.
-    Geometry transformedLeftGeometry = transformGeometryToWGS84(leftGeometry, leftCRS);
-    Geometry transformedRightGeometry = transformGeometryToWGS84(rightGeometry, rightCRS);
+    // The two are compared in the CRS of one of them, with the footprint of the other drawn there
+    // as a geometry is, and their areas are compared at the same point, see convertCRSIfNeeded
+    // for a geometry.
+    Pair<Geometry, Geometry> inOneCRS =
+        inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, FEW_PIECES, drawing);
+    if (inOneCRS == null) {
+      if (!WGS84Envelopes.ofFootprint(leftGeometry, left.getCoordinateReferenceSystem())
+          .intersects(
+              WGS84Envelopes.ofFootprint(rightGeometry, right.getCoordinateReferenceSystem()))) {
+        return null;
+      }
+      inOneCRS = inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, MAX_PIECES, drawing);
+    }
+    if (inOneCRS != null) {
+      return inOneCRS;
+    }
+
+    // Neither CRS has coordinates for the footprint of the other raster. Transform both sides to
+    // WGS84, and then return transformed geometries for evaluating predicates.
+    Geometry transformedLeftGeometry =
+        transformGeometryToWGS84(withPointsAlongItsSides(leftGeometry), leftCRS);
+    Geometry transformedRightGeometry =
+        transformGeometryToWGS84(withPointsAlongItsSides(rightGeometry), rightCRS);
     return Pair.of(transformedLeftGeometry, transformedRightGeometry);
+  }
+
+  /**
+   * The footprints of two rasters in the frame of one of them, with the other drawn there. Of a CRS
+   * in longitude and latitude and a projected one, the projected one is tried first: a footprint
+   * around a pole is not a polygon in longitude and latitude.
+   *
+   * @return the two, or null if neither footprint is drawn in the CRS of the other raster
+   */
+  private static Pair<Geometry, Geometry> inTheCRSOfOne(
+      Geometry leftGeometry,
+      CoordinateReferenceSystem leftCRS,
+      Geometry rightGeometry,
+      CoordinateReferenceSystem rightCRS,
+      int maxPieces,
+      Drawing drawing) {
+    boolean rightFirst = leftCRS instanceof GeographicCRS && !(rightCRS instanceof GeographicCRS);
+    for (boolean inTheCRSOfTheRight : new boolean[] {rightFirst, !rightFirst}) {
+      if (inTheCRSOfTheRight) {
+        Geometry left = draw(leftGeometry, leftCRS, rightGeometry, rightCRS, maxPieces, drawing);
+        if (left != null) {
+          return Pair.of(left, inItsFrame(rightGeometry));
+        }
+      } else {
+        Geometry right = draw(rightGeometry, rightCRS, leftGeometry, leftCRS, maxPieces, drawing);
+        if (right != null) {
+          return Pair.of(inItsFrame(leftGeometry), right);
+        }
+      }
+    }
+    return null;
   }
 
   /**

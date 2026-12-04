@@ -346,10 +346,12 @@ public class RasterBandEditors {
     // it on. A geometry that passed a test on another footprint could be rejected below, by an
     // exception that the lenient mode is there to avoid. The geometry is tested as it is given
     // first, because a geometry far from the raster cannot always be projected into the raster's
-    // CRS, and that test compares the two in WGS84 then, as it does a line or a polygon in another
-    // CRS than the raster's. It is tested again once it is in the raster's CRS, where the
-    // rasterizer tests it: the raster's edges are not the straight lines in WGS84 that the first
-    // test takes them for.
+    // CRS, and that test compares the two in WGS84 then. Otherwise it draws the geometry as the
+    // projection below does, with its vertices in the raster's CRS and straight sides between
+    // them, so that a tile of a raster is clipped where the raster is. A side that reaches the
+    // raster passes that test whatever else the geometry has, a part in a place that the raster's
+    // CRS has no coordinates for included. The geometry is tested again once it is in the raster's
+    // CRS, where the rasterizer tests it.
     boolean intersects = Rasterization.intersects(raster, geometry);
     if (intersects) {
       // Selecting the band from original raster
