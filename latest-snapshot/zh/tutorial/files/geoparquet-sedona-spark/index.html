@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6130,6 +6129,7 @@
 </code></pre></div>
 <p>Sedona 的函数，例如 <code>ST_AsText</code> 和 <code>ST_Buffer</code>，可以处理这样的列。Spark 内置的函数，例如 Spark 4.2 上的 <code>ST_SRID</code> 和 <code>ST_AsBinary</code>，只接受原生几何列。</p>
 <p><code>GEOGRAPHY</code> 列会被读取为地理列：在 Spark 4.1 上是 Sedona 的地理类型，在 Spark 4.2 及更高版本上是 Spark 原生地理类型。SRID 按上述规则取自 <code>crs</code> 属性，因此没有该属性的列 SRID 为 4326，使用其他地理坐标系（例如 NAD83，即 <code>EPSG:4269</code>）的列 SRID 为该坐标系的 SRID。</p>
+<p>PySpark 4.2 自带一张空间参考系统表，其中只有 SRID 0、3857 和 4326。仅靠这张表，程序在读取其他 SRID 的原生几何列或地理列（例如 NAD83 地理列）的 schema，或收集其中的行时会失败，并报出 <code>ST_INVALID_CRS_VALUE</code> 之类的错误。导入了 <code>sedona.spark</code> 的程序没有这个限制：此时 PySpark 会在 Spark 会话的 JVM 中查找表里没有的 SRID。Spark Connect 客户端的进程中没有 JVM，因此这个限制在那里依然存在。要在 Spark Connect 客户端中读取这样的列，请在 schema 中把它声明为 <code>GEOMETRY(ANY)</code> 或 <code>GEOGRAPHY(ANY)</code> 类型。</p>
 <p>有三类 <code>GEOGRAPHY</code> 列需要您提供 schema。</p>
 <p>第一类是边的插值算法不是 <code>spherical</code> 的列，即 <code>vincenty</code>、<code>thomas</code>、<code>andoyer</code> 或 <code>karney</code>。Sedona 在球面上计算，因此会拒绝这样的列。在 schema 中把该列声明为二进制类型，即可读出它的 WKB：</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">BinaryType</span><span class="p">,</span> <span class="n">StructField</span><span class="p">,</span> <span class="n">StructType</span>
@@ -6440,7 +6440,7 @@ ORDER BY geohash
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月1日 05:48:56 UTC">2026年12月1日 05:48:56</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月4日 05:47:46 UTC">2026年12月4日 05:47:46</span>
   </span>
 
     

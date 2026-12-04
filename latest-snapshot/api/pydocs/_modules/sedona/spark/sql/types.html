@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.sql.types &mdash; Apache Sedona Python Documentation</title>
@@ -344,6 +343,59 @@
     <span class="nb">int</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">pyspark</span><span class="o">.</span><span class="n">__version__</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]</span>
 <span class="p">)</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
 
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_use_spatial_reference_systems_of_jvm</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Let PySpark's spatial types take every SRID that the JVM of the session takes.</span>
+
+<span class="sd">    PySpark 4.2 keeps its own table of spatial reference systems, which has SRID 0, 3857</span>
+<span class="sd">    and 4326, while the JVM has the EPSG and ESRI systems of PROJ. PySpark therefore fails</span>
+<span class="sd">    to parse the schema of a column such as ``GEOGRAPHY(4269)``, which the JVM states as</span>
+<span class="sd">    ``geography(OGC:CRS83, SPHERICAL)``, and rejects ``GeographyType(4269)``. With this,</span>
+<span class="sd">    PySpark looks up a system that its table lacks in the JVM of the active Spark context.</span>
+<span class="sd">    Nothing changes in a process without one, such as a Spark Connect client.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">py4j.protocol</span><span class="w"> </span><span class="kn">import</span> <span class="n">Py4JError</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SparkContext</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.geo_utils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+            <span class="n">SpatialReferenceSystemCache</span><span class="p">,</span>
+            <span class="n">SpatialReferenceSystemInformation</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># a Spark Connect client, which has no JVM</span>
+        <span class="k">return</span>
+
+    <span class="k">class</span><span class="w"> </span><span class="nc">JvmSpatialReferenceSystemCache</span><span class="p">(</span><span class="n">SpatialReferenceSystemCache</span><span class="p">):</span>
+        <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">get_srs_by_srid</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">srid</span><span class="p">):</span>
+            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">get_srs_by_srid</span><span class="p">(</span><span class="n">srid</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_jvm_srs</span><span class="p">(</span><span class="n">srid</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">get_srs_by_string_id</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">string_id</span><span class="p">):</span>
+            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">get_srs_by_string_id</span><span class="p">(</span><span class="n">string_id</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_jvm_srs</span><span class="p">(</span><span class="n">string_id</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_jvm_srs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">:</span>
+                <span class="n">context</span> <span class="o">=</span> <span class="n">SparkContext</span><span class="o">.</span><span class="n">_active_spark_context</span>
+                <span class="k">if</span> <span class="n">context</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">context</span><span class="o">.</span><span class="n">_jvm</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="n">jvm_types</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">_jvm</span><span class="o">.</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">spark</span><span class="o">.</span><span class="n">sql</span><span class="o">.</span><span class="n">internal</span><span class="o">.</span><span class="n">types</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">registry</span> <span class="o">=</span> <span class="n">jvm_types</span><span class="o">.</span><span class="n">SpatialReferenceSystemCache</span><span class="o">.</span><span class="n">getInstance</span><span class="p">()</span>
+                    <span class="n">srs</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">getSrsInfo</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="k">except</span> <span class="p">(</span><span class="n">Py4JError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>  <span class="c1"># no such registry, or no such key type</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="n">srs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">SpatialReferenceSystemInformation</span><span class="p">(</span>
+                    <span class="n">srs</span><span class="o">.</span><span class="n">srid</span><span class="p">(),</span> <span class="n">srs</span><span class="o">.</span><span class="n">stringId</span><span class="p">(),</span> <span class="n">srs</span><span class="o">.</span><span class="n">isGeographic</span><span class="p">()</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
+    <span class="n">SpatialReferenceSystemCache</span><span class="o">.</span><span class="n">_instance</span> <span class="o">=</span> <span class="n">JvmSpatialReferenceSystemCache</span><span class="p">()</span>
+
+
 <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
 
 <div class="viewcode-block" id="LegacyGeometryType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.LegacyGeometryType">[docs]</a>    <span class="k">class</span><span class="w"> </span><span class="nc">LegacyGeometryType</span><span class="p">(</span><span class="n">GeometryType</span><span class="p">):</span>
@@ -353,6 +405,8 @@
 <span class="w">        </span><span class="sd">"""Explicit Sedona geography UDT for native Spark schema resolution."""</span></div>
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeographyType</span><span class="p">,</span> <span class="n">GeometryType</span>
+
+    <span class="n">_use_spatial_reference_systems_of_jvm</span><span class="p">()</span>
 <span class="k">else</span><span class="p">:</span>
     <span class="c1"># Older Spark requires each value's registered __UDT__ to equal its schema.</span>
     <span class="n">LegacyGeometryType</span> <span class="o">=</span> <span class="n">GeometryType</span>
@@ -409,8 +463,9 @@
 
 <span class="sd">    An unset Shapely SRID (0) becomes Spark geography's default 4326 on 4.2+.</span>
 <span class="sd">    Other SRIDs are preserved for Spark's JVM boundary to validate. Older</span>
-<span class="sd">    runtimes retain Sedona's Geography wrapper and SRID. Use an ANY schema</span>
-<span class="sd">    where PySpark's CRS mapping cannot represent a supported non-default SRID.</span>
+<span class="sd">    runtimes retain Sedona's Geography wrapper and SRID. A schema that names</span>
+<span class="sd">    another SRID, such as ``GeographyType(4269)``, takes a Spark session in</span>
+<span class="sd">    this process. Use an ANY schema in a Spark Connect client.</span>
 <span class="sd">    This conversion does not change Sedona's S2 computation semantics.</span>
 <span class="sd">    """</span>
     <span class="k">if</span> <span class="n">geometry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>

@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" /><meta name="generator" content="Docutils 0.19: https://docutils.sourceforge.io/" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -5626,8 +5625,9 @@ when available. This check does not require an active Spark session.</p>
 <dd><p>Convert Shapely or Sedona Geography to Spark’s native geography value.</p>
 <p>An unset Shapely SRID (0) becomes Spark geography’s default 4326 on 4.2+.
 Other SRIDs are preserved for Spark’s JVM boundary to validate. Older
-runtimes retain Sedona’s Geography wrapper and SRID. Use an ANY schema
-where PySpark’s CRS mapping cannot represent a supported non-default SRID.
+runtimes retain Sedona’s Geography wrapper and SRID. A schema that names
+another SRID, such as <code class="docutils literal notranslate"><span class="pre">GeographyType(4269)</span></code>, takes a Spark session in
+this process. Use an ANY schema in a Spark Connect client.
 This conversion does not change Sedona’s S2 computation semantics.</p>
 </dd></dl>
 
