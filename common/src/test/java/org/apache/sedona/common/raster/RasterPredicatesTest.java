@@ -37,6 +37,8 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.LinearRing;
+import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
@@ -1212,6 +1214,185 @@ public class RasterPredicatesTest extends RasterTestBase {
       for (GridCoverage2D tile : new GridCoverage2D[] {left, right}) {
         Assert.assertTrue(side.toText(), RasterPredicates.rsIntersects(tile, inWgs84));
         Assert.assertFalse(side.toText(), RasterPredicates.rsContains(tile, inWgs84));
+      }
+    }
+  }
+
+  @Test
+  public void testGeometryAtTheAntimeridianAndTheTilesThatEndThere()
+      throws FactoryException, ParseException {
+    // The last and the first tile of a row of zoom levels 2 and 4: one ends at the antimeridian in
+    // the east and the other in the west. A place on the antimeridian has two longitudes, 180 and
+    // -180, and is on a side of both tiles under either. The tiles are where the formula for a
+    // tile has them, counted from the western end of the world. The eastern side of the last tile
+    // of level 2 is 4 nm short of the eastern end, and GeoTools takes its corners to a longitude
+    // that is below 180 degrees in its last digit. It takes those of level 4 to one that is above
+    // 180 degrees in its last digit.
+    double half = 20037508.342789244;
+    for (int zoom : new int[] {2, 4}) {
+      double size = 2 * half / (1 << zoom);
+      // The row from the equator to 66.5 degrees south, and the one from 41 to 55.8 degrees south.
+      double top = half - (zoom == 2 ? 2 : 10) * size;
+      GridCoverage2D inTheEast =
+          RasterConstructors.makeEmptyRaster(
+              1,
+              "d",
+              256,
+              256,
+              -half + ((1 << zoom) - 1) * size,
+              top,
+              size / 256,
+              -size / 256,
+              0,
+              0,
+              3857);
+      GridCoverage2D inTheWest =
+          RasterConstructors.makeEmptyRaster(
+              1, "d", 256, 256, -half, top, size / 256, -size / 256, 0, 0, 3857);
+      GridCoverage2D[] both = {inTheEast, inTheWest};
+      for (int longitude : new int[] {180, -180}) {
+        // A point, a line along the antimeridian within the side of the tiles, and one that runs
+        // past both ends of that side.
+        String[] onTheSide = {
+          "POINT (" + longitude + " -50)",
+          "LINESTRING (" + longitude + " -52, " + longitude + " -48)",
+          "LINESTRING (" + longitude + " -80, " + longitude + " 80)"
+        };
+        for (String wkt : onTheSide) {
+          for (GridCoverage2D tile : both) {
+            String name = "zoom " + zoom + (tile == inTheEast ? " east, " : " west, ") + wkt;
+            Assert.assertTrue(name, RasterPredicates.rsIntersects(tile, geometryOf(wkt, 4326)));
+            Assert.assertFalse(name, RasterPredicates.rsContains(tile, geometryOf(wkt, 4326)));
+          }
+        }
+      }
+      // A line that ends on the antimeridian and a polygon with a side on it are in the tile on
+      // their side of it and touch the other tile. The first two are west of it.
+      String[] onOneSide = {
+        "LINESTRING (179 -50, 180 -50)",
+        "POLYGON ((180 -52, 180 -48, 179 -48, 179 -52, 180 -52))",
+        "LINESTRING (-179 -50, -180 -50)",
+        "POLYGON ((-180 -52, -180 -48, -179 -48, -179 -52, -180 -52))"
+      };
+      for (int i = 0; i < onOneSide.length; i++) {
+        String name = "zoom " + zoom + ", " + onOneSide[i];
+        Geometry geometry = geometryOf(onOneSide[i], 4326);
+        GridCoverage2D itsTile = both[i / 2];
+        GridCoverage2D theOther = both[1 - i / 2];
+        Assert.assertTrue(name, RasterPredicates.rsContains(itsTile, geometry));
+        Assert.assertTrue(name, RasterPredicates.rsIntersects(theOther, geometry));
+        Assert.assertFalse(name, RasterPredicates.rsContains(theOther, geometry));
+      }
+      // A degree from the antimeridian a geometry is in one tile and does not reach the other.
+      for (String wkt : new String[] {"POINT (-179 -50)", "LINESTRING (-179 -52, -179 -48)"}) {
+        Assert.assertTrue(wkt, RasterPredicates.rsContains(inTheWest, geometryOf(wkt, 4326)));
+        Assert.assertFalse(wkt, RasterPredicates.rsIntersects(inTheEast, geometryOf(wkt, 4326)));
+      }
+      for (String wkt : new String[] {"POINT (179 -50)", "LINESTRING (179 -52, 179 -48)"}) {
+        Assert.assertTrue(wkt, RasterPredicates.rsContains(inTheEast, geometryOf(wkt, 4326)));
+        Assert.assertFalse(wkt, RasterPredicates.rsIntersects(inTheWest, geometryOf(wkt, 4326)));
+      }
+    }
+  }
+
+  /** A ring of 4,096 vertices around a place, {@code radius} degrees from it. */
+  private static LinearRing ringAround(Coordinate middle, double radius) {
+    Coordinate[] ring = new Coordinate[4097];
+    for (int i = 0; i < 4096; i++) {
+      double angle = 2 * Math.PI * i / 4096;
+      ring[i] =
+          new Coordinate(middle.x + radius * Math.cos(angle), middle.y + radius * Math.sin(angle));
+    }
+    ring[4096] = ring[0];
+    return GEOMETRY_FACTORY.createLinearRing(ring);
+  }
+
+  private static LinearRing boxAround(Coordinate middle, double halfWidth, double halfHeight) {
+    return GEOMETRY_FACTORY.createLinearRing(
+        new Coordinate[] {
+          new Coordinate(middle.x - halfWidth, middle.y - halfHeight),
+          new Coordinate(middle.x - halfWidth, middle.y + halfHeight),
+          new Coordinate(middle.x + halfWidth, middle.y + halfHeight),
+          new Coordinate(middle.x + halfWidth, middle.y - halfHeight),
+          new Coordinate(middle.x - halfWidth, middle.y - halfHeight)
+        });
+  }
+
+  @Test
+  public void testPolygonAroundTheMiddleOfARaster() throws FactoryException, TransformException {
+    // A raster of 2.56 km in UTM zone 10 and polygons of 4,096 vertices in longitude and
+    // latitude, 30 km around its middle. None of their vertices is in the raster. A polygon that
+    // has the middle of the raster in it intersects the raster, and one that has it in a hole
+    // does if the raster reaches out of the hole.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "d", 256, 256, 500000, 4060000, 10, -10, 0, 0, 32610);
+    Coordinate middle =
+        FunctionsGeoTools.transform(
+                GEOMETRY_FACTORY.createPoint(new Coordinate(501280, 4058720)),
+                "EPSG:32610",
+                "EPSG:4326")
+            .getCoordinate();
+    Geometry around = GEOMETRY_FACTORY.createPolygon(ringAround(middle, 0.3));
+    around.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, around));
+    Assert.assertTrue(RasterPredicates.rsWithin(raster, around));
+    Assert.assertFalse(RasterPredicates.rsContains(raster, around));
+
+    // The raster is 0.0287 degrees wide and 0.0231 degrees tall. The first hole is 60 m wider on
+    // each side, and the second is in the raster.
+    Geometry withTheRasterInAHole =
+        GEOMETRY_FACTORY.createPolygon(
+            ringAround(middle, 0.3), new LinearRing[] {boxAround(middle, 0.015, 0.0121)});
+    withTheRasterInAHole.setSRID(4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, withTheRasterInAHole));
+    Assert.assertFalse(RasterPredicates.rsWithin(raster, withTheRasterInAHole));
+    Geometry withAHoleInTheRaster =
+        GEOMETRY_FACTORY.createPolygon(
+            ringAround(middle, 0.3), new LinearRing[] {boxAround(middle, 0.005, 0.004)});
+    withAHoleInTheRaster.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, withAHoleInTheRaster));
+    Assert.assertFalse(RasterPredicates.rsWithin(raster, withAHoleInTheRaster));
+
+    // One part of a geometry is around the raster and the other is a degree east of it.
+    Geometry withAPartElsewhere =
+        GEOMETRY_FACTORY.createMultiPolygon(
+            new Polygon[] {
+              GEOMETRY_FACTORY.createPolygon(
+                  ringAround(new Coordinate(middle.x + 1, middle.y), 0.3)),
+              GEOMETRY_FACTORY.createPolygon(ringAround(middle, 0.3))
+            });
+    withAPartElsewhere.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, withAPartElsewhere));
+    Geometry elsewhere = withAPartElsewhere.getGeometryN(0).copy();
+    elsewhere.setSRID(4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, elsewhere));
+  }
+
+  @Test
+  public void testPolygonGeoToolsPutsTheMiddleOfARasterInByMistake() throws FactoryException {
+    // A raster in longitude and latitude, 350 degrees wide, from 52 to 76 degrees north. Its
+    // middle is the place in Siberia of testPointGeoToolsPutsInTheRasterByMistakeIsNotInIt, which
+    // GeoTools gives the coordinates (363482, 5642831) in UTM zone 10 with its assertions off. The
+    // polygon is 100 km around those coordinates, in British Columbia: half a degree south of the
+    // raster and 30 degrees west of it, within the area the raster is looked for in.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, -95.43, 76.36, 3.5, -0.24, 0, 0, 4326);
+    Coordinate[] ring = new Coordinate[4097];
+    for (int i = 0; i < 4096; i++) {
+      double angle = 2 * Math.PI * i / 4096;
+      ring[i] =
+          new Coordinate(363482 + 100000 * Math.cos(angle), 5642831 + 100000 * Math.sin(angle));
+    }
+    ring[4096] = ring[0];
+    Geometry inBritishColumbia = GEOMETRY_FACTORY.createPolygon(ring);
+    inBritishColumbia.setSRID(32610);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        Assert.assertFalse(RasterPredicates.rsIntersects(raster, inBritishColumbia));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
       }
     }
   }

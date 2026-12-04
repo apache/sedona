@@ -348,8 +348,10 @@ public class RasterBandEditors {
     // first, because a geometry far from the raster cannot always be projected into the raster's
     // CRS, and that test compares the two in WGS84 then. Otherwise it draws the geometry as the
     // projection below does, with its vertices in the raster's CRS and straight sides between
-    // them, so that a tile of a raster is clipped where the raster is. The geometry is tested
-    // again once it is in the raster's CRS, where the rasterizer tests it.
+    // them, so that a tile of a raster is clipped where the raster is. A side that reaches the
+    // raster passes that test whatever else the geometry has, a part in a place that the raster's
+    // CRS has no coordinates for included. The geometry is tested again once it is in the raster's
+    // CRS, where the rasterizer tests it.
     boolean intersects = Rasterization.intersects(raster, geometry);
     if (intersects) {
       // Selecting the band from original raster

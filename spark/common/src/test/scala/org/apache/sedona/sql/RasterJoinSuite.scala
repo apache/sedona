@@ -444,6 +444,60 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
   }
 
+  describe("tiles that end at the antimeridian") {
+    // The last and the first tile of a row of zoom level 4, which end at the antimeridian in the
+    // east and in the west, and points and lines on it under both of its longitudes, 180 and -180
+    // degrees. Each of them is on a side of both tiles, as a filter and as a join condition, and
+    // neither tile contains it.
+    it("geometries on the antimeridian, as a filter and as a join condition") {
+      import sparkSession.implicits._
+      val half = 20037508.342789244
+      val size = 2 * half / 16
+      Seq(
+        (makeRaster(256, 256, half - size, half - 10 * size, size / 256, 3857), 0),
+        (makeRaster(256, 256, -half, half - 10 * size, size / 256, 3857), 1))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("tiles_at_the_antimeridian")
+      val onIt = Seq(
+        "POINT (-180 -50)",
+        "POINT (180 -50)",
+        "LINESTRING (-180 -52, -180 -48)",
+        "LINESTRING (180 -52, 180 -48)")
+      onIt.zipWithIndex
+        .map { case (wkt, id) => (makeGeometry(wkt, 4326), id) }
+        .toDF("geom", "id")
+        .createOrReplaceTempView("on_the_antimeridian")
+      def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+      def pairs(df: DataFrame): Seq[(Int, Int)] =
+        df.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+
+      for (wkt <- onIt) {
+        val geometry = s"ST_GeomFromText('$wkt', 4326)"
+        assert(
+          ids(sparkSession.sql(
+            s"SELECT id FROM tiles_at_the_antimeridian WHERE RS_Intersects(rast, $geometry)")) ===
+            Seq(0, 1),
+          wkt)
+        assert(
+          ids(sparkSession.sql(
+            s"SELECT id FROM tiles_at_the_antimeridian WHERE RS_Contains(rast, $geometry)")).isEmpty,
+          wkt)
+      }
+      val everyPair = for (tile <- 0 to 1; geometry <- onIt.indices) yield (tile, geometry)
+      for (hint <- Seq("", "/*+ BROADCAST(t) */", "/*+ BROADCAST(g) */")) {
+        val intersecting = sparkSession.sql(
+          s"SELECT $hint t.id, g.id FROM tiles_at_the_antimeridian t JOIN on_the_antimeridian g " +
+            "ON RS_Intersects(t.rast, g.geom)")
+        assert(isUsingOptimizedSpatialJoin(intersecting), hint)
+        assert(pairs(intersecting) === everyPair, hint)
+        val containing = sparkSession.sql(
+          s"SELECT $hint t.id, g.id FROM tiles_at_the_antimeridian t JOIN on_the_antimeridian g " +
+            "ON RS_Contains(t.rast, g.geom)")
+        assert(pairs(containing).isEmpty, hint)
+      }
+    }
+  }
+
   describe("raster in longitude and latitude on another datum") {
     // NAD83 from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
     // datum to WGS84 counts longitudes from -180 to 180, so in WGS84 the raster is from 170 to 180
