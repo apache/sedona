@@ -4385,6 +4385,15 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void expandZCoordinatesAreEditedOnce() {
+    Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 0, 0));
+    Geometry geom = Functions.translate(Functions.expand(point, 1), 10, 20, 30);
+    assertEquals(
+        "POLYGON Z((9 19 29, 9 21 29, 11 21 31, 11 19 31, 9 19 29))", Functions.asWKT(geom));
+    assertEquals(4.0, Functions.area(geom), 0.0);
+  }
+
+  @Test
   public void testBuffer() {
     Polygon polygon =
         GEOMETRY_FACTORY.createPolygon(coordArray(50, 50, 50, 150, 150, 150, 150, 50, 50, 50));
