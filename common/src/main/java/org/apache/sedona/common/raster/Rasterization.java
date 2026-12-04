@@ -223,9 +223,11 @@ public class Rasterization {
    * rejected by the rasterizer, and the same point on the same raster read back from a shuffle
    * failed both.
    *
-   * <p>The two are compared as {@link RasterPredicates#rsIntersects(GridCoverage2D, Geometry)}
-   * compares them: as they are when the geometry is in the raster's CRS, which is then the test of
-   * the rasterizer itself, and with the geometry transformed into the raster's CRS otherwise.
+   * <p>The two are compared as they are when the geometry is in the raster's CRS, which is then the
+   * test of the rasterizer itself. Otherwise the vertices of the geometry are transformed into the
+   * raster's CRS and its sides are straight between them, which is the geometry a caller rasterizes
+   * after it has projected it. {@link RasterPredicates#rsIntersects(GridCoverage2D, Geometry)}
+   * follows the curves that those sides are instead.
    *
    * @param raster the raster
    * @param geom the geometry, in any CRS

@@ -633,6 +633,64 @@ public class RasterBandEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testClipOfATileSelectsWhatTheClipOfItsParentSelects()
+      throws FactoryException, TransformException, ParseException {
+    // A line of 100 km in UTM zone 10 and a raster in longitude and latitude. RS_Clip moves the
+    // two ends of the line into the raster's CRS and selects the pixels on the straight line
+    // between them. The line itself is a curve there, 190 m north of that straight line. The
+    // raster has pixels of 174 m. Its lower half has the straight line in the middle of its first
+    // row and the curve above it, in the upper half. Clipped on its own, the lower half has the
+    // pixels it has when the whole raster is clipped.
+    Geometry line = Constructors.geomFromWKT("LINESTRING (450000 5000000, 550000 5000000)", 32610);
+    double latitude =
+        FunctionsGeoTools.transform(line, "EPSG:32610", "EPSG:4326").getCoordinates()[0].y;
+    int width = 256;
+    double pixel = 0.4 / width;
+    double top = latitude + 0.5 * pixel;
+    double[] ones = new double[width * 512];
+    Arrays.fill(ones, 1);
+    GridCoverage2D parent =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            512,
+            -123.2,
+            top + 256 * pixel,
+            pixel,
+            -pixel,
+            0,
+            0,
+            4326,
+            new double[][] {ones});
+    GridCoverage2D tile =
+        RasterConstructors.makeNonEmptyRaster(
+            1,
+            "d",
+            width,
+            256,
+            -123.2,
+            top,
+            pixel,
+            -pixel,
+            0,
+            0,
+            4326,
+            new double[][] {Arrays.copyOf(ones, width * 256)});
+
+    for (boolean allTouched : new boolean[] {false, true}) {
+      GridCoverage2D ofParent =
+          RasterBandEditors.clip(parent, 1, line, allTouched, -9999, false, true);
+      GridCoverage2D ofTile = RasterBandEditors.clip(tile, 1, line, allTouched, -9999, false, true);
+      assertNotNull(ofTile);
+      double[] lowerHalf =
+          Arrays.copyOfRange(MapAlgebra.bandAsArray(ofParent, 1), width * 256, width * 512);
+      assertArrayEquals(lowerHalf, MapAlgebra.bandAsArray(ofTile, 1), 0);
+      assertEquals(width, Arrays.stream(lowerHalf).filter(value -> value == 1).count());
+    }
+  }
+
+  @Test
   public void testRasterUnion() throws FactoryException {
     double[][] rasterData1 =
         new double[][] {

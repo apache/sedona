@@ -32,6 +32,7 @@ import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.projection.MapProjection;
 import org.junit.Assert;
 import org.junit.Test;
+import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -1102,6 +1103,117 @@ public class RasterPredicatesTest extends RasterTestBase {
         RasterPredicates.rsContains(north, geometryOf("MULTIPOINT ((0 0), (1 0))", 4326)));
     Assert.assertFalse(
         RasterPredicates.rsContains(north, geometryOf("MULTIPOINT ((0 0), (0 -1))", 4326)));
+  }
+
+  @Test
+  public void testLineAndPolygonOnTheSideTwoTilesShare()
+      throws FactoryException, ParseException, TransformException {
+    // The two tiles of testPointOnTheSideTwoTilesShare, on either side of the equator, which
+    // GeoTools takes to y = -7.08e-10 m. A line along the equator is on the side they share: it
+    // intersects both, and neither contains it, whether it ends in the tiles or beyond them.
+    GridCoverage2D north =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, -500000, 1000000, 3906.25, -3906.25, 0, 0, 3857);
+    GridCoverage2D south =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, -500000, 0, 3906.25, -3906.25, 0, 0, 3857);
+    for (String wkt : new String[] {"LINESTRING (0 0, 1 0)", "LINESTRING (-10 0, 10 0)"}) {
+      for (GridCoverage2D tile : new GridCoverage2D[] {north, south}) {
+        Assert.assertTrue(wkt, RasterPredicates.rsIntersects(tile, geometryOf(wkt, 4326)));
+        Assert.assertFalse(wkt, RasterPredicates.rsContains(tile, geometryOf(wkt, 4326)));
+      }
+    }
+    // A polygon with a side on the equator is in the tile it is in and touches the other.
+    Geometry northOfIt = geometryOf("POLYGON ((0 0, 1 0, 1 1, 0 1, 0 0))", 4326);
+    Geometry southOfIt = geometryOf("POLYGON ((0 0, 1 0, 1 -1, 0 -1, 0 0))", 4326);
+    Assert.assertTrue(RasterPredicates.rsContains(north, northOfIt));
+    Assert.assertTrue(RasterPredicates.rsIntersects(south, northOfIt));
+    Assert.assertFalse(RasterPredicates.rsContains(south, northOfIt));
+    Assert.assertTrue(RasterPredicates.rsContains(south, southOfIt));
+    Assert.assertTrue(RasterPredicates.rsIntersects(north, southOfIt));
+    Assert.assertFalse(RasterPredicates.rsContains(north, southOfIt));
+    // The outline of the northern tile, taken to WGS84 as ST_Transform does it.
+    Geometry outline =
+        FunctionsGeoTools.transform(GeometryFunctions.convexHull(north), "EPSG:3857", "EPSG:4326");
+    outline.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsContains(north, outline));
+    Assert.assertTrue(RasterPredicates.rsWithin(north, outline));
+    Assert.assertTrue(RasterPredicates.rsIntersects(south, outline));
+    Assert.assertFalse(RasterPredicates.rsContains(south, outline));
+    Assert.assertFalse(RasterPredicates.rsWithin(south, outline));
+    // A metre from the side a line is in one tile and not in the other.
+    Geometry aMetreNorth = geometryOf("LINESTRING (0 0.00001, 1 0.00001)", 4326);
+    Assert.assertTrue(RasterPredicates.rsContains(north, aMetreNorth));
+    Assert.assertFalse(RasterPredicates.rsIntersects(south, aMetreNorth));
+
+    // The tile of zoom level 4 that ends at the antimeridian in the east, from 157.5 to 180
+    // degrees east, and its west side. GeoTools takes the tile's eastern corners to a longitude
+    // that is above 180 degrees in its last digit, and the tile does not run past the antimeridian
+    // for that.
+    double size = 2 * 20037508.342789244 / 16;
+    GridCoverage2D atTheAntimeridian =
+        RasterConstructors.makeEmptyRaster(
+            1,
+            "d",
+            256,
+            256,
+            20037508.342789244 - size,
+            20037508.342789244 - 10 * size,
+            size / 256,
+            -size / 256,
+            0,
+            0,
+            3857);
+    double top = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * 10 / 16.0))));
+    double bottom = Math.toDegrees(Math.atan(Math.sinh(Math.PI * (1 - 2 * 11 / 16.0))));
+    Geometry westSide =
+        GEOMETRY_FACTORY.createLineString(
+            new Coordinate[] {new Coordinate(157.5, top), new Coordinate(157.5, bottom)});
+    westSide.setSRID(4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(atTheAntimeridian, westSide));
+    Assert.assertFalse(RasterPredicates.rsContains(atTheAntimeridian, westSide));
+
+    // Two tiles that are turned 17 degrees and share a side that runs neither east nor north. The
+    // side is taken to WGS84, whole and from a quarter to three quarters of its length, through
+    // 1,024 points along it: the straight line between its two ends there is not the side.
+    double scaleX = 3735.56, skewY = -1142.08, skewX = -1142.08, scaleY = -3735.56;
+    GridCoverage2D left =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 256, 256, 1000000, 6000000, scaleX, scaleY, skewX, skewY, 3857);
+    GridCoverage2D right =
+        RasterConstructors.makeEmptyRaster(
+            1,
+            "d",
+            256,
+            256,
+            1000000 + 256 * scaleX,
+            6000000 + 256 * skewY,
+            scaleX,
+            scaleY,
+            skewX,
+            skewY,
+            3857);
+    Coordinate[] corners = GeometryFunctions.convexHull(right).getCoordinates();
+    Coordinate start = corners[0];
+    Coordinate end = corners[3];
+    for (double[] part : new double[][] {{0, 1}, {0.25, 0.75}}) {
+      Geometry side =
+          GEOMETRY_FACTORY.createLineString(
+              new Coordinate[] {
+                new Coordinate(
+                    start.x + part[0] * (end.x - start.x), start.y + part[0] * (end.y - start.y)),
+                new Coordinate(
+                    start.x + part[1] * (end.x - start.x), start.y + part[1] * (end.y - start.y))
+              });
+      Geometry inWgs84 =
+          FunctionsGeoTools.transform(
+              Densifier.densify(side, side.getLength() / 1024), "EPSG:3857", "EPSG:4326");
+      inWgs84.setSRID(4326);
+      for (GridCoverage2D tile : new GridCoverage2D[] {left, right}) {
+        Assert.assertTrue(side.toText(), RasterPredicates.rsIntersects(tile, inWgs84));
+        Assert.assertFalse(side.toText(), RasterPredicates.rsContains(tile, inWgs84));
+      }
+    }
   }
 
   @Test

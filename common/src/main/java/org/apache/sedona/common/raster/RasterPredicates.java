@@ -75,11 +75,17 @@ public class RasterPredicates {
    * @return true if the raster intersects the query window
    */
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
-    return intersects(footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry);
+    return intersects(
+        footprintOf(raster),
+        raster.getCoordinateReferenceSystem(),
+        geometry,
+        Drawing.TO_A_VERTEX_INSIDE);
   }
 
   /**
-   * {@link #rsIntersects(GridCoverage2D, Geometry)} for a raster given by its footprint and its
+   * Whether a geometry intersects a raster as the rasterizer draws it: with its vertices in the
+   * raster's CRS and straight sides between them, where {@link #rsIntersects(GridCoverage2D,
+   * Geometry)} follows the curves those sides are. The raster is given by its footprint and its
    * CRS, for a caller that does not test the raster's convex hull.
    *
    * @param rasterFootprint the raster's footprint, in the raster's CRS
@@ -89,11 +95,20 @@ public class RasterPredicates {
    */
   static boolean intersects(
       Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
+    return intersects(rasterFootprint, rasterCRS, geometry, Drawing.STRAIGHT_TO_A_VERTEX_INSIDE);
+  }
+
+  private static boolean intersects(
+      Geometry rasterFootprint,
+      CoordinateReferenceSystem rasterCRS,
+      Geometry geometry,
+      Drawing drawing) {
     Boolean ofPoints = comparePoints(rasterFootprint, rasterCRS, geometry, false);
     if (ofPoints != null) {
       return ofPoints;
     }
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry, drawing);
     return geometries != null && geometries.getLeft().intersects(geometries.getRight());
   }
 
@@ -104,22 +119,26 @@ public class RasterPredicates {
     if (ofPoints != null) {
       return ofPoints;
     }
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(footprint, rasterCRS, geometry);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(footprint, rasterCRS, geometry, Drawing.WHOLE);
     return geometries != null && geometries.getLeft().contains(geometries.getRight());
   }
 
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(
+            footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry, Drawing.WHOLE);
     return geometries != null && geometries.getLeft().within(geometries.getRight());
   }
 
   public static boolean rsIntersects(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
+    Pair<Geometry, Geometry> geometries =
+        convertCRSIfNeeded(left, right, Drawing.TO_A_VERTEX_INSIDE);
     return geometries != null && geometries.getLeft().intersects(geometries.getRight());
   }
 
   public static boolean rsContains(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
+    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right, Drawing.WHOLE);
     return geometries != null && geometries.getLeft().contains(geometries.getRight());
   }
 
@@ -316,19 +335,27 @@ public class RasterPredicates {
     }
   }
 
-  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D raster, Geometry queryWindow) {
-    return convertCRSIfNeeded(
-        footprintOf(raster), raster.getCoordinateReferenceSystem(), queryWindow);
+  /** How a line or a polygon is drawn in the CRS of a raster, see {@link IntoRasterCRS#draw}. */
+  private enum Drawing {
+    /** All of it, with its sides as the curves they are in that CRS. */
+    WHOLE,
+    /** The same up to its first vertex inside the footprint, which tells that the two intersect. */
+    TO_A_VERTEX_INSIDE,
+    /** Up to that vertex, with straight sides between its vertices, as the rasterizer draws it. */
+    STRAIGHT_TO_A_VERTEX_INSIDE
   }
 
   /**
    * The raster's footprint and the query window in one CRS, to test one against the other.
    *
+   * @param drawing how the query window is drawn if it is in another CRS than the raster's
    * @return the two, or null if they are found to be apart before they are in one CRS
    */
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      Geometry rasterGeometry, CoordinateReferenceSystem rasterCRS, Geometry queryWindow) {
+      Geometry rasterGeometry,
+      CoordinateReferenceSystem rasterCRS,
+      Geometry queryWindow,
+      Drawing drawing) {
     CoordinateReferenceSystem givenRasterCRS = rasterCRS;
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
@@ -346,24 +373,25 @@ public class RasterPredicates {
     }
 
     // The two are compared in the raster's CRS. The sides of a raster's footprint are straight
-    // there and curved in every other CRS, so the footprint is left as it is, and the query
-    // window is the side that is transformed. A query window made of points does not come here
-    // from RS_Intersects and RS_Contains, see comparePoints.
+    // there and curved in every other CRS, so the query window is the one that is drawn there, in
+    // the frame of the footprint. A query window made of points does not come here from
+    // RS_Intersects and RS_Contains, see comparePoints.
     //
     // A query window of many vertices or of long sides costs many transformations, and most
     // rasters of a table are nowhere near it. So it is drawn as far as FEW_PIECES go, and if they
     // do not draw it, the areas the two lie in in WGS84 are compared, as a join compares them
     // before it asks this predicate, before it is drawn in full.
     CoordinateReferenceSystem queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
-    Geometry inRasterCRS = draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, FEW_PIECES);
-    if (inRasterCRS == null) {
+    Geometry drawn =
+        draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, FEW_PIECES, drawing);
+    if (drawn == null) {
       if (isApartInWGS84(rasterGeometry, givenRasterCRS, queryWindow)) {
         return null;
       }
-      inRasterCRS = draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, MAX_PIECES);
+      drawn = draw(queryWindow, queryWindowCRS, rasterGeometry, rasterCRS, MAX_PIECES, drawing);
     }
-    if (inRasterCRS != null) {
-      return Pair.of(rasterGeometry, inRasterCRS);
+    if (drawn != null) {
+      return Pair.of(inItsFrame(rasterGeometry), drawn);
     }
 
     // The raster's CRS cannot take the query window: it reaches far from the raster, or lies
@@ -404,24 +432,30 @@ public class RasterPredicates {
   /**
    * Draws a geometry in the CRS of a raster, see {@link IntoRasterCRS#draw}.
    *
-   * @param footprint the footprint of the raster, in its CRS
-   * @return the geometry in the raster's CRS, or null if it is not drawn there
+   * @param footprint the footprint of the raster, in its CRS: four corners
+   * @return the geometry in the frame of the footprint, or null if it is not drawn
    */
   private static Geometry draw(
       Geometry geometry,
       CoordinateReferenceSystem crs,
       Geometry footprint,
       CoordinateReferenceSystem rasterCRS,
-      int maxPieces) {
-    if (!(footprint instanceof Polygon)) {
+      int maxPieces,
+      Drawing drawing) {
+    if (!(footprint instanceof Polygon) || footprint.getNumPoints() != 5) {
       return null;
     }
     try {
       Coordinate[] ring = ((Polygon) footprint).getExteriorRing().getCoordinates();
-      return new IntoRasterCRS(crs, rasterCRS, ring).draw(geometry, maxPieces);
+      return new IntoRasterCRS(crs, rasterCRS, ring).draw(geometry, maxPieces, drawing);
     } catch (TransformException e) {
       return null;
     }
+  }
+
+  /** The footprint of a raster in its own frame, which {@link IntoRasterCRS#draw} draws in. */
+  private static Geometry inItsFrame(Geometry footprint) {
+    return footprint.getFactory().toGeometry(new Envelope(0, 1, 0, 1));
   }
 
   /**
@@ -669,7 +703,9 @@ public class RasterPredicates {
             source[0] = footprint[i].x;
             source[1] = footprint[i].y;
             toWGS84.transform(source, 0, target, 0, 1);
-            runsPastTheAntimeridian |= Math.abs(target[0]) > 180;
+            // A tile that ends at the antimeridian has corners at a longitude that is above 180
+            // degrees in its last digit, and does not run past it.
+            runsPastTheAntimeridian |= Math.abs(target[0]) > 180 * (1 + SIDE_TOLERANCE);
           }
           if (runsPastTheAntimeridian) {
             fromWGS84 = new IntoRasterCRS(DefaultGeographicCRS.WGS84, rasterCRS, footprint);
@@ -741,14 +777,21 @@ public class RasterPredicates {
 
     /** Where the point that was transformed last is in the footprint, see SIDE_TOLERANCE. */
     private int locateInFootprint(Coordinate point) {
-      double size = sizeOf(point);
       double distance =
           org.locationtech.jts.algorithm.Distance.pointToSegmentString(point, footprint);
-      if (distance <= ROUND_TRIP_TOLERANCE * size
-          && distance <= SIDE_TOLERANCE * Math.max(1e4, size) + 2 * miss(point)) {
-        return Location.BOUNDARY;
-      }
-      return PointLocation.locateInRing(point, footprint);
+      return isOnASide(point, distance)
+          ? Location.BOUNDARY
+          : PointLocation.locateInRing(point, footprint);
+    }
+
+    /**
+     * Whether the point that was transformed last, this far from a side of the footprint, is taken
+     * to be on that side, see SIDE_TOLERANCE.
+     */
+    private boolean isOnASide(Coordinate point, double distance) {
+      double size = sizeOf(point);
+      return distance <= ROUND_TRIP_TOLERANCE * size
+          && distance <= SIDE_TOLERANCE * Math.max(1e4, size) + 2 * miss(point);
     }
 
     /**
@@ -786,29 +829,50 @@ public class RasterPredicates {
      * <p><b>A raster that runs past the antimeridian of its CRS</b> has a part of a geometry a turn
      * of longitude from where the projection takes it. Nothing is drawn for such a raster.
      *
+     * <p><b>The frame of the footprint.</b> A transformation is not exact, see SIDE_TOLERANCE: a
+     * line along a side that two tiles share would come out a nanometre inside one of them and
+     * outside the other. So the geometry is drawn in the frame of the footprint, in which the
+     * footprint is the square from 0 to 1 whichever way the raster is turned, and a vertex that is
+     * on the line of a side as nearly as a point is on a side is put on that line.
+     *
      * @param geometry a geometry in its own CRS
      * @param maxPieces how many vertices and cuts it may be drawn with
-     * @return the geometry in the raster's CRS, or null if it is not drawn there
+     * @param drawing how much of it is drawn, and whether its sides are drawn straight
+     * @return the geometry in the frame of the footprint, or one vertex of it that is inside the
+     *     footprint if the drawing may stop there, or null if it is not drawn
      */
-    Geometry draw(Geometry geometry, int maxPieces) {
-      if (runsPastTheAntimeridian()) {
+    Geometry draw(Geometry geometry, int maxPieces, Drawing drawing) {
+      Sides sides = new Sides(maxPieces, drawing);
+      if (sides.area == 0 || runsPastTheAntimeridian()) {
         return null;
       }
       try {
-        return new Sides(maxPieces).transform(geometry);
-      } catch (NotInRasterCRSException e) {
-        return null;
+        return sides.transform(geometry);
+      } catch (DrawingStopped e) {
+        return sides.inside == null ? null : geometry.getFactory().createPoint(sides.inside);
       }
     }
 
-    /** The sides of a geometry in the CRS of the raster, see {@link #draw}. */
+    /** The sides of a geometry in the frame of the footprint, see {@link #draw}. */
     private final class Sides extends GeometryTransformer {
       private final int maxPieces;
+      private final Drawing drawing;
       private final double tolerance;
-      private int pieces;
+      /** The sides of the footprint from its first corner to its second and to its last. */
+      private final Coordinate first = footprint[0];
 
-      Sides(int maxPieces) {
+      private final double toSecondX = footprint[1].x - first.x;
+      private final double toSecondY = footprint[1].y - first.y;
+      private final double toLastX = footprint[3].x - first.x;
+      private final double toLastY = footprint[3].y - first.y;
+      private final double area = toSecondX * toLastY - toSecondY * toLastX;
+      private int pieces;
+      /** The vertex inside the footprint that the drawing stopped at. */
+      private Coordinate inside;
+
+      Sides(int maxPieces, Drawing drawing) {
         this.maxPieces = maxPieces;
+        this.drawing = drawing;
         Envelope envelope = CoordinateArrays.envelope(footprint);
         this.tolerance = CURVE_TOLERANCE * Math.max(envelope.getWidth(), envelope.getHeight());
       }
@@ -822,14 +886,51 @@ public class RasterPredicates {
         for (int i = 0; i < coords.size(); i++) {
           Coordinate vertex = coords.getCoordinate(i);
           Coordinate vertexInRasterCRS = thereAndBack(vertex);
+          Coordinate vertexInFrame = inFrame(vertexInRasterCRS);
           if (previous != null) {
             cut(previous, previousInRasterCRS, vertex, vertexInRasterCRS, 0, result);
           }
-          result.add(vertexInRasterCRS, true);
+          result.add(vertexInFrame, true);
           previous = vertex;
           previousInRasterCRS = vertexInRasterCRS;
         }
         return createCoordinateSequence(result.toCoordinateArray());
+      }
+
+      /**
+       * The vertex that was transformed last in the frame of the footprint.
+       *
+       * @throws DrawingStopped at a vertex inside the footprint, if the drawing may stop there
+       */
+      private Coordinate inFrame(Coordinate vertex) {
+        double x = vertex.x - first.x;
+        double y = vertex.y - first.y;
+        double alongSecond = (x * toLastY - y * toLastX) / area;
+        double alongLast = (toSecondX * y - toSecondY * x) / area;
+        Coordinate inFrame =
+            new Coordinate(
+                onASide(alongSecond, Math.hypot(toLastX, toLastY), vertex),
+                onASide(alongLast, Math.hypot(toSecondX, toSecondY), vertex));
+        if (drawing != Drawing.WHOLE
+            && inFrame.x > 0
+            && inFrame.x < 1
+            && inFrame.y > 0
+            && inFrame.y < 1) {
+          inside = inFrame;
+          throw new DrawingStopped();
+        }
+        return inFrame;
+      }
+
+      /**
+       * A coordinate in the frame of the footprint, or the 0 or 1 of the side it is on.
+       *
+       * @param sideLength the length of the two sides that this coordinate is 0 and 1 on
+       */
+      private double onASide(double coordinate, double sideLength, Coordinate vertex) {
+        double side = coordinate < 0.5 ? 0 : 1;
+        double distance = Math.abs((coordinate - side) * area) / sideLength;
+        return isOnASide(vertex, distance) ? side : coordinate;
       }
 
       /**
@@ -846,6 +947,9 @@ public class RasterPredicates {
           Coordinate endInRasterCRS,
           int halvings,
           CoordinateList result) {
+        if (drawing == Drawing.STRAIGHT_TO_A_VERTEX_INSIDE) {
+          return;
+        }
         Coordinate middle = new Coordinate((start.x + end.x) / 2, (start.y + end.y) / 2);
         Coordinate quarter = new Coordinate((start.x + middle.x) / 2, (start.y + middle.y) / 2);
         Coordinate middleInRasterCRS = there(middle);
@@ -858,11 +962,12 @@ public class RasterPredicates {
         // other in the raster's CRS: it leaves that CRS on one edge and comes back on another, as
         // a side across the antimeridian does in the Mercator projection.
         if (halvings == MAX_HALVINGS) {
-          throw new NotInRasterCRSException();
+          throw new DrawingStopped();
         }
         middleInRasterCRS = thereAndBack(middle);
+        Coordinate middleInFrame = inFrame(middleInRasterCRS);
         cut(start, startInRasterCRS, middle, middleInRasterCRS, halvings + 1, result);
-        result.add(middleInRasterCRS, true);
+        result.add(middleInFrame, true);
         cut(middle, middleInRasterCRS, end, endInRasterCRS, halvings + 1, result);
       }
 
@@ -887,7 +992,7 @@ public class RasterPredicates {
         Coordinate inRasterCRS =
             ++pieces > maxPieces ? null : IntoRasterCRS.this.transform(vertex, 0);
         if (inRasterCRS == null) {
-          throw new NotInRasterCRSException();
+          throw new DrawingStopped();
         }
         return inRasterCRS;
       }
@@ -899,22 +1004,25 @@ public class RasterPredicates {
         try {
           toRasterCRS.transform(source, 0, target, 0, 1);
         } catch (TransformException | RuntimeException e) {
-          throw new NotInRasterCRSException();
+          throw new DrawingStopped();
         }
         return new Coordinate(target[0], target[1]);
       }
     }
   }
 
-  /** Thrown for a geometry that {@link IntoRasterCRS#draw} does not draw. */
-  private static final class NotInRasterCRSException extends RuntimeException {
-    NotInRasterCRSException() {
+  /**
+   * Thrown where {@link IntoRasterCRS#draw} stops: at a part of a geometry that it does not draw,
+   * or at a vertex inside the footprint.
+   */
+  private static final class DrawingStopped extends RuntimeException {
+    DrawingStopped() {
       super(null, null, false, false);
     }
   }
 
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D left, GridCoverage2D right) {
+      GridCoverage2D left, GridCoverage2D right, Drawing drawing) {
     Geometry leftGeometry;
     Geometry rightGeometry;
     try {
@@ -941,14 +1049,14 @@ public class RasterPredicates {
     // as a geometry is, and their areas are compared at the same point, see convertCRSIfNeeded
     // for a geometry.
     Pair<Geometry, Geometry> inOneCRS =
-        inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, FEW_PIECES);
+        inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, FEW_PIECES, drawing);
     if (inOneCRS == null) {
       if (!WGS84Envelopes.ofFootprint(leftGeometry, left.getCoordinateReferenceSystem())
           .intersects(
               WGS84Envelopes.ofFootprint(rightGeometry, right.getCoordinateReferenceSystem()))) {
         return null;
       }
-      inOneCRS = inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, MAX_PIECES);
+      inOneCRS = inTheCRSOfOne(leftGeometry, leftCRS, rightGeometry, rightCRS, MAX_PIECES, drawing);
     }
     if (inOneCRS != null) {
       return inOneCRS;
@@ -964,9 +1072,9 @@ public class RasterPredicates {
   }
 
   /**
-   * The footprints of two rasters in the CRS of one of them. Of a CRS in longitude and latitude and
-   * a projected one, the projected one is tried first: a footprint around a pole is not a polygon
-   * in longitude and latitude.
+   * The footprints of two rasters in the frame of one of them, with the other drawn there. Of a CRS
+   * in longitude and latitude and a projected one, the projected one is tried first: a footprint
+   * around a pole is not a polygon in longitude and latitude.
    *
    * @return the two, or null if neither footprint is drawn in the CRS of the other raster
    */
@@ -975,18 +1083,19 @@ public class RasterPredicates {
       CoordinateReferenceSystem leftCRS,
       Geometry rightGeometry,
       CoordinateReferenceSystem rightCRS,
-      int maxPieces) {
+      int maxPieces,
+      Drawing drawing) {
     boolean rightFirst = leftCRS instanceof GeographicCRS && !(rightCRS instanceof GeographicCRS);
     for (boolean inTheCRSOfTheRight : new boolean[] {rightFirst, !rightFirst}) {
       if (inTheCRSOfTheRight) {
-        Geometry leftInRightCRS = draw(leftGeometry, leftCRS, rightGeometry, rightCRS, maxPieces);
-        if (leftInRightCRS != null) {
-          return Pair.of(leftInRightCRS, rightGeometry);
+        Geometry left = draw(leftGeometry, leftCRS, rightGeometry, rightCRS, maxPieces, drawing);
+        if (left != null) {
+          return Pair.of(left, inItsFrame(rightGeometry));
         }
       } else {
-        Geometry rightInLeftCRS = draw(rightGeometry, rightCRS, leftGeometry, leftCRS, maxPieces);
-        if (rightInLeftCRS != null) {
-          return Pair.of(leftGeometry, rightInLeftCRS);
+        Geometry right = draw(rightGeometry, rightCRS, leftGeometry, leftCRS, maxPieces, drawing);
+        if (right != null) {
+          return Pair.of(inItsFrame(leftGeometry), right);
         }
       }
     }
