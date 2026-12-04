@@ -225,7 +225,7 @@ public class Rasterization {
    *
    * <p>The two are compared as {@link RasterPredicates#rsIntersects(GridCoverage2D, Geometry)}
    * compares them: as they are when the geometry is in the raster's CRS, which is then the test of
-   * the rasterizer itself, and in WGS84 otherwise.
+   * the rasterizer itself, with a point transformed into the raster's CRS, and in WGS84 otherwise.
    *
    * @param raster the raster
    * @param geom the geometry, in any CRS
