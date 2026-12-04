@@ -50,6 +50,13 @@ trait TraitKNNJoinQueryExec extends TraitJoinQueryExec {
   protected var broadcastJoin: Boolean = false
   protected var querySide: JoinSide = null
 
+  /**
+   * Whether the join also returns the objects as near as the k-th nearest one: the
+   * include_tie_breakers argument of ST_KNN, or None to follow the
+   * spark.sedona.join.knn.includeTieBreakers setting of the session that runs the join.
+   */
+  val includeTieBreakers: Option[Boolean]
+
   private lazy val sedonaConf = SedonaConf.fromActiveSession
   override lazy val metrics: Map[String, SQLMetric] = Map.empty
 
@@ -97,6 +104,7 @@ trait TraitKNNJoinQueryExec extends TraitJoinQueryExec {
       "[SedonaSQL] Number of partitions on the objectShapes (right): " + objectResultsRaw.partitions.size)
 
     val joinParams: JoinParams = getKNNJoinParams
+    val includeTies = includeTieBreakers.getOrElse(sedonaConf.isIncludeTieBreakersInKNNJoins)
 
     // calculate the optimized or predefined number of partitions
     // and do spatial partitioning
@@ -129,24 +137,14 @@ trait TraitKNNJoinQueryExec extends TraitJoinQueryExec {
         case (null, null) =>
           if (broadcastJoin) {
             JoinQuery
-              .knnJoin(
-                queryShapes,
-                objectShapes,
-                joinParams,
-                sedonaConf.isIncludeTieBreakersInKNNJoins,
-                broadcastJoin)
+              .knnJoin(queryShapes, objectShapes, joinParams, includeTies, broadcastJoin)
               .rdd
           } else {
             sparkContext.parallelize(Seq[(Geometry, Geometry)]())
           }
         case _ =>
           JoinQuery
-            .knnJoin(
-              queryShapes,
-              objectShapes,
-              joinParams,
-              sedonaConf.isIncludeTieBreakersInKNNJoins,
-              broadcastJoin)
+            .knnJoin(queryShapes, objectShapes, joinParams, includeTies, broadcastJoin)
             .rdd
       }
 

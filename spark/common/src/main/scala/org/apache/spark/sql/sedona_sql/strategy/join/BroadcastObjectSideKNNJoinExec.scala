@@ -43,7 +43,8 @@ case class BroadcastObjectSideKNNJoinExec(
     spatialPredicate: SpatialPredicate,
     isGeography: Boolean,
     condition: Expression,
-    extraCondition: Option[Expression] = None)
+    extraCondition: Option[Expression] = None,
+    includeTieBreakers: Option[Boolean] = None)
     extends SedonaBinaryExecNode
     with TraitKNNJoinQueryExec
     with Logging {

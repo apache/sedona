@@ -65,6 +65,10 @@ private[join] final class BroadcastGeographyKnnIndex(objects: Array[GeographyKnn
  *   the number of neighbours per query row
  * @param extraCondition
  *   the rest of the join condition, applied to the k nearest neighbours that were found
+ * @param includeTieBreakers
+ *   the include_tie_breakers argument of ST_KNN: whether to also return the objects as near as
+ *   the k-th nearest one. None follows the spark.sedona.join.knn.includeTieBreakers setting of
+ *   the session that runs the join.
  */
 case class BroadcastGeographyKNNJoinExec(
     left: SparkPlan,
@@ -74,7 +78,8 @@ case class BroadcastGeographyKNNJoinExec(
     broadcastSide: JoinSide,
     querySide: JoinSide,
     k: Expression,
-    extraCondition: Option[Expression] = None)
+    extraCondition: Option[Expression] = None,
+    includeTieBreakers: Option[Boolean] = None)
     extends SedonaBinaryExecNode
     with Logging {
 
@@ -82,7 +87,8 @@ case class BroadcastGeographyKNNJoinExec(
 
   override protected def doExecute(): RDD[InternalRow] = {
     val kValue = k.eval().asInstanceOf[Int]
-    val includeTies = SedonaConf.fromActiveSession.isIncludeTieBreakersInKNNJoins
+    val includeTies =
+      includeTieBreakers.getOrElse(SedonaConf.fromActiveSession.isIncludeTieBreakersInKNNJoins)
     val (queryPlan, objectPlan) = if (querySide == LeftSide) (left, right) else (right, left)
     val boundQueryShape = BindReferences.bindReference(queryShape, queryPlan.output)
     val boundObjectShape = BindReferences.bindReference(objectShape, objectPlan.output)
