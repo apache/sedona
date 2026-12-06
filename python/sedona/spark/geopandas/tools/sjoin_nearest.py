@@ -107,9 +107,9 @@ def sjoin_nearest(
     Notes
     -----
     Ties follow ``spark.sedona.join.knn.includeTieBreakers`` (default False).
-    False chooses one nearest candidate with unspecified tie selection. True
-    includes ties, but Sedona may omit distinct rows with identical candidate
-    geometries. Unlike GeoPandas, all equidistant rows are not guaranteed.
+    False chooses one nearest candidate with unspecified tie selection, so
+    unlike GeoPandas, all equidistant rows are not guaranteed. True includes
+    every equidistant row, also distinct rows with identical geometries.
     This function does not change that session setting.
 
     Distances are planar and ignore Z. Use a projected CRS for meaningful

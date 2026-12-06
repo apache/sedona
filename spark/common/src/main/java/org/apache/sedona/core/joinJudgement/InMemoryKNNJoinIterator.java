@@ -19,17 +19,21 @@
 package org.apache.sedona.core.joinJudgement;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import org.apache.commons.lang3.tuple.Pair;
+import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.core.enums.DistanceMetric;
 import org.apache.sedona.core.wrapper.UniqueGeometry;
 import org.apache.spark.util.LongAccumulator;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.index.strtree.ItemBoundable;
 import org.locationtech.jts.index.strtree.ItemDistance;
 import org.locationtech.jts.index.strtree.STRtree;
 
@@ -115,7 +119,7 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
     Object[] localK =
         strTree.nearestNeighbour(queryGeom.getEnvelopeInternal(), queryGeom, itemDistance, k);
     if (includeTies) {
-      localK = getUpdatedLocalKWithTies(queryGeom, localK, strTree);
+      localK = getUpdatedLocalKWithTies(queryGeom, localK);
     }
 
     for (Object obj : localK) {
@@ -126,36 +130,53 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
     }
   }
 
-  private Object[] getUpdatedLocalKWithTies(
-      Geometry streamShape, Object[] localK, STRtree strTree) {
-    Envelope searchEnvelope = streamShape.getEnvelopeInternal();
-    // get the maximum distance from the k nearest neighbors
-    double maxDistance = 0.0;
-    LinkedHashSet<U> uniqueCandidates = new LinkedHashSet<>();
-    for (Object obj : localK) {
-      U candidate = (U) obj;
-      uniqueCandidates.add(candidate);
-      double distance = streamShape.distance(candidate);
-      if (distance > maxDistance) {
-        maxDistance = distance;
-      }
+  /**
+   * Adds the objects that are as far from the query as the farthest of its k nearest neighbors. The
+   * distance is the one that ranked the neighbors, so an object is added only if it is a tie in the
+   * metric of the join.
+   */
+  private Object[] getUpdatedLocalKWithTies(Geometry queryGeom, Object[] localK) {
+    if (localK.length == 0) {
+      return localK;
     }
-    searchEnvelope.expandBy(maxDistance);
-    List<U> candidates = strTree.query(searchEnvelope);
-    if (!candidates.isEmpty()) {
-      // update localK with all candidates that are within the maxDistance
-      List<Object> tiedResults = new ArrayList<>();
-      // add all localK
-      Collections.addAll(tiedResults, localK);
 
-      for (U candidate : candidates) {
-        double distance = streamShape.distance(candidate);
-        if (distance == maxDistance && !uniqueCandidates.contains(candidate)) {
-          tiedResults.add(candidate);
-        }
-      }
-      localK = tiedResults.toArray();
+    ItemBoundable query = new ItemBoundable(queryGeom.getEnvelopeInternal(), queryGeom);
+    // Tell the neighbors apart by the indexed object and not by its value. Two rows can have
+    // equal geometries, and each of them is a neighbor of its own.
+    Set<Object> neighbors = Collections.newSetFromMap(new IdentityHashMap<>());
+    double maxDistance = 0.0;
+    for (Object neighbor : localK) {
+      neighbors.add(neighbor);
+      maxDistance = Math.max(maxDistance, distanceTo(query, neighbor));
     }
-    return localK;
+
+    List<Object> withTies = new ArrayList<>(Arrays.asList(localK));
+    for (Object candidate : strTree.query(tieSearchEnvelope(queryGeom, maxDistance))) {
+      if (!neighbors.contains(candidate) && distanceTo(query, candidate) == maxDistance) {
+        withTies.add(candidate);
+      }
+    }
+    return withTies.toArray();
+  }
+
+  private double distanceTo(ItemBoundable query, Object object) {
+    Geometry geometry = (Geometry) object;
+    return itemDistance.distance(
+        query, new ItemBoundable(geometry.getEnvelopeInternal(), geometry));
+  }
+
+  /**
+   * Returns the envelope that meets every object within the given distance of the query. The index
+   * keeps the objects by their coordinates, so a distance on the sphere or the spheroid, which is
+   * in meters, is turned into a range of longitudes and latitudes.
+   */
+  private Envelope tieSearchEnvelope(Geometry queryGeom, double distance) {
+    Envelope envelope = queryGeom.getEnvelopeInternal();
+    if (distanceMetric == DistanceMetric.HAVERSINE || distanceMetric == DistanceMetric.SPHEROID) {
+      // The polar radius gives the widest range, so it holds for the sphere and the spheroid.
+      return Haversine.expandEnvelope(envelope, distance, Haversine.EARTH_POLAR_RADIUS);
+    }
+    envelope.expandBy(distance);
+    return envelope;
   }
 }

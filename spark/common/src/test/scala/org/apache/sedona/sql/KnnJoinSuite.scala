@@ -596,41 +596,73 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     for ((strategy, hint, expectedPlan) <- residualJoinStrategies) {
       it(s"KNN Join reads use_spheroid before include_tie_breakers: $strategy") {
-        withKnnTieInputs(sessionIncludesTies = false) {
-          try {
-            // At 80 degrees north, object 1 is the nearest in degrees, while objects 2 and 3
-            // are nearer on the spheroid and equally far from the query.
-            sparkSession
-              .sql("SELECT id, ST_Point(x, y) AS g FROM VALUES (0, 0.0D, 80.0D) AS q(id, x, y)")
-              .coalesce(1)
-              .createOrReplaceTempView("knn_polar_queries")
-            sparkSession
-              .sql("""SELECT id, ST_Point(x, y) AS g FROM VALUES
-                     |(1, 0.0D, 82.0D), (2, 3.0D, 80.0D), (3, -3.0D, 80.0D)
-                     |AS o(id, x, y)""".stripMargin)
-              .coalesce(1)
-              .createOrReplaceTempView("knn_polar_objects")
-            def neighbors(arguments: String): Seq[Int] = {
-              val joined = sparkSession.sql(
-                s"SELECT $hint o.id FROM knn_polar_queries q JOIN knn_polar_objects o " +
-                  s"ON ST_KNN(q.g, o.g, 1, $arguments)")
-              val plan = joined.queryExecution.executedPlan
-              assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
-              joined.collect().map(_.getInt(0)).sorted.toSeq
-            }
-            neighbors("false") should be(Seq(1))
-            neighbors("false, true") should be(Seq(1))
-            val onSpheroid = neighbors("true")
-            assert(onSpheroid.size == 1 && Seq(2, 3).contains(onSpheroid.head), onSpheroid)
-            val onSpheroidWithoutTies = neighbors("true, false")
-            assert(
-              onSpheroidWithoutTies.size == 1 && Seq(2, 3).contains(onSpheroidWithoutTies.head),
-              onSpheroidWithoutTies)
-            neighbors("true, true") should be(Seq(2, 3))
-          } finally {
-            sparkSession.catalog.dropTempView("knn_polar_queries")
-            sparkSession.catalog.dropTempView("knn_polar_objects")
+        // At 80 degrees north, object 1 is the nearest in degrees, while objects 2 and 3
+        // are nearer on the spheroid and equally far from the query.
+        withKnnPointInputs(
+          queries = "(0, 0.0D, 80.0D)",
+          objects = "(1, 0.0D, 82.0D), (2, 3.0D, 80.0D), (3, -3.0D, 80.0D)") {
+          def neighbors(arguments: String): Seq[Int] =
+            knnPointPairs(hint, expectedPlan, arguments).map(_._2)
+          neighbors("1, false") should be(Seq(1))
+          neighbors("1, false, true") should be(Seq(1))
+          val onSpheroid = neighbors("1, true")
+          assert(onSpheroid.size == 1 && Seq(2, 3).contains(onSpheroid.head), onSpheroid)
+          val onSpheroidWithoutTies = neighbors("1, true, false")
+          assert(
+            onSpheroidWithoutTies.size == 1 && Seq(2, 3).contains(onSpheroidWithoutTies.head),
+            onSpheroidWithoutTies)
+          neighbors("1, true, true") should be(Seq(2, 3))
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers returns each row of a repeated point: $strategy") {
+        // Objects 10 and 11 are two rows at one point, and so are 30 and 31. Object 32 is as
+        // far from the query as 30 and 31, on its other side.
+        withKnnPointInputs(
+          queries = "(0, 0.0D, 80.0D)",
+          objects = "(10, 1.0D, 80.0D), (11, 1.0D, 80.0D), (30, 3.0D, 80.0D), " +
+            "(31, 3.0D, 80.0D), (32, -3.0D, 80.0D), (40, 9.0D, 80.0D)") {
+          def neighbors(arguments: String): Seq[Int] =
+            knnPointPairs(hint, expectedPlan, arguments).map(_._2)
+          for (useSpheroid <- Seq(false, true)) {
+            neighbors(s"1, $useSpheroid, true") should be(Seq(10, 11))
+            neighbors(s"2, $useSpheroid, true") should be(Seq(10, 11))
+            neighbors(s"3, $useSpheroid, true") should be(Seq(10, 11, 30, 31, 32))
+            val withoutTies = neighbors(s"1, $useSpheroid, false")
+            assert(withoutTies.size == 1 && Seq(10, 11).contains(withoutTies.head), withoutTies)
           }
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers compares the join's own distance: $strategy") {
+        // Objects 1 and 2 are both one degree from the query. On the sphere at 80 degrees
+        // north, a degree of longitude is much shorter than a degree of latitude.
+        withKnnPointInputs(
+          queries = "(0, 0.0D, 80.0D)",
+          objects = "(1, 1.0D, 80.0D), (2, 0.0D, 81.0D)") {
+          knnPointPairs(hint, expectedPlan, "1, false, true") should be(Seq((0, 1), (0, 2)))
+          knnPointPairs(hint, expectedPlan, "1, true, true") should be(Seq((0, 1)))
+        }
+
+        // A grid of one degree cells, joined with itself. The nearest object is the query's own
+        // point. In degrees the next ones are its neighbors in the four directions. On the
+        // sphere they are only its neighbors to the east and west.
+        val side = 5
+        val cells = for (row <- 0 until side; column <- 0 until side) yield (row, column)
+        def id(cell: (Int, Int)): Int = cell._1 * side + cell._2
+        val grid = cells
+          .map(cell => s"(${id(cell)}, ${cell._2}.0D, ${40 + cell._1}.0D)")
+          .mkString(", ")
+        def pairsWithin(isNeighbor: ((Int, Int), (Int, Int)) => Boolean): Seq[(Int, Int)] =
+          (for (query <- cells; neighbor <- cells if isNeighbor(query, neighbor))
+            yield (id(query), id(neighbor))).sorted
+        val inDegrees = pairsWithin((query, neighbor) =>
+          math.abs(query._1 - neighbor._1) + math.abs(query._2 - neighbor._2) <= 1)
+        val onSphere = pairsWithin((query, neighbor) =>
+          query._1 == neighbor._1 && math.abs(query._2 - neighbor._2) <= 1)
+        withKnnPointInputs(queries = grid, objects = grid) {
+          knnPointPairs(hint, expectedPlan, "2, false, true") should be(inDegrees)
+          knnPointPairs(hint, expectedPlan, "2, true, true") should be(onSphere)
         }
       }
     }
@@ -751,6 +783,51 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         sparkSession.catalog.dropTempView("knn_pred_objects")
       }
     }
+  }
+
+  /**
+   * Runs body with the temp views knn_point_queries and knn_point_objects. Each view has an id
+   * and a point g, and is built from VALUES rows of (id, x, y). The session returns no tie
+   * breakers, and a join is broadcast only where a hint asks for it.
+   */
+  private def withKnnPointInputs(queries: String, objects: String)(body: => Unit): Unit = {
+    withConf(
+      Map(
+        "spark.sql.adaptive.enabled" -> "false",
+        "spark.sql.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+      try {
+        for ((view, rows) <- Seq(
+            "knn_point_queries" -> queries,
+            "knn_point_objects" -> objects)) {
+          sparkSession
+            .sql(s"SELECT id, ST_Point(x, y) AS g FROM VALUES $rows AS t(id, x, y)")
+            .coalesce(1)
+            .createOrReplaceTempView(view)
+        }
+        body
+      } finally {
+        sparkSession.catalog.dropTempView("knn_point_queries")
+        sparkSession.catalog.dropTempView("knn_point_objects")
+      }
+    }
+  }
+
+  /**
+   * Joins the views of withKnnPointInputs on ST_KNN(q.g, o.g, arguments) and returns the sorted
+   * (query id, object id) pairs. Fails if the plan has no node of the expected class.
+   */
+  private def knnPointPairs(
+      hint: String,
+      expectedPlan: Class[_],
+      arguments: String): Seq[(Int, Int)] = {
+    val joined = sparkSession.sql(
+      s"SELECT $hint q.id, o.id FROM knn_point_queries q JOIN knn_point_objects o " +
+        s"ON ST_KNN(q.g, o.g, $arguments)")
+    val plan = joined.queryExecution.executedPlan
+    assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
+    joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
   }
 
   private def withKnnTieInputs(sessionIncludesTies: Boolean)(body: => Unit): Unit = {

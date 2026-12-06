@@ -50,6 +50,8 @@ Empty geometries are skipped: an empty query geometry has no neighbors, and an e
 
 Several objects can be exactly as far from a query geometry as its k-th nearest neighbor. By default the join returns `k` neighbors and leaves the other tied objects out. When `include_tie_breakers` is `true`, the result includes all the tied objects, so a query geometry can have more than `k` neighbors. When it is `false`, the result has at most `k` neighbors.
 
+Two objects are tied when they are equally far from the query geometry in the distance that ranks the neighbors, which depends on `use_spheroid`. Different rows with the same geometry are different objects, and the result includes each of them.
+
 SQL Example:
 
 ```sql
