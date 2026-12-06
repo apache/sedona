@@ -442,6 +442,62 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       }
     }
 
+    it("KNN Join returns a neighbor once when objects lie across partition cells") {
+      withConf(
+        Map(
+          "spark.sql.adaptive.enabled" -> "false",
+          "spark.sql.autoBroadcastJoinThreshold" -> "-1",
+          "spark.sedona.join.autoBroadcastJoinThreshold" -> "-1")) {
+        try {
+          // Squares around the points of a grid, in four partitions. The join splits the
+          // objects into cells, and the squares in the middle of the grid lie across them.
+          val side = 21
+          val x = s"CAST(id % $side AS DOUBLE)"
+          val y = s"CAST(FLOOR(id / $side) AS DOUBLE)"
+          sparkSession
+            .sql(
+              s"SELECT CAST(id AS INT) AS id, ST_Point($x, $y) AS g FROM range(${side * side})")
+            .repartition(4)
+            .createOrReplaceTempView("knn_cell_queries")
+          sparkSession
+            .sql(
+              s"SELECT CAST(id AS INT) AS id, ST_PolygonFromEnvelope($x - 0.25D, $y - 0.25D, " +
+                s"$x + 0.25D, $y + 0.25D) AS g FROM range(${side * side})")
+            .repartition(4)
+            .createOrReplaceTempView("knn_cell_objects")
+          // Every object that is as near as the third nearest one, from a ranking of all pairs
+          val ranked = sparkSession
+            .sql("""SELECT qid, oid FROM (
+                   |  SELECT q.id AS qid, o.id AS oid,
+                   |    RANK() OVER (PARTITION BY q.id ORDER BY ST_Distance(q.g, o.g)) AS position
+                   |  FROM knn_cell_queries q CROSS JOIN knn_cell_objects o)
+                   |WHERE position <= 3""".stripMargin)
+            .collect()
+            .map(row => (row.getInt(0), row.getInt(1)))
+            .sorted
+            .toSeq
+          def pairs(includeTieBreakers: Boolean): Seq[(Int, Int)] =
+            withConf(
+              Map("spark.sedona.join.knn.includeTieBreakers" -> includeTieBreakers.toString)) {
+              val joined = sparkSession.sql(
+                "SELECT q.id, o.id FROM knn_cell_queries q JOIN knn_cell_objects o " +
+                  "ON ST_KNN(q.g, o.g, 3, false)")
+              val plan = joined.queryExecution.executedPlan
+              assert(plan.find(_.getClass == classOf[KNNJoinExec]).isDefined, plan.toString)
+              joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+            }
+          pairs(includeTieBreakers = true) should be(ranked)
+          val withoutTies = pairs(includeTieBreakers = false)
+          withoutTies.size should be(side * side * 3)
+          // A pair that the join returns twice is left over here
+          withoutTies.diff(ranked) should be(Seq.empty)
+        } finally {
+          sparkSession.catalog.dropTempView("knn_cell_queries")
+          sparkSession.catalog.dropTempView("knn_cell_objects")
+        }
+      }
+    }
+
     it("KNN Join with exact algorithms should not fail with null geometries") {
       val queries = sparkSession
         .createDataFrame(sc.parallelize(Seq(Tuple1("POINT (0.0 0.0)"), Tuple1(null: String))))
