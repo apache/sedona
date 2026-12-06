@@ -55,5 +55,12 @@ class LocalOutlierFactorTest extends TestBaseScala {
           .filter(f.abs(f.col("expected_lof") - f.col("lof")) < .00000001)
           .count() == 11)
     }
+
+    it("does not rank neighbors by a distance on the sphere") {
+      val exception = intercept[IllegalArgumentException] {
+        LocalOutlierFactor.localOutlierFactor(get_data(), 4, useSphere = true)
+      }
+      assert(exception.getMessage.contains("useSphere"), exception.getMessage)
+    }
   }
 }

@@ -24,9 +24,14 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 
 简介：用于在空间数据集中查找一个点或区域的 k 个最近邻的连接操作。
 
-格式：`ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)`
+格式：`ST_KNN(R: Table, S: Table, k: Integer)`
 
-其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。use_spheroid 是一个布尔值，决定是否使用椭球距离。
+其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。
+
+邻居按平面距离排序，单位与坐标的单位相同。如果要按球面上以米为单位的距离排序，请使用 geography 列（见 [Geography 上的 ST_KNN](#st_knn-on-geography)），或者先用 [ST_Transform](Spatial-Reference-System/ST_Transform.md) 把几何对象转换到投影坐标参考系。
+
+!!!note
+    在 `v2.0.0` 之前，`ST_KNN` 有第四个参数 `use_spheroid`。该参数已被移除，详见 [迁移到 Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid)。
 
 查询侧表包含用于在对象侧表中查找 k 近邻的几何对象。
 
@@ -44,7 +49,7 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 spark.sedona.join.knn.includeTieBreakers=true
 ```
 
-### Geography 上的 ST_KNN
+### Geography 上的 ST_KNN { #st_knn-on-geography }
 
 格式：`ST_KNN(R: Geography, S: Geography, k: Integer)`
 
@@ -52,13 +57,12 @@ spark.sedona.join.knn.includeTieBreakers=true
 
 `ST_KNN` 也接受 [Geography](geography/Geography-Functions.md) 列。与上文相同，R 是查询侧，S 是对象侧。每一条查询行会与距离它最近的 `k` 条对象行连接。
 
-邻居按 [ST_Distance](geography/Geography-Functions/ST_Distance.md) 对两个 geography 返回的距离排序，即两者在球面上的最短距离，单位为米。由此带来三点不同：
+邻居按 [ST_Distance](geography/Geography-Functions/ST_Distance.md) 对两个 geography 返回的距离排序，即两者在球面上的最短距离，单位为米。由此带来两点不同：
 
-- 没有 `use_spheroid` 参数。Geography 始终在球面上度量，因此只有三参数形式接受 geography。
 - 线和面不会被替换为质心。到一个面的距离是到该面上最近点的距离；当查询对象位于面内时，距离为零。
 - 跨越反子午线（±180° 经线）以及极点附近的邻居都能被正确找到。
 
-两个参数都必须是 geography。如果要把 geography 与 geometry 连接，请先用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换 geometry。
+两个参数都必须是 geography。如果要把 geography 与 geometry 连接，或者要让两个经纬度 geometry 列按球面距离排序，请先用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换 geometry，例如 `ST_KNN(ST_GeomToGeography(q.geom), ST_GeomToGeography(o.geom), 3)`。
 
 Geography 上的 `ST_KNN` 连接以广播连接的方式执行，因此其中一侧必须能放入内存。两侧都可以被广播。请给较小的一侧加上广播提示，或者把 `sedona.join.autoBroadcastJoinThreshold` 设置得足够大，让 Sedona 自动广播它。如果两侧都没有被广播，查询规划会报错。仅支持内连接。
 
@@ -151,7 +155,7 @@ SELECT
     r.rating
 FROM hotels AS h
 INNER JOIN restaurants AS r
-ON ST_KNN(h.geometry, r.geometry, 3, false)
+ON ST_KNN(h.geometry, r.geometry, 3)
 WHERE barrier('rating > 4.0 AND stars >= 4',
               'rating', r.rating,
               'stars', h.stars)
@@ -235,7 +239,7 @@ SELECT
     QUERIES.ID AS QUERY_ID,
     QUERIES.GEOMETRY AS QUERIES_GEOM,
     OBJECTS.GEOMETRY AS OBJECTS_GEOM
-FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4, FALSE)
+FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4)
 ```
 
 输出：

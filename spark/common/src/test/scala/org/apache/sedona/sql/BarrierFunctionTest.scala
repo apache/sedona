@@ -253,7 +253,7 @@ class BarrierFunctionTest extends TestBaseScala with TableDrivenPropertyChecks {
         SELECT q.q_id, o.o_id, o.o_rating
         FROM test_queries q
         JOIN test_objects o
-        ON ST_KNN(q.q_geom, o.o_geom, 2, false)
+        ON ST_KNN(q.q_geom, o.o_geom, 2)
         WHERE barrier('q_rating >= 4 AND o_rating >= 3',
                      'q_rating', q.q_rating,
                      'o_rating', o.o_rating)
@@ -312,7 +312,7 @@ class BarrierFunctionTest extends TestBaseScala with TableDrivenPropertyChecks {
         SELECT h.h_id, r.r_id, r.r_rating
         FROM knn_hotels h
         JOIN knn_restaurants r
-        ON ST_KNN(h.h_geom, r.r_geom, 2, false)
+        ON ST_KNN(h.h_geom, r.r_geom, 2)
         WHERE h.h_stars >= 4 AND r.r_rating >= 4.0
       """)
 
@@ -322,7 +322,7 @@ class BarrierFunctionTest extends TestBaseScala with TableDrivenPropertyChecks {
         SELECT h.h_id, r.r_id, r.r_rating
         FROM knn_hotels h
         JOIN knn_restaurants r
-        ON ST_KNN(h.h_geom, r.r_geom, 2, false)
+        ON ST_KNN(h.h_geom, r.r_geom, 2)
         WHERE barrier('h_stars >= 4 AND r_rating >= 4.0',
                      'h_stars', h.h_stars,
                      'r_rating', r.r_rating)
@@ -374,7 +374,7 @@ class BarrierFunctionTest extends TestBaseScala with TableDrivenPropertyChecks {
         SELECT p1.id, p2.id
         FROM knn_points1 p1
         JOIN knn_points2 p2
-        ON ST_KNN(p1.geom, p2.geom, 3, false)
+        ON ST_KNN(p1.geom, p2.geom, 3)
         WHERE barrier('p1_id < p2_id',
                      'p1_id', p1.id,
                      'p2_id', p2.id)
@@ -430,7 +430,7 @@ class BarrierFunctionTest extends TestBaseScala with TableDrivenPropertyChecks {
         SELECT u.u_id, v.v_id, v.v_type, v.v_rating
         FROM knn_users u
         JOIN knn_venues v
-        ON ST_KNN(u.u_geom, v.v_geom, 3, false)
+        ON ST_KNN(u.u_geom, v.v_geom, 3)
         WHERE barrier('(u_age < 30 AND u_night_owl AND v_open_late) AND (v_type = "restaurant" AND v_rating > 4.0)',
                      'u_age', u.u_age,
                      'u_night_owl', u.u_night_owl,

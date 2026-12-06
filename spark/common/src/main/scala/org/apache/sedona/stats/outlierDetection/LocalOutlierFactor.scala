@@ -20,9 +20,9 @@ package org.apache.sedona.stats.outlierDetection
 
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.sedona.stats.SpatialRowHash
-import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSphere}
+import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
-import org.apache.spark.sql.{Column, DataFrame, SparkSession, functions => f}
+import org.apache.spark.sql.{DataFrame, SparkSession, functions => f}
 
 object LocalOutlierFactor {
 
@@ -45,7 +45,9 @@ object LocalOutlierFactor {
    * @param handleTies
    *   whether to handle ties in the k-distance calculation. Default is false
    * @param useSphere
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
+   *   must be false, the default. Neighbors are ranked by their distance in the plane, so true is
+   *   rejected. Transform geometries in longitude and latitude to a projected coordinate
+   *   reference system first
    * @param resultColumnName
    *   the name of the column containing the lof for each row. Default is "lof"
    *
@@ -63,6 +65,12 @@ object LocalOutlierFactor {
     if (k < 1)
       throw new IllegalArgumentException("k must be a positive integer")
 
+    if (useSphere)
+      throw new IllegalArgumentException(
+        "useSphere is not supported: the neighbors of a geometry are ranked by their distance " +
+          "in the plane. Transform the geometries to a projected coordinate reference system " +
+          "with ST_Transform first.")
+
     val prior: String = if (handleTies) {
       val prior =
         SparkSession.getActiveSession.get.conf
@@ -70,9 +78,6 @@ object LocalOutlierFactor {
       SparkSession.getActiveSession.get.conf.set("spark.sedona.join.knn.includeTieBreakers", true)
       prior
     } else "false" // else case to make compiler happy
-
-    val distanceFunction: (Column, Column) => Column =
-      if (useSphere) ST_DistanceSphere else ST_Distance
 
     val geometryColumn =
       if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
@@ -90,13 +95,13 @@ object LocalOutlierFactor {
       .join(
         formattedDataframe.alias("r"),
         // k + 1 because we are not counting the row matching to itself
-        ST_KNN(f.col("l.geometry"), f.col("r.geometry"), f.lit(k + 1), f.lit(useSphere)) && f
+        ST_KNN(f.col("l.geometry"), f.col("r.geometry"), f.lit(k + 1)) && f
           .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
       .groupBy(f"l.$ID_COLUMN_NAME")
       .agg(
         f.first("l.geometry").alias("geometry"),
         f.first(f"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
-        f.max(distanceFunction(f.col("l.geometry"), f.col("r.geometry"))).alias("k_distance"),
+        f.max(ST_Distance(f.col("l.geometry"), f.col("r.geometry"))).alias("k_distance"),
         f.collect_list(f"r.$ID_COLUMN_NAME").alias("neighbors"))
       .checkpoint()
 
@@ -118,9 +123,7 @@ object LocalOutlierFactor {
         f.col("b_id"),
         f.col(CONTENTS_COLUMN_NAME),
         f.array_max(
-          f.array(
-            f.col("b_k_distance"),
-            distanceFunction(f.col("a_geometry"), f.col("b_geometry"))))
+          f.array(f.col("b_k_distance"), ST_Distance(f.col("a_geometry"), f.col("b_geometry"))))
           .alias("rd"))
       .groupBy("a_id")
       .agg(

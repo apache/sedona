@@ -25,7 +25,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.NoSuchElementException;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.sedona.core.enums.DistanceMetric;
+import org.apache.sedona.core.knnJudgement.EuclideanItemDistance;
 import org.apache.sedona.core.wrapper.UniqueGeometry;
 import org.apache.spark.util.LongAccumulator;
 import org.locationtech.jts.geom.Envelope;
@@ -39,9 +39,9 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
   private final STRtree strTree;
 
   private final int k;
-  private final DistanceMetric distanceMetric;
   private final boolean includeTies;
-  private final ItemDistance itemDistance;
+  // Neighbors are ranked by their distance in the plane
+  private final ItemDistance itemDistance = new EuclideanItemDistance();
 
   private final LongAccumulator streamCount;
   private final LongAccumulator resultCount;
@@ -53,7 +53,6 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
       Iterator<T> querySideIterator,
       STRtree strTree,
       int k,
-      DistanceMetric distanceMetric,
       boolean includeTies,
       LongAccumulator streamCount,
       LongAccumulator resultCount) {
@@ -61,9 +60,7 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
     this.strTree = strTree;
 
     this.k = k;
-    this.distanceMetric = distanceMetric;
     this.includeTies = includeTies;
-    this.itemDistance = KnnJoinIndexJudgement.getItemDistance(distanceMetric);
 
     this.streamCount = streamCount;
     this.resultCount = resultCount;

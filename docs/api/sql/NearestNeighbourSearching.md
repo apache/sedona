@@ -24,9 +24,14 @@ Sedona supports nearest-neighbour searching on geospatial data by providing a ge
 
 Introduction: join operation to find the k-nearest neighbors of a point or region in a spatial dataset.
 
-Format: `ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)`
+Format: `ST_KNN(R: Table, S: Table, k: Integer)`
 
-Where R is the queries side table and S is the object side table, K is the number of neighbors. use_spheroid is a boolean value that determines whether to use the spheroid distance or not.
+Where R is the queries side table and S is the object side table, K is the number of neighbors.
+
+Neighbors are ranked by their distance in the plane, in the units of the coordinates. To rank them by a distance in meters on the sphere, use geography columns, as described under [ST_KNN on Geography](#st_knn-on-geography), or transform the geometries to a projected coordinate reference system with [ST_Transform](Spatial-Reference-System/ST_Transform.md) first.
+
+!!!note
+    Before `v2.0.0`, `ST_KNN` took a fourth argument, `use_spheroid`. It is removed. See [Migrating to Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid).
 
 Queries side table contains geometries that are used to find the k-nearest neighbors in the object side table.
 
@@ -54,13 +59,12 @@ Since: `v2.0.0`
 
 `ST_KNN` also accepts [Geography](geography/Geography-Functions.md) columns. R is the queries side and S is the object side, as above. Each query row is joined with its `k` nearest object rows.
 
-Neighbors are ranked by the distance that [ST_Distance](geography/Geography-Functions/ST_Distance.md) returns for two geographies: the shortest distance on the sphere between them, in meters. This has three consequences:
+Neighbors are ranked by the distance that [ST_Distance](geography/Geography-Functions/ST_Distance.md) returns for two geographies: the shortest distance on the sphere between them, in meters. This has two consequences:
 
-- There is no `use_spheroid` argument. Geographies are always measured on the sphere, so only the three-argument form accepts them.
 - Lines and polygons are not replaced by their centroids. The distance to a polygon is the distance to its nearest point, and it is zero when the query lies inside the polygon.
 - Neighbors are found correctly across the antimeridian and around the poles.
 
-Both arguments must be geographies. To join a geography with a geometry, convert the geometry first with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md).
+Both arguments must be geographies. To join a geography with a geometry, or to rank two geometry columns in longitude and latitude on the sphere, convert the geometries first with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md), as in `ST_KNN(ST_GeomToGeography(q.geom), ST_GeomToGeography(o.geom), 3)`.
 
 A geography `ST_KNN` join runs as a broadcast join, so one side must fit in memory. Either side can be broadcast. Add a broadcast hint to the smaller side, or set `sedona.join.autoBroadcastJoinThreshold` high enough for Sedona to broadcast it automatically. If neither side is broadcast, query planning fails with an error. Only inner joins are supported.
 
@@ -157,7 +161,7 @@ SELECT
     r.rating
 FROM hotels AS h
 INNER JOIN restaurants AS r
-ON ST_KNN(h.geometry, r.geometry, 3, false)
+ON ST_KNN(h.geometry, r.geometry, 3)
 WHERE barrier('rating > 4.0 AND stars >= 4',
               'rating', r.rating,
               'stars', h.stars)
@@ -241,7 +245,7 @@ SELECT
     QUERIES.ID AS QUERY_ID,
     QUERIES.GEOMETRY AS QUERIES_GEOM,
     OBJECTS.GEOMETRY AS OBJECTS_GEOM
-FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4, FALSE)
+FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4)
 ```
 
 Output:
