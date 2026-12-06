@@ -27,7 +27,9 @@ If either geometry is empty, the function returns `NULL`.
 
 ![ST_DistanceSphere](../../../../image/ST_DistanceSphere/ST_DistanceSphere.svg "ST_DistanceSphere")
 
-Format: `ST_DistanceSphere (A:geometry)`
+Format: `ST_DistanceSphere (A:geometry, B:geometry)`
+
+Format: `ST_DistanceSphere (A:geometry, B:geometry, radius:double)`
 
 Return type: `Double`
 

@@ -30,7 +30,7 @@ If either geometry is empty, the function returns `NULL`.
 
 ![ST_DistanceSpheroid](../../../image/ST_DistanceSpheroid/ST_DistanceSpheroid.svg "ST_DistanceSpheroid")
 
-Format: `ST_DistanceSpheroid (A: Geometry)`
+Format: `ST_DistanceSpheroid (A: Geometry, B: Geometry)`
 
 Return type: `Double`
 
