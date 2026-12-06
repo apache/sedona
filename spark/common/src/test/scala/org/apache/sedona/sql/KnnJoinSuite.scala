@@ -628,6 +628,8 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
             neighbors(s"1, $useSpheroid, true") should be(Seq(10, 11))
             neighbors(s"2, $useSpheroid, true") should be(Seq(10, 11))
             neighbors(s"3, $useSpheroid, true") should be(Seq(10, 11, 30, 31, 32))
+            // More neighbors than there are objects
+            neighbors(s"9, $useSpheroid, true") should be(Seq(10, 11, 30, 31, 32, 40))
             val withoutTies = neighbors(s"1, $useSpheroid, false")
             assert(withoutTies.size == 1 && Seq(10, 11).contains(withoutTies.head), withoutTies)
           }
@@ -663,6 +665,47 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         withKnnPointInputs(queries = grid, objects = grid) {
           knnPointPairs(hint, expectedPlan, "2, false, true") should be(inDegrees)
           knnPointPairs(hint, expectedPlan, "2, true, true") should be(onSphere)
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers finds ties a full turn of longitude away: $strategy") {
+        // Twenty objects on two meridians that are one meridian on the sphere and 360 degrees
+        // apart in degrees: on both sides of the antimeridian, or in the two longitude
+        // conventions. On each meridian the objects are 11 m, 111 m, 222 m and so on to the
+        // north of the query, so each object has a tie on the other meridian. Objects 1 and 2
+        // are the nearest pair and objects 3 and 12 the next one.
+        for ((longitude, sameMeridian, latitude) <- Seq((180, -180, 0), (270, -90, 45))) {
+          val nearestPair =
+            Seq((1, longitude, latitude + 0.0001), (2, sameMeridian, latitude + 0.0001))
+          val farther =
+            for (i <- 1 to 9; (first, x) <- Seq((2, longitude), (11, sameMeridian)))
+              yield (first + i, x, latitude + 0.001 * i)
+          val objects = (nearestPair ++ farther)
+            .map { case (id, x, y) => s"($id, $x.0D, ${y}D)" }
+            .mkString(", ")
+          withKnnPointInputs(queries = s"(0, $longitude.0D, $latitude.0D)", objects = objects) {
+            knnPointPairs(hint, expectedPlan, "1, true, true") should be(Seq((0, 1), (0, 2)))
+            knnPointPairs(hint, expectedPlan, "3, true, true") should be(
+              Seq((0, 1), (0, 2), (0, 3), (0, 12)))
+            // In degrees the other meridian is far away
+            knnPointPairs(hint, expectedPlan, "1, false, true") should be(Seq((0, 1)))
+          }
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers finds ties at any longitudes: $strategy") {
+        // Objects 1 and 2 are one degree to the west and to the east of the query. With
+        // ST_ShiftLongitude the three points are at 269, 270 and 271 degrees, not at -91, -90
+        // and -89 degrees.
+        withKnnPointInputs(
+          queries = "(0, -90.0D, 45.0D)",
+          objects = "(1, -91.0D, 45.0D), (2, -89.0D, 45.0D), (3, -80.0D, 45.0D)") {
+          val shifted: String => String = geometry => s"ST_ShiftLongitude($geometry)"
+          for (useSpheroid <- Seq(false, true)) {
+            val arguments = s"1, $useSpheroid, true"
+            knnPointPairs(hint, expectedPlan, arguments) should be(Seq((0, 1), (0, 2)))
+            knnPointPairs(hint, expectedPlan, arguments, shifted) should be(Seq((0, 1), (0, 2)))
+          }
         }
       }
     }
@@ -816,15 +859,17 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
   /**
    * Joins the views of withKnnPointInputs on ST_KNN(q.g, o.g, arguments) and returns the sorted
-   * (query id, object id) pairs. Fails if the plan has no node of the expected class.
+   * (query id, object id) pairs. shape wraps both geometries in an expression. Fails if the plan
+   * has no node of the expected class.
    */
   private def knnPointPairs(
       hint: String,
       expectedPlan: Class[_],
-      arguments: String): Seq[(Int, Int)] = {
+      arguments: String,
+      shape: String => String = identity): Seq[(Int, Int)] = {
     val joined = sparkSession.sql(
       s"SELECT $hint q.id, o.id FROM knn_point_queries q JOIN knn_point_objects o " +
-        s"ON ST_KNN(q.g, o.g, $arguments)")
+        s"ON ST_KNN(${shape("q.g")}, ${shape("o.g")}, $arguments)")
     val plan = joined.queryExecution.executedPlan
     assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
     joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq

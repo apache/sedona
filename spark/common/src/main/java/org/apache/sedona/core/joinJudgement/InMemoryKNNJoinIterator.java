@@ -20,6 +20,7 @@ package org.apache.sedona.core.joinJudgement;
 
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
@@ -49,6 +50,10 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
 
   private final LongAccumulator streamCount;
   private final LongAccumulator resultCount;
+
+  // The search for ties looks at this many full turns of longitude one by one. Longitudes in
+  // degrees span two of them at most.
+  private static final int MAX_TURNS = 4;
 
   private final List<Pair<T, U>> currentResults = new ArrayList<>();
   private int currentResultIndex = 0;
@@ -117,10 +122,9 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
     }
 
     Object[] localK =
-        strTree.nearestNeighbour(queryGeom.getEnvelopeInternal(), queryGeom, itemDistance, k);
-    if (includeTies) {
-      localK = getUpdatedLocalKWithTies(queryGeom, localK);
-    }
+        includeTies
+            ? nearestNeighborsWithTies(queryGeom)
+            : strTree.nearestNeighbour(queryGeom.getEnvelopeInternal(), queryGeom, itemDistance, k);
 
     for (Object obj : localK) {
       U candidate = (U) obj;
@@ -131,52 +135,106 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
   }
 
   /**
-   * Adds the objects that are as far from the query as the farthest of its k nearest neighbors. The
-   * distance is the one that ranked the neighbors, so an object is added only if it is a tie in the
-   * metric of the join.
+   * Returns the k nearest neighbors of the query and the objects that are as far from it as the
+   * k-th of them.
+   *
+   * <p>The search of the index for k neighbors gives a distance that the k-th nearest object is
+   * within. The objects within this distance are then read from the index and ranked again. The
+   * result does not depend on what the search left out: it prunes a branch by its distance in the
+   * units of the coordinates, which says little about a distance in meters, so with a metric on the
+   * sphere it can miss an object that is as near as the ones it returns, or nearer.
    */
-  private Object[] getUpdatedLocalKWithTies(Geometry queryGeom, Object[] localK) {
-    if (localK.length == 0) {
-      return localK;
+  private Object[] nearestNeighborsWithTies(Geometry queryGeom) {
+    Object[] nearest =
+        strTree.nearestNeighbour(queryGeom.getEnvelopeInternal(), queryGeom, itemDistance, k);
+    if (nearest.length == 0) {
+      return nearest;
     }
 
     ItemBoundable query = new ItemBoundable(queryGeom.getEnvelopeInternal(), queryGeom);
-    // Tell the neighbors apart by the indexed object and not by its value. Two rows can have
-    // equal geometries, and each of them is a neighbor of its own.
-    Set<Object> neighbors = Collections.newSetFromMap(new IdentityHashMap<>());
-    double maxDistance = 0.0;
-    for (Object neighbor : localK) {
-      neighbors.add(neighbor);
-      maxDistance = Math.max(maxDistance, distanceTo(query, neighbor));
+    double cutoff = 0.0;
+    for (Object neighbor : nearest) {
+      cutoff = Math.max(cutoff, distanceToQuery(neighbor, query));
     }
 
-    List<Object> withTies = new ArrayList<>(Arrays.asList(localK));
-    for (Object candidate : strTree.query(tieSearchEnvelope(queryGeom, maxDistance))) {
-      if (!neighbors.contains(candidate) && distanceTo(query, candidate) == maxDistance) {
-        withTies.add(candidate);
+    List<Object> candidates = new ArrayList<>(candidatesWithin(queryGeom, cutoff));
+    if (candidates.isEmpty()) {
+      // Nothing is within a distance that is not a number
+      return nearest;
+    }
+    double[] distances = new double[candidates.size()];
+    for (int i = 0; i < distances.length; i++) {
+      distances[i] = distanceToQuery(candidates.get(i), query);
+    }
+    double[] ascending = distances.clone();
+    Arrays.sort(ascending);
+    double kthDistance = ascending[Math.min(k, ascending.length) - 1];
+
+    List<Object> withTies = new ArrayList<>();
+    for (int i = 0; i < distances.length; i++) {
+      if (distances[i] <= kthDistance) {
+        withTies.add(candidates.get(i));
       }
     }
     return withTies.toArray();
   }
 
-  private double distanceTo(ItemBoundable query, Object object) {
+  /** The distance that the nearest neighbor search of the index ranks the object by. */
+  private double distanceToQuery(Object object, ItemBoundable query) {
     Geometry geometry = (Geometry) object;
     return itemDistance.distance(
-        query, new ItemBoundable(geometry.getEnvelopeInternal(), geometry));
+        new ItemBoundable(geometry.getEnvelopeInternal(), geometry), query);
   }
 
   /**
-   * Returns the envelope that meets every object within the given distance of the query. The index
-   * keeps the objects by their coordinates, so a distance on the sphere or the spheroid, which is
-   * in meters, is turned into a range of longitudes and latitudes.
+   * Returns the objects of the index that can be within the given distance of the query: every
+   * object within the distance, and others around them.
    */
-  private Envelope tieSearchEnvelope(Geometry queryGeom, double distance) {
-    Envelope envelope = queryGeom.getEnvelopeInternal();
-    if (distanceMetric == DistanceMetric.HAVERSINE || distanceMetric == DistanceMetric.SPHEROID) {
-      // The polar radius gives the widest range, so it holds for the sphere and the spheroid.
-      return Haversine.expandEnvelope(envelope, distance, Haversine.EARTH_POLAR_RADIUS);
+  private Collection<Object> candidatesWithin(Geometry queryGeom, double distance) {
+    Envelope queryEnvelope = queryGeom.getEnvelopeInternal();
+    if (distanceMetric != DistanceMetric.HAVERSINE && distanceMetric != DistanceMetric.SPHEROID) {
+      queryEnvelope.expandBy(distance);
+      return strTree.query(queryEnvelope);
     }
-    envelope.expandBy(distance);
-    return envelope;
+
+    // The distance is in meters on the sphere or the spheroid. Haversine.expandEnvelope gives the
+    // latitudes and the longitudes within it. It folds a range that passes 180 degrees into all
+    // longitudes, so the query is moved to the meridian of 0 degrees for it, and the range that
+    // it returns is moved back.
+    double longitude = (queryEnvelope.getMinX() + queryEnvelope.getMaxX()) / 2;
+    Envelope range =
+        Haversine.expandEnvelope(
+            new Envelope(
+                queryEnvelope.getMinX() - longitude,
+                queryEnvelope.getMaxX() - longitude,
+                queryEnvelope.getMinY(),
+                queryEnvelope.getMaxY()),
+            distance,
+            Haversine.EARTH_POLAR_RADIUS);
+    double west = range.getMinX() + longitude;
+    double east = range.getMaxX() + longitude;
+
+    // The index keeps the longitudes as they are, in any convention. A place within the distance
+    // can be in it one or more full turns away from the range: on the other side of the
+    // antimeridian, or at 270 degrees when the query is at -90 degrees.
+    Envelope indexed = (Envelope) strTree.getRoot().getBounds();
+    double firstTurn = Math.ceil((indexed.getMinX() - east) / 360);
+    double lastTurn = Math.floor((indexed.getMaxX() - west) / 360);
+    if (range.getWidth() >= 360 || lastTurn - firstTurn >= MAX_TURNS) {
+      // Every longitude is within the distance, as around a pole, or the longitudes of the index
+      // span so many turns that one search of all of them is the cheaper one.
+      return strTree.query(
+          new Envelope(indexed.getMinX(), indexed.getMaxX(), range.getMinY(), range.getMaxY()));
+    }
+
+    // An object that is wider than the gap between two turns is in both of them. Keep it once.
+    Set<Object> candidates = Collections.newSetFromMap(new IdentityHashMap<>());
+    for (double turn = firstTurn; turn <= lastTurn; turn++) {
+      candidates.addAll(
+          strTree.query(
+              new Envelope(
+                  west + 360 * turn, east + 360 * turn, range.getMinY(), range.getMaxY())));
+    }
+    return candidates;
   }
 }
