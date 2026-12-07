@@ -28,14 +28,16 @@ Format: `ST_KNN(R: Table, S: Table, k: Integer)`
 
 Where R is the queries side table and S is the object side table, K is the number of neighbors.
 
-Neighbors are ranked by their distance in the plane, in the units of the coordinates. To rank them by a distance in meters on the sphere, use geography columns, as described under [ST_KNN on Geography](#st_knn-on-geography), or transform the geometries to a projected coordinate reference system with [ST_Transform](Spatial-Reference-System/ST_Transform.md) first.
+Neighbors are ranked by their distance in the plane, in the units of the coordinates. This fits data in a projected coordinate reference system.
+
+To rank neighbors by their distance on the sphere, in meters, use the Geography type. This is the way to join data in longitude and latitude. See [ST_KNN on Geography](#st_knn-on-geography), which also has an example for [geometry columns in longitude and latitude](#st_knn-geometry-as-geography).
 
 !!!note
     Before `v2.0.0`, `ST_KNN` took a fourth argument, `use_spheroid`. It is removed. See [Migrating to Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid).
 
 Queries side table contains geometries that are used to find the k-nearest neighbors in the object side table.
 
-When either queries or objects data contain non-point data (geometries), we take the centroid of each geometry.
+The distance between two geometries is the one that [ST_Distance](Measurement-Functions/ST_Distance.md) returns. For lines and polygons it is the shortest distance between the two, and it is zero when they intersect.
 
 Empty geometries are skipped: an empty query geometry has no neighbors, and an empty object geometry is never returned as a neighbor.
 
@@ -64,7 +66,7 @@ Neighbors are ranked by the distance that [ST_Distance](geography/Geography-Func
 - Lines and polygons are not replaced by their centroids. The distance to a polygon is the distance to its nearest point, and it is zero when the query lies inside the polygon.
 - Neighbors are found correctly across the antimeridian and around the poles.
 
-Both arguments must be geographies. To join a geography with a geometry, or to rank two geometry columns in longitude and latitude on the sphere, convert the geometries first with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md), as in `ST_KNN(ST_GeomToGeography(q.geom), ST_GeomToGeography(o.geom), 3)`.
+Both arguments must be geographies. Geometry columns in longitude and latitude do not have to be stored again: convert them in the join condition with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md), as shown under [Geometry columns in longitude and latitude](#st_knn-geometry-as-geography). The same conversion joins a geography with a geometry.
 
 A geography `ST_KNN` join runs as a broadcast join, so one side must fit in memory. Either side can be broadcast. Add a broadcast hint to the smaller side, or set `sedona.join.autoBroadcastJoinThreshold` high enough for Sedona to broadcast it automatically. If neither side is broadcast, query planning fails with an error. Only inner joins are supported.
 
@@ -106,6 +108,42 @@ Output:
 ```
 
 Apia is on the other side of the antimeridian from Suva. In longitude and latitude degrees it looks much farther away than Noumea, but on the sphere it is the nearer of the two.
+
+#### Geometry columns in longitude and latitude { #st_knn-geometry-as-geography }
+
+When the tables hold geometries in longitude and latitude, convert both sides to geographies in the join condition.
+
+SQL Example:
+
+```sql
+SELECT /*+ BROADCAST(a) */
+    s.name AS station,
+    a.name AS airport
+FROM stations AS s
+JOIN airports AS a
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(s.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(a.geom, 4326)),
+    1)
+ORDER BY station
+```
+
+With the stations and airports of the example above, stored as geometries in a column `geom`:
+
+Output:
+
+```
++------------+-------+
+|station     |airport|
++------------+-------+
+|Longyearbyen|Tromso |
+|Suva        |Apia   |
++------------+-------+
+```
+
+`ST_KNN(s.geom, a.geom, 1)` on the same columns ranks the airports in the plane and returns Noumea for Suva: as plane coordinates, the longitudes 178.44 and -171.76 are 350 degrees apart.
+
+`ST_GeomToGeography` gives the geography the SRID of the geometry. On Spark 4.2 and later a geography must have the SRID of a geographic coordinate reference system, so the conversion fails for a geometry that has no SRID. [ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) sets the SRID and leaves the coordinates as they are. Leave it out when the geometries already have SRID 4326.
 
 ### Filter Pushdown Considerations:
 

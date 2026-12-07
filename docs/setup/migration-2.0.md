@@ -103,15 +103,48 @@ until rewritten. `ST_KNN` ranks geometries by their distance in the plane, in th
 coordinates.
 
 * `ST_KNN(a, b, k, false)` becomes `ST_KNN(a, b, k)`.
-* `ST_KNN(a, b, k, true)` ranked the neighbors by their distance on the sphere, in meters. Rank
-  them this way in one of two ways:
-    * Read the geometries as geographies:
-      `ST_KNN(ST_GeomToGeography(a), ST_GeomToGeography(b), k)`. Geographies are ranked by their
-      distance on the sphere, also across the antimeridian and around the poles. A geography
-      `ST_KNN` join is a broadcast join, so one side must fit in memory. See
-      [ST_KNN on Geography](../api/sql/NearestNeighbourSearching.md#st_knn-on-geography).
-    * Transform both sides to a projected coordinate reference system with `ST_Transform` and
-      call `ST_KNN(a, b, k)`.
+* `ST_KNN(a, b, k, true)` ranked the neighbors by their distance on the sphere, in meters. Use the
+  Geography type for that: convert the geometries to geographies in the join condition.
+
+Before:
+
+```sql
+SELECT *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(q.geom, o.geom, 3, true)
+```
+
+In Sedona 2.0:
+
+```sql
+SELECT /*+ BROADCAST(o) */ *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(q.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(o.geom, 4326)),
+    3)
+```
+
+A table that already has a geography column needs no conversion: `ST_KNN(q.geog, o.geog, 3)`. See
+[ST_KNN on Geography](../api/sql/NearestNeighbourSearching.md#st_knn-on-geography) for the rules
+and a complete example. The rewritten query differs from the old one in these ways:
+
+* Neighbors are found across the antimeridian and around the poles.
+* For lines and polygons the distance is the shortest distance on the sphere between the two.
+  The removed option measured between their centroids.
+* A geography `ST_KNN` join is a broadcast join, so one side must fit in memory. Add a broadcast
+  hint to the smaller side, as above, or set `sedona.join.autoBroadcastJoinThreshold`.
+* `ST_SetSRID(geom, 4326)` is for geometries that have no SRID. On Spark 4.2 and later
+  `ST_GeomToGeography` fails for them, because a geography there must have the SRID of a
+  geographic coordinate reference system. Leave it out when the geometries have SRID 4326.
+* On Spark 4.2 and later a geography takes longitudes from -180 to 180 only, and
+  `ST_GeomToGeography` fails for a longitude above 180.
+
+When neither table fits in memory, transform both sides with `ST_Transform` to a projected
+coordinate reference system that suits the area of the data, and call `ST_KNN(a, b, k)`. The
+neighbors are then ranked by their distance in that projection.
 
 The removed option searched an index in degrees for a distance in meters. It could return a
 farther neighbor when a nearer one was on the other side of the antimeridian, or was written

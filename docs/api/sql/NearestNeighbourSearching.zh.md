@@ -28,14 +28,16 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 
 其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。
 
-邻居按平面距离排序，单位与坐标的单位相同。如果要按球面上以米为单位的距离排序，请使用 geography 列（见 [Geography 上的 ST_KNN](#st_knn-on-geography)），或者先用 [ST_Transform](Spatial-Reference-System/ST_Transform.md) 把几何对象转换到投影坐标参考系。
+邻居按平面距离排序，单位与坐标的单位相同。这适用于投影坐标参考系中的数据。
+
+如果要按球面上以米为单位的距离排序，请使用 Geography 类型。经纬度数据应当用这种方式连接。详见 [Geography 上的 ST_KNN](#st_knn-on-geography)，其中也给出了[经纬度 geometry 列](#st_knn-geometry-as-geography)的示例。
 
 !!!note
     在 `v2.0.0` 之前，`ST_KNN` 有第四个参数 `use_spheroid`。该参数已被移除，详见 [迁移到 Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid)。
 
 查询侧表包含用于在对象侧表中查找 k 近邻的几何对象。
 
-当查询数据或对象数据中存在非点几何（其他几何类型）时，会取每个几何对象的质心。
+两个几何对象之间的距离就是 [ST_Distance](Measurement-Functions/ST_Distance.md) 返回的距离。对于线和面，它是两者之间的最短距离；两者相交时为零。
 
 当距离上出现并列时，只有在下面的 sedona 配置被设置为 true 时，结果才会包含所有并列的几何对象：
 
@@ -62,7 +64,7 @@ spark.sedona.join.knn.includeTieBreakers=true
 - 线和面不会被替换为质心。到一个面的距离是到该面上最近点的距离；当查询对象位于面内时，距离为零。
 - 跨越反子午线（±180° 经线）以及极点附近的邻居都能被正确找到。
 
-两个参数都必须是 geography。如果要把 geography 与 geometry 连接，或者要让两个经纬度 geometry 列按球面距离排序，请先用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换 geometry，例如 `ST_KNN(ST_GeomToGeography(q.geom), ST_GeomToGeography(o.geom), 3)`。
+两个参数都必须是 geography。经纬度 geometry 列不需要另存一份：在连接条件中用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换即可，见[经纬度 geometry 列](#st_knn-geometry-as-geography)。把 geography 与 geometry 连接时也用同样的转换。
 
 Geography 上的 `ST_KNN` 连接以广播连接的方式执行，因此其中一侧必须能放入内存。两侧都可以被广播。请给较小的一侧加上广播提示，或者把 `sedona.join.autoBroadcastJoinThreshold` 设置得足够大，让 Sedona 自动广播它。如果两侧都没有被广播，查询规划会报错。仅支持内连接。
 
@@ -104,6 +106,42 @@ Longyearbyen  POINT (15.63 78.22)     Noumea  POINT (166.46 -22.27)
 ```
 
 Apia 与 Suva 分别位于反子午线的两侧。按经纬度的度数看，它比 Noumea 远得多；但在球面上，它才是两者中较近的一个。
+
+#### 经纬度 geometry 列 { #st_knn-geometry-as-geography }
+
+如果两张表存放的是经纬度 geometry，请在连接条件中把两侧都转换为 geography。
+
+SQL 示例：
+
+```sql
+SELECT /*+ BROADCAST(a) */
+    s.name AS station,
+    a.name AS airport
+FROM stations AS s
+JOIN airports AS a
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(s.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(a.geom, 4326)),
+    1)
+ORDER BY station
+```
+
+仍使用上例中的 stations 和 airports，只是它们以 geometry 的形式存放在 `geom` 列中：
+
+输出：
+
+```
++------------+-------+
+|station     |airport|
++------------+-------+
+|Longyearbyen|Tromso |
+|Suva        |Apia   |
++------------+-------+
+```
+
+对同样的两列使用 `ST_KNN(s.geom, a.geom, 1)` 时，机场按平面距离排序，Suva 得到的是 Noumea：作为平面坐标，经度 178.44 与 -171.76 相差 350 度。
+
+`ST_GeomToGeography` 得到的 geography 沿用 geometry 的 SRID。在 Spark 4.2 及以上版本中，geography 必须带有地理坐标参考系的 SRID，因此对没有 SRID 的 geometry 进行转换会失败。[ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) 只设置 SRID，不改变坐标。如果 geometry 的 SRID 已经是 4326，可以省略它。
 
 ### 谓词下推注意事项：
 

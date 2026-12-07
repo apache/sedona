@@ -188,10 +188,50 @@ class KnnJoinGeographySuite extends TestBaseScala {
       assert(exception.getMessage.contains("ST_KNN on geography supports inner joins only"))
     }
 
+    it("runs the example for geometry columns from the documentation") {
+      sparkSession
+        .sql("""SELECT name, ST_GeomFromWKT(wkt) AS geom FROM VALUES
+                |('Suva', 'POINT (178.44 -18.14)'),
+                |('Longyearbyen', 'POINT (15.63 78.22)')
+                |AS t(name, wkt)""".stripMargin)
+        .createOrReplaceTempView("knn_doc_geom_stations")
+      sparkSession
+        .sql("""SELECT name, ST_GeomFromWKT(wkt) AS geom FROM VALUES
+                |('Apia', 'POINT (-171.76 -13.83)'),
+                |('Noumea', 'POINT (166.46 -22.27)'),
+                |('Alert', 'POINT (-62.35 82.50)'),
+                |('Tromso', 'POINT (18.96 69.65)')
+                |AS t(name, wkt)""".stripMargin)
+        .createOrReplaceTempView("knn_doc_geom_airports")
+      def nearestAirports(condition: String): Seq[(String, String)] =
+        sparkSession
+          .sql(s"""
+              |SELECT /*+ BROADCAST(a) */
+              |    s.name AS station,
+              |    a.name AS airport
+              |FROM knn_doc_geom_stations AS s
+              |JOIN knn_doc_geom_airports AS a
+              |ON $condition
+              |ORDER BY station""".stripMargin)
+          .collect()
+          .map(r => (r.getString(0), r.getString(1)))
+          .toSeq
+      val onTheSphere = nearestAirports("""ST_KNN(
+          |    ST_GeomToGeography(ST_SetSRID(s.geom, 4326)),
+          |    ST_GeomToGeography(ST_SetSRID(a.geom, 4326)),
+          |    1)""".stripMargin)
+      assert(onTheSphere === Seq(("Longyearbyen", "Tromso"), ("Suva", "Apia")))
+      // The same columns as geometries are ranked in the plane
+      val inThePlane = nearestAirports("ST_KNN(s.geom, a.geom, 1)")
+      assert(inThePlane === Seq(("Longyearbyen", "Tromso"), ("Suva", "Noumea")))
+    }
+
     it("ranks geometry columns on the sphere when they are read as geographies") {
       // This replaces the use_spheroid argument that ST_KNN had for geometries. Object 1 is
       // 22 m to the east of the query, on the other side of the antimeridian. Objects 11 to 20
       // are 111 m and more to the west of it, and objects 2 to 10 are far to the south.
+      // The geometries have no SRID. ST_SetSRID gives them one that a geography takes where
+      // the type of Spark is the type of a geography, which is on Spark 4.2 and later.
       val queries = sparkSession.sql(
         "SELECT id AS qid, ST_Point(x, y) AS qgeom FROM VALUES (0, 179.9999D, 0.0D) AS t(id, x, y)")
       val objects = sparkSession.sql(
@@ -203,7 +243,8 @@ class KnnJoinGeographySuite extends TestBaseScala {
       val nearest = queries
         .join(
           broadcast(objects),
-          expr("ST_KNN(ST_GeomToGeography(qgeom), ST_GeomToGeography(ogeom), 2)"))
+          expr("ST_KNN(ST_GeomToGeography(ST_SetSRID(qgeom, 4326)), " +
+            "ST_GeomToGeography(ST_SetSRID(ogeom, 4326)), 2)"))
         .select("oid")
         .collect()
         .map(_.getInt(0))
