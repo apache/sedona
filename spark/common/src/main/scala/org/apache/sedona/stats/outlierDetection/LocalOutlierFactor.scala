@@ -23,7 +23,6 @@ import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
-import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.{DataFrame, SparkSession, functions => f}
 
 object LocalOutlierFactor {
@@ -76,16 +75,29 @@ object LocalOutlierFactor {
     val geometryColumn =
       if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
 
-    // ST_KNN takes geographies as well, and would rank them on the sphere. Check the type
-    // before the tie setting of the session is changed below.
-    dataframe.schema.fields
-      .find(field => SQLConf.get.resolver(field.name, geometryColumn))
-      .filterNot(field => SpatialTypeSupport.isGeometry(field.dataType))
-      .foreach { field =>
-        throw new IllegalArgumentException(
-          s"Column ${field.name} is of type ${field.dataType.simpleString}. The local outlier " +
-            "factor takes a geometry column.")
-      }
+    // withColumnRenamed below decides which column the name stands for, and it renames none
+    // where the name matches no column. Ask it here, so that the column that is checked is the
+    // column that is used. ST_KNN takes geographies as well, and would rank them on the sphere.
+    // All of this is checked before the tie setting of the session is changed below.
+    val probeName = Iterator
+      .from(0)
+      .map(i => s"__geometry$i")
+      .find(name => !dataframe.schema.fieldNames.contains(name))
+      .get
+    val named = dataframe
+      .withColumnRenamed(geometryColumn, probeName)
+      .schema
+      .fields
+      .filter(_.name == probeName)
+    if (named.isEmpty)
+      throw new IllegalArgumentException(s"The dataframe has no column named $geometryColumn.")
+    if (named.length > 1)
+      throw new IllegalArgumentException(
+        s"The name $geometryColumn matches more than one column of the dataframe.")
+    if (!SpatialTypeSupport.isGeometry(named.head.dataType))
+      throw new IllegalArgumentException(
+        s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
+          "outlier factor takes a geometry column.")
 
     val prior: String = if (handleTies) {
       val prior =
