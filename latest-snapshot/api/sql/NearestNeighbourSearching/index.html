@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5871,10 +5870,16 @@
 <p>Sedona supports nearest-neighbour searching on geospatial data by providing a geospatial k-Nearest Neighbors (kNN) join method. This method involves identifying the k-nearest neighbors for a given spatial point or region based on geographic proximity, typically using spatial coordinates and a suitable distance metric like Euclidean or great-circle distance.</p>
 <h2 id="st_knn">ST_KNN<a class="headerlink" href="#st_knn" title="Permanent link">&para;</a></h2>
 <p>Introduction: join operation to find the k-nearest neighbors of a point or region in a spatial dataset.</p>
-<p>Format: <code>ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)</code></p>
-<p>Where R is the queries side table and S is the object side table, K is the number of neighbors. use_spheroid is a boolean value that determines whether to use the spheroid distance or not.</p>
+<p>Format: <code>ST_KNN(R: Table, S: Table, k: Integer)</code></p>
+<p>Where R is the queries side table and S is the object side table, K is the number of neighbors.</p>
+<p>Neighbors are ranked by their distance in the plane, in the units of the coordinates. This fits data in a projected coordinate reference system.</p>
+<p>To rank neighbors by their distance on the sphere, in meters, use the Geography type. This is the way to join data in longitude and latitude. See <a href="#st_knn-on-geography">ST_KNN on Geography</a>, which also has an example for <a href="#st_knn-geometry-as-geography">geometry columns in longitude and latitude</a>.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>Before <code>v2.0.0</code>, <code>ST_KNN</code> took a fourth argument, <code>use_spheroid</code>. It is removed. See <a href="../../../setup/migration-2.0/#st_knn-use_spheroid">Migrating to Sedona 2.0</a>.</p>
+</div>
 <p>Queries side table contains geometries that are used to find the k-nearest neighbors in the object side table.</p>
-<p>When either queries or objects data contain non-point data (geometries), we take the centroid of each geometry.</p>
+<p>The distance between two geometries is the one that <a href="../Measurement-Functions/ST_Distance/">ST_Distance</a> returns. For lines and polygons it is the shortest distance between the two, and it is zero when they intersect.</p>
 <p>Empty geometries are skipped: an empty query geometry has no neighbors, and an empty object geometry is never returned as a neighbor.</p>
 <p>In case there are ties in the distance, the result will include all the tied geometries only when the following sedona config is set to true:</p>
 <p><strong>Note for Inner Join:</strong></p>
@@ -5889,13 +5894,12 @@
 <p>Format: <code>ST_KNN(R: Geography, S: Geography, k: Integer)</code></p>
 <p>Since: <code>v2.0.0</code></p>
 <p><code>ST_KNN</code> also accepts <a href="../geography/Geography-Functions/">Geography</a> columns. R is the queries side and S is the object side, as above. Each query row is joined with its <code>k</code> nearest object rows.</p>
-<p>Neighbors are ranked by the distance that <a href="../geography/Geography-Functions/ST_Distance/">ST_Distance</a> returns for two geographies: the shortest distance on the sphere between them, in meters. This has three consequences:</p>
+<p>Neighbors are ranked by the distance that <a href="../geography/Geography-Functions/ST_Distance/">ST_Distance</a> returns for two geographies: the shortest distance on the sphere between them, in meters. This has two consequences:</p>
 <ul>
-<li>There is no <code>use_spheroid</code> argument. Geographies are always measured on the sphere, so only the three-argument form accepts them.</li>
 <li>Lines and polygons are not replaced by their centroids. The distance to a polygon is the distance to its nearest point, and it is zero when the query lies inside the polygon.</li>
 <li>Neighbors are found correctly across the antimeridian and around the poles.</li>
 </ul>
-<p>Both arguments must be geographies. To join a geography with a geometry, convert the geometry first with <a href="../geography/Geography-Constructors/ST_GeomToGeography/">ST_GeomToGeography</a>.</p>
+<p>Both arguments must be geographies. Geometry columns in longitude and latitude do not have to be stored again: convert them in the join condition with <a href="../geography/Geography-Constructors/ST_GeomToGeography/">ST_GeomToGeography</a>, as shown under <a href="#st_knn-geometry-as-geography">Geometry columns in longitude and latitude</a>. The same conversion joins a geography with a geometry.</p>
 <p>A geography <code>ST_KNN</code> join runs as a broadcast join, so one side must fit in memory. Either side can be broadcast. Add a broadcast hint to the smaller side, or set <code>sedona.join.autoBroadcastJoinThreshold</code> high enough for Sedona to broadcast it automatically. If neither side is broadcast, query planning fails with an error. Only inner joins are supported.</p>
 <p>The other rules on this page apply to geographies as well: NULL and empty geographies are skipped, ties are returned only when <code>spark.sedona.join.knn.includeTieBreakers</code> is <code>true</code>, and additional <code>ON</code> predicates that remain in the join condition after optimization are evaluated on the neighbors that <code>ST_KNN</code> selected.</p>
 <p>SQL Example:</p>
@@ -5925,6 +5929,32 @@ Longyearbyen  POINT (15.63 78.22)     Noumea  POINT (166.46 -22.27)
 +------------+-------+------+
 </code></pre></div>
 <p>Apia is on the other side of the antimeridian from Suva. In longitude and latitude degrees it looks much farther away than Noumea, but on the sphere it is the nearer of the two.</p>
+<h4 id="st_knn-geometry-as-geography">Geometry columns in longitude and latitude<a class="headerlink" href="#st_knn-geometry-as-geography" title="Permanent link">&para;</a></h4>
+<p>When the tables hold geometries in longitude and latitude, convert both sides to geographies in the join condition.</p>
+<p>SQL Example:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="cm">/*+ BROADCAST(a) */</span>
+<span class="w">    </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">station</span><span class="p">,</span>
+<span class="w">    </span><span class="n">a</span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">airport</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">stations</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">s</span>
+<span class="k">JOIN</span><span class="w"> </span><span class="n">airports</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">a</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">ST_SetSRID</span><span class="p">(</span><span class="n">s</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">)),</span>
+<span class="w">    </span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">ST_SetSRID</span><span class="p">(</span><span class="n">a</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">)),</span>
+<span class="w">    </span><span class="mi">1</span><span class="p">)</span>
+<span class="k">ORDER</span><span class="w"> </span><span class="k">BY</span><span class="w"> </span><span class="n">station</span>
+</code></pre></div>
+<p>With the stations and airports of the example above, stored as geometries in a column <code>geom</code>:</p>
+<p>Output:</p>
+<div class="highlight"><pre><span></span><code>+------------+-------+
+|station     |airport|
++------------+-------+
+|Longyearbyen|Tromso |
+|Suva        |Apia   |
++------------+-------+
+</code></pre></div>
+<p><code>ST_KNN(s.geom, a.geom, 1)</code> on the same columns ranks the airports in the plane and returns Noumea for Suva: as plane coordinates, the longitudes 178.44 and -171.76 are 350 degrees apart.</p>
+<p>The example takes the coordinates of <code>geom</code> to be WGS84 longitude and latitude. <code>ST_GeomToGeography</code> gives the geography the SRID of the geometry. On Spark 4.2 and later a geography must have the SRID of a geographic coordinate reference system, so the conversion fails for a geometry that has no SRID. <a href="../Spatial-Reference-System/ST_SetSRID/">ST_SetSRID</a> sets the SRID and leaves the coordinates as they are. Leave it out when the geometries already have SRID 4326.</p>
+<p>Geometries in another coordinate reference system must be transformed to WGS84 first with <a href="../Spatial-Reference-System/ST_Transform/">ST_Transform</a>, as in <code>ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))</code>. This also holds for another system in longitude and latitude, which can have another datum or prime meridian: EPSG:4806 counts longitudes from Rome, 12.45 degrees east of Greenwich.</p>
 <h3 id="filter-pushdown-considerations">Filter Pushdown Considerations:<a class="headerlink" href="#filter-pushdown-considerations" title="Permanent link">&para;</a></h3>
 <p>When using ST_KNN with filters applied to the resulting DataFrame, some of these filters may be pushed down to the object side of the kNN join. This means the filters will be applied to the object side reader before the kNN join is executed. If you want the filters to be applied after the kNN join, ensure that you first materialize the kNN join results and then apply the filters.</p>
 <p>For example, you can use the following approach:</p>
@@ -5960,7 +5990,7 @@ SELECT * FROM knnResult WHERE condition;
 <span class="w">    </span><span class="n">r</span><span class="p">.</span><span class="n">rating</span>
 <span class="k">FROM</span><span class="w"> </span><span class="n">hotels</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">h</span>
 <span class="k">INNER</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">restaurants</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">r</span>
-<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">h</span><span class="p">.</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="k">false</span><span class="p">)</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">h</span><span class="p">.</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">)</span>
 <span class="k">WHERE</span><span class="w"> </span><span class="n">barrier</span><span class="p">(</span><span class="s1">'rating &gt; 4.0 AND stars &gt;= 4'</span><span class="p">,</span>
 <span class="w">              </span><span class="s1">'rating'</span><span class="p">,</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">rating</span><span class="p">,</span>
 <span class="w">              </span><span class="s1">'stars'</span><span class="p">,</span><span class="w"> </span><span class="n">h</span><span class="p">.</span><span class="n">stars</span><span class="p">)</span>
@@ -6020,7 +6050,7 @@ SELECT * FROM knnResult WHERE condition;
 <span class="w">    </span><span class="n">QUERIES</span><span class="p">.</span><span class="n">ID</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">QUERY_ID</span><span class="p">,</span>
 <span class="w">    </span><span class="n">QUERIES</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">QUERIES_GEOM</span><span class="p">,</span>
 <span class="w">    </span><span class="n">OBJECTS</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">OBJECTS_GEOM</span>
-<span class="k">FROM</span><span class="w"> </span><span class="n">QUERIES</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">OBJECTS</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">QUERIES</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="p">,</span><span class="w"> </span><span class="n">OBJECTS</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">,</span><span class="w"> </span><span class="k">FALSE</span><span class="p">)</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">QUERIES</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">OBJECTS</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">QUERIES</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="p">,</span><span class="w"> </span><span class="n">OBJECTS</span><span class="p">.</span><span class="n">GEOMETRY</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">)</span>
 </code></pre></div>
 <p>Output:</p>
 <div class="highlight"><pre><span></span><code>+--------+-----------------+-------------+
@@ -6060,7 +6090,7 @@ SELECT * FROM knnResult WHERE condition;
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="November 18, 2026 05:00:38 UTC">November 18, 2026 05:00:38</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 7, 2026 22:19:07 UTC">December 7, 2026 22:19:07</span>
   </span>
 
     

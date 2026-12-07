@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" /><meta name="generator" content="Docutils 0.19: https://docutils.sourceforge.io/" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -3431,7 +3430,8 @@ single linestring.</p>
 <dd class="field-odd"><ul class="simple">
 <li><p><strong>geometry</strong> (<em>ColumnOrName</em>) – Geometry column or name.</p></li>
 <li><p><strong>k</strong> (<em>Union</em><em>[</em><em>ColumnOrName</em><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><em>int</em></a><em>]</em>) – Number of nearest neighbors to use for the LOF calculation.</p></li>
-<li><p><strong>use_spheroid</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><em>ColumnOrName</em><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em>]</em><em>]</em><em>, </em><em>optional</em>) – Whether to measure distances on a spherical model of the earth. Default is False.</p></li>
+<li><p><strong>use_spheroid</strong> (<em>Optional</em><em>[</em><em>Union</em><em>[</em><em>ColumnOrName</em><em>, </em><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><em>bool</em></a><em>]</em><em>]</em><em>, </em><em>optional</em>) – Must be False, the default. Neighbors are ranked by their distance in the plane, so True
+raises an error. Transform geometries in longitude and latitude to a projected coordinate reference system first.</p></li>
 </ul>
 </dd>
 <dt class="field-even">Returns<span class="colon">:</span></dt>

@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3579,6 +3578,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#st_knn-use_spheroid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ST_KNN ranks geometries in the plane only
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#other-behaviour-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5764,6 +5774,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#st_knn-use_spheroid" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        ST_KNN ranks geometries in the plane only
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#other-behaviour-changes" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5922,6 +5943,67 @@ so queries that use it fail until rewritten:</p>
   <code>RS_SetBandNoDataValue(raster, band, value)</code>, which declares the new value and leaves the pixels
   as they are.</li>
 </ul>
+<h2 id="st_knn-use_spheroid"><code>ST_KNN</code> ranks geometries in the plane only<a class="headerlink" href="#st_knn-use_spheroid" title="Permanent link">&para;</a></h2>
+<p>The four-argument form <code>ST_KNN(a, b, k, use_spheroid)</code> is removed, so queries that use it fail
+until rewritten. <code>ST_KNN</code> ranks geometries by their distance in the plane, in the units of the
+coordinates.</p>
+<ul>
+<li><code>ST_KNN(a, b, k, false)</code> becomes <code>ST_KNN(a, b, k)</code>.</li>
+<li><code>ST_KNN(a, b, k, true)</code> ranked the neighbors by their distance on the sphere, in meters. Use the
+  Geography type for that: convert the geometries to geographies in the join condition.</li>
+</ul>
+<p>Before:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">queries</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">q</span>
+<span class="k">JOIN</span><span class="w"> </span><span class="n">objects</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">o</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">q</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="n">o</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">)</span>
+</code></pre></div>
+<p>In Sedona 2.0:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="cm">/*+ BROADCAST(o) */</span><span class="w"> </span><span class="o">*</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">queries</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">q</span>
+<span class="k">JOIN</span><span class="w"> </span><span class="n">objects</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">o</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">ST_SetSRID</span><span class="p">(</span><span class="n">q</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">)),</span>
+<span class="w">    </span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">ST_SetSRID</span><span class="p">(</span><span class="n">o</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">)),</span>
+<span class="w">    </span><span class="mi">3</span><span class="p">)</span>
+</code></pre></div>
+<p>A table that already has a geography column needs no conversion: <code>ST_KNN(q.geog, o.geog, 3)</code>. See
+<a href="../../api/sql/NearestNeighbourSearching/#st_knn-on-geography">ST_KNN on Geography</a> for the rules
+and a complete example. The rewritten query differs from the old one in these ways:</p>
+<ul>
+<li>Neighbors are found across the antimeridian and around the poles.</li>
+<li>For lines and polygons the distance is the shortest distance on the sphere between the two.
+  The removed option measured between their centroids.</li>
+<li>A geography <code>ST_KNN</code> join is a broadcast join, so one side must fit in memory. Add a broadcast
+  hint to the smaller side, as above, or set <code>sedona.join.autoBroadcastJoinThreshold</code>.</li>
+<li><code>ST_SetSRID(geom, 4326)</code> is for geometries that have no SRID and whose coordinates are WGS84
+  longitude and latitude. It sets the SRID and leaves the coordinates as they are. On Spark 4.2
+  and later <code>ST_GeomToGeography</code> fails for a geometry without an SRID, because a geography
+  there must have the SRID of a geographic coordinate reference system. Leave it out when the
+  geometries have SRID 4326.</li>
+<li>Geometries in another coordinate reference system must be transformed to WGS84 first, as in
+  <code>ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))</code>. This also holds for
+  another system in longitude and latitude, which can have another datum or prime meridian.</li>
+<li>On Spark 4.2 and later a geography takes longitudes from -180 to 180 only, and
+  <code>ST_GeomToGeography</code> fails for a longitude above 180.</li>
+</ul>
+<p>When neither table fits in memory, transform both sides with <code>ST_Transform</code> to a projected
+coordinate reference system that suits the area of the data, and call <code>ST_KNN(a, b, k)</code>. The
+neighbors are then ranked by their distance in that projection.</p>
+<p>The removed option searched an index in degrees for a distance in meters. It could return a
+farther neighbor when a nearer one was on the other side of the antimeridian, or was written
+with longitudes from 0 to 360 where the query used -180 to 180. It could also measure the
+distance to every object of a searched partition for one query.</p>
+<p>The same change reaches the other APIs:</p>
+<ul>
+<li>The Scala DataFrame functions <code>ST_KNN(a, b, k, useSphere)</code> are removed.</li>
+<li><code>ST_LocalOutlierFactor(geometry, k, useSphere)</code>, <code>localOutlierFactor</code> and
+  <code>local_outlier_factor</code> raise an error when <code>useSphere</code> (<code>use_spheroid</code> in Python) is <code>true</code>.
+  Transform the geometries to a projected coordinate reference system first.</li>
+<li>In the RDD API, <code>JoinQuery.KNNJoinQuery</code> and <code>JoinQuery.JoinParams</code> no longer take a
+  <code>DistanceMetric</code>. The classes <code>DistanceMetric</code>, <code>HaversineItemDistance</code> and <code>SpheroidDistance</code>
+  are removed.</li>
+</ul>
 <h2 id="other-behaviour-changes">Other behaviour changes<a class="headerlink" href="#other-behaviour-changes" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>WKB output keeps M.</strong> <code>ST_AsBinary</code>, <code>ST_AsEWKB</code> and <code>ST_AsHEXEWKB</code> now write the M
@@ -6012,7 +6094,7 @@ so queries that use it fail until rewritten:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 4, 2026 05:48:52 UTC">December 4, 2026 05:48:52</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 7, 2026 22:19:07 UTC">December 7, 2026 22:19:07</span>
   </span>
 
     

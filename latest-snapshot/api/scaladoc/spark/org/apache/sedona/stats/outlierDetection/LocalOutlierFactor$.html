@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.sedona.stats.outlierDetection.LocalOutlierFactor</title>
@@ -444,7 +443,9 @@ column name must be provided.
   number of nearest neighbors that will be considered for the LOF calculation</p></dd><dt class="param">geometry</dt><dd class="cmt"><p>
   name of the geometry column</p></dd><dt class="param">handleTies</dt><dd class="cmt"><p>
   whether to handle ties in the k-distance calculation. Default is false</p></dd><dt class="param">useSphere</dt><dd class="cmt"><p>
-  whether to use a cartesian or spheroidal distance calculation. Default is false</p></dd><dt class="param">resultColumnName</dt><dd class="cmt"><p>
+  must be false, the default. Neighbors are ranked by their distance in the plane, so true is
+  rejected. Transform geometries in longitude and latitude to a projected coordinate
+  reference system first</p></dd><dt class="param">resultColumnName</dt><dd class="cmt"><p>
   the name of the column containing the lof for each row. Default is &quot;lof&quot;</p></dd><dt>returns</dt><dd class="cmt"><p>
   A DataFrame containing the lof for each row</p></dd></dl></div>
     </li><li name="scala.AnyRef#ne" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">

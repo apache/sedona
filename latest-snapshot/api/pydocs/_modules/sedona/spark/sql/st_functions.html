@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.sql.st_functions &mdash; Apache Sedona Python Documentation</title>
@@ -3356,7 +3355,8 @@
 <span class="sd">    :type geometry: ColumnOrName</span>
 <span class="sd">    :param k: Number of nearest neighbors to use for the LOF calculation.</span>
 <span class="sd">    :type k: Union[ColumnOrName, int]</span>
-<span class="sd">    :param use_spheroid: Whether to measure distances on a spherical model of the earth. Default is False.</span>
+<span class="sd">    :param use_spheroid: Must be False, the default. Neighbors are ranked by their distance in the plane, so True</span>
+<span class="sd">        raises an error. Transform geometries in longitude and latitude to a projected coordinate reference system first.</span>
 <span class="sd">    :type use_spheroid: Optional[Union[ColumnOrName, bool]], optional</span>
 <span class="sd">    :return: Local outlier factor of the point as a double. Values substantially above 1 indicate an outlier.</span>
 <span class="sd">    :rtype: Column</span>

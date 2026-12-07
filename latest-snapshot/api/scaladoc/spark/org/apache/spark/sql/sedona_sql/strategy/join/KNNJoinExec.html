@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec</title>
@@ -285,16 +284,14 @@
         <span class="kind">case class</span>
       </span>
       <span class="symbol">
-        <span class="name">KNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="leftShape">leftShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="rightShape">rightShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="joinType">joinType: <span class="extype" name="org.apache.spark.sql.catalyst.plans.JoinType">JoinType</span></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="spatialPredicate">spatialPredicate: <a href="../../../../../sedona/core/spatialOperator/SpatialPredicate.html" class="extype" name="org.apache.sedona.core.spatialOperator.SpatialPredicate">SpatialPredicate</a></span>, <span name="isGeography">isGeography: <span class="extype" name="scala.Boolean">Boolean</span></span>, <span name="condition">condition: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <a href="../../execution/SedonaBinaryExecNode.html" class="extype" name="org.apache.spark.sql.sedona_sql.execution.SedonaBinaryExecNode">SedonaBinaryExecNode</a> with <a href="TraitKNNJoinQueryExec.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitKNNJoinQueryExec">TraitKNNJoinQueryExec</a> with <span class="extype" name="org.apache.spark.internal.Logging">Logging</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+        <span class="name">KNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="leftShape">leftShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="rightShape">rightShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="joinType">joinType: <span class="extype" name="org.apache.spark.sql.catalyst.plans.JoinType">JoinType</span></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="spatialPredicate">spatialPredicate: <a href="../../../../../sedona/core/spatialOperator/SpatialPredicate.html" class="extype" name="org.apache.sedona.core.spatialOperator.SpatialPredicate">SpatialPredicate</a></span>, <span name="condition">condition: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <a href="../../execution/SedonaBinaryExecNode.html" class="extype" name="org.apache.spark.sql.sedona_sql.execution.SedonaBinaryExecNode">SedonaBinaryExecNode</a> with <a href="TraitKNNJoinQueryExec.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitKNNJoinQueryExec">TraitKNNJoinQueryExec</a> with <span class="extype" name="org.apache.spark.internal.Logging">Logging</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       </h4>
 
       
           <div id="comment" class="fullcommenttop"><div class="comment cmt"><p>KNN / AKNN joins requires target geometries (objects) to be in the same partition as the query
 geometries. To create an overlap and guarantee matching geometries end up in the same
-partition, the target geometry is expanded during partitioning.</p><p>E.g., SELECT * FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors,
-true) SELECT * FROM QUERIES JOIN OBJECTS ON ST_AKNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors,
-true)
+partition, the target geometry is expanded during partitioning.</p><p>E.g., SELECT * FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors)
 </p></div><dl class="paramcmts block"><dt class="param">left</dt><dd class="cmt"><p>
   left side of the join</p></dd><dt class="param">right</dt><dd class="cmt"><p>
   right side of the join</p></dd><dt class="param">leftShape</dt><dd class="cmt"><p>
@@ -354,9 +351,9 @@ true)
         <div id="constructors" class="members">
               <h3>Instance Constructors</h3>
               <ol><li name="org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec#&lt;init&gt;" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,leftShape:org.apache.spark.sql.catalyst.expressions.Expression,rightShape:org.apache.spark.sql.catalyst.expressions.Expression,joinType:org.apache.spark.sql.catalyst.plans.JoinType,k:org.apache.spark.sql.catalyst.expressions.Expression,spatialPredicate:org.apache.sedona.core.spatialOperator.SpatialPredicate,isGeography:Boolean,condition:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec"></a><a id="&lt;init&gt;:KNNJoinExec"></a>
+      <a id="&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,leftShape:org.apache.spark.sql.catalyst.expressions.Expression,rightShape:org.apache.spark.sql.catalyst.expressions.Expression,joinType:org.apache.spark.sql.catalyst.plans.JoinType,k:org.apache.spark.sql.catalyst.expressions.Expression,spatialPredicate:org.apache.sedona.core.spatialOperator.SpatialPredicate,condition:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec"></a><a id="&lt;init&gt;:KNNJoinExec"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/KNNJoinExec.html#&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,leftShape:org.apache.spark.sql.catalyst.expressions.Expression,rightShape:org.apache.spark.sql.catalyst.expressions.Expression,joinType:org.apache.spark.sql.catalyst.plans.JoinType,k:org.apache.spark.sql.catalyst.expressions.Expression,spatialPredicate:org.apache.sedona.core.spatialOperator.SpatialPredicate,isGeography:Boolean,condition:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/KNNJoinExec.html#&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,leftShape:org.apache.spark.sql.catalyst.expressions.Expression,rightShape:org.apache.spark.sql.catalyst.expressions.Expression,joinType:org.apache.spark.sql.catalyst.plans.JoinType,k:org.apache.spark.sql.catalyst.expressions.Expression,spatialPredicate:org.apache.sedona.core.spatialOperator.SpatialPredicate,condition:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -365,7 +362,7 @@ true)
         <span class="kind">new</span>
       </span>
       <span class="symbol">
-        <span class="name">KNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="leftShape">leftShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="rightShape">rightShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="joinType">joinType: <span class="extype" name="org.apache.spark.sql.catalyst.plans.JoinType">JoinType</span></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="spatialPredicate">spatialPredicate: <a href="../../../../../sedona/core/spatialOperator/SpatialPredicate.html" class="extype" name="org.apache.sedona.core.spatialOperator.SpatialPredicate">SpatialPredicate</a></span>, <span name="isGeography">isGeography: <span class="extype" name="scala.Boolean">Boolean</span></span>, <span name="condition">condition: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span>
+        <span class="name">KNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="leftShape">leftShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="rightShape">rightShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="joinType">joinType: <span class="extype" name="org.apache.spark.sql.catalyst.plans.JoinType">JoinType</span></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="spatialPredicate">spatialPredicate: <a href="../../../../../sedona/core/spatialOperator/SpatialPredicate.html" class="extype" name="org.apache.sedona.core.spatialOperator.SpatialPredicate">SpatialPredicate</a></span>, <span name="condition">condition: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span>
       </span>
       
       <p class="shortcomment cmt"></p><div class="fullcomment"><div class="comment cmt"></div><dl class="paramcmts block"><dt class="param">left</dt><dd class="cmt"><p>
@@ -1435,22 +1432,6 @@ supported.
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd>QueryPlan</dd></dl></div>
-    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.KNNJoinExec#isGeography" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
-      <a id="isGeography:Boolean"></a>
-      <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/KNNJoinExec.html#isGeography:Boolean" title="Permalink">
-        <i class="material-icons"></i>
-      </a>
-    </span>
-      <span class="modifier_kind">
-        <span class="modifier"></span>
-        <span class="kind">val</span>
-      </span>
-      <span class="symbol">
-        <span class="name">isGeography</span><span class="result">: <span class="extype" name="scala.Boolean">Boolean</span></span>
-      </span>
-      
-      
     </li><li name="scala.Any#isInstanceOf" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="isInstanceOf[T0]:Boolean"></a>
       <span class="permalink">
