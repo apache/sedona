@@ -487,7 +487,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
               Map("spark.sedona.join.knn.includeTieBreakers" -> includeTieBreakers.toString)) {
               val joined = sparkSession.sql(
                 "SELECT q.id, o.id FROM knn_cell_queries q JOIN knn_cell_objects o " +
-                  "ON ST_KNN(q.g, o.g, 3, false)")
+                  "ON ST_KNN(q.g, o.g, 3)")
               val plan = joined.queryExecution.executedPlan
               assert(plan.find(_.getClass == classOf[KNNJoinExec]).isDefined, plan.toString)
               joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
