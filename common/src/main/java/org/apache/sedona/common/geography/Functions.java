@@ -26,7 +26,6 @@ import java.util.List;
 import java.util.Map;
 import org.apache.sedona.common.S2Geography.*;
 import org.apache.sedona.common.sphere.Haversine;
-import org.apache.sedona.common.utils.GeomUtils;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
@@ -272,13 +271,14 @@ public class Functions {
   }
 
   /**
-   * Return WKT from the geography's structural WKB/JTS representation. Written by the same
-   * full-precision writer as {@link org.apache.sedona.common.Functions#asWKT(Geometry)}, so the
-   * text reads back to the same coordinates.
+   * Return WKT from the geography's structural WKB/JTS representation. The text of a geography is
+   * two-dimensional: a Z ordinate stays in the WKB but is not written. The X and Y ordinates are
+   * written with every digit needed to read them back, as {@link
+   * org.apache.sedona.common.Functions#asWKT(Geometry)} writes them.
    */
   public static String asText(Geography g) {
     if (g == null) return null;
-    return GeomUtils.getWKT(toJTS(g));
+    return new org.datasyslab.jts.io.WKTWriter(2).write(toJTS(g));
   }
 
   /** Return the longitude (X coordinate) of a point geography, or null for non-point inputs. */

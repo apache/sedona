@@ -42,6 +42,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.locationtech.jts.io.ParseException;
+import org.locationtech.jts.io.WKBWriter;
 import org.locationtech.jts.io.WKTReader;
 
 public class FunctionTest {
@@ -402,6 +403,15 @@ public class FunctionTest {
 
     assertEquals(wkt, Functions.asText(geography));
     assertEquals("SRID=4326; " + wkt, Functions.asEWKT(geography));
+  }
+
+  @Test
+  public void asText_writesTwoDimensions() throws ParseException {
+    byte[] wkb = new WKBWriter(3).write(new WKTReader().read("POINT Z (1 2 3)"));
+    Geography geography = Constructors.geogFromWKB(wkb, 4326);
+
+    assertEquals("POINT (1 2)", Functions.asText(geography));
+    assertEquals("SRID=4326; POINT (1 2)", Functions.asEWKT(geography));
   }
 
   @Test
