@@ -22,6 +22,8 @@ import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.{DataFrame, SparkSession, functions => f}
 
 object LocalOutlierFactor {
@@ -71,6 +73,20 @@ object LocalOutlierFactor {
           "in the plane. Transform the geometries to a projected coordinate reference system " +
           "with ST_Transform first.")
 
+    val geometryColumn =
+      if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
+
+    // ST_KNN takes geographies as well, and would rank them on the sphere. Check the type
+    // before the tie setting of the session is changed below.
+    dataframe.schema.fields
+      .find(field => SQLConf.get.resolver(field.name, geometryColumn))
+      .filterNot(field => SpatialTypeSupport.isGeometry(field.dataType))
+      .foreach { field =>
+        throw new IllegalArgumentException(
+          s"Column ${field.name} is of type ${field.dataType.simpleString}. The local outlier " +
+            "factor takes a geometry column.")
+      }
+
     val prior: String = if (handleTies) {
       val prior =
         SparkSession.getActiveSession.get.conf
@@ -78,9 +94,6 @@ object LocalOutlierFactor {
       SparkSession.getActiveSession.get.conf.set("spark.sedona.join.knn.includeTieBreakers", true)
       prior
     } else "false" // else case to make compiler happy
-
-    val geometryColumn =
-      if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
 
     // Store original contents, prep necessary columns
     val formattedDataframe = dataframe

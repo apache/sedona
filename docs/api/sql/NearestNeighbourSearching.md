@@ -143,7 +143,9 @@ Output:
 
 `ST_KNN(s.geom, a.geom, 1)` on the same columns ranks the airports in the plane and returns Noumea for Suva: as plane coordinates, the longitudes 178.44 and -171.76 are 350 degrees apart.
 
-`ST_GeomToGeography` gives the geography the SRID of the geometry. On Spark 4.2 and later a geography must have the SRID of a geographic coordinate reference system, so the conversion fails for a geometry that has no SRID. [ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) sets the SRID and leaves the coordinates as they are. Leave it out when the geometries already have SRID 4326.
+The example takes the coordinates of `geom` to be WGS84 longitude and latitude. `ST_GeomToGeography` gives the geography the SRID of the geometry. On Spark 4.2 and later a geography must have the SRID of a geographic coordinate reference system, so the conversion fails for a geometry that has no SRID. [ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) sets the SRID and leaves the coordinates as they are. Leave it out when the geometries already have SRID 4326.
+
+Geometries in another coordinate reference system must be transformed to WGS84 first with [ST_Transform](Spatial-Reference-System/ST_Transform.md), as in `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`. This also holds for another system in longitude and latitude, which can have another datum or prime meridian: EPSG:4806 counts longitudes from Rome, 12.45 degrees east of Greenwich.
 
 ### Filter Pushdown Considerations:
 

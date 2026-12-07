@@ -141,7 +141,9 @@ ORDER BY station
 
 对同样的两列使用 `ST_KNN(s.geom, a.geom, 1)` 时，机场按平面距离排序，Suva 得到的是 Noumea：作为平面坐标，经度 178.44 与 -171.76 相差 350 度。
 
-`ST_GeomToGeography` 得到的 geography 沿用 geometry 的 SRID。在 Spark 4.2 及以上版本中，geography 必须带有地理坐标参考系的 SRID，因此对没有 SRID 的 geometry 进行转换会失败。[ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) 只设置 SRID，不改变坐标。如果 geometry 的 SRID 已经是 4326，可以省略它。
+该示例假定 `geom` 的坐标是 WGS84 经纬度。`ST_GeomToGeography` 得到的 geography 沿用 geometry 的 SRID。在 Spark 4.2 及以上版本中，geography 必须带有地理坐标参考系的 SRID，因此对没有 SRID 的 geometry 进行转换会失败。[ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) 只设置 SRID，不改变坐标。如果 geometry 的 SRID 已经是 4326，可以省略它。
+
+其他坐标参考系中的 geometry 必须先用 [ST_Transform](Spatial-Reference-System/ST_Transform.md) 转换到 WGS84，例如 `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`。其他以经纬度表示的坐标参考系同样如此，因为它们的基准面或本初子午线可能不同：EPSG:4806 的经度从罗马起算，罗马位于格林尼治以东 12.45 度。
 
 ### 谓词下推注意事项：
 

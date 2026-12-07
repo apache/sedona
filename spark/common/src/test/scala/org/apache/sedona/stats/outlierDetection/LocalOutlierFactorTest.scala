@@ -62,5 +62,24 @@ class LocalOutlierFactorTest extends TestBaseScala {
       }
       assert(exception.getMessage.contains("useSphere"), exception.getMessage)
     }
+
+    it("rejects a geography column and leaves the tie setting as it was") {
+      // ST_KNN takes geographies as well, and would rank these on the sphere
+      val geographies = get_data()
+        .withColumn("geog", f.expr("ST_GeomToGeography(ST_SetSRID(geometry, 4326))"))
+        .drop("geometry")
+      val tieSetting = "spark.sedona.join.knn.includeTieBreakers"
+      withConf(Map(tieSetting -> "false")) {
+        val exception = intercept[IllegalArgumentException] {
+          LocalOutlierFactor.localOutlierFactor(
+            geographies,
+            4,
+            geometry = "geog",
+            handleTies = true)
+        }
+        assert(exception.getMessage.contains("geog"), exception.getMessage)
+        assert(sparkSession.conf.get(tieSetting) == "false")
+      }
+    }
   }
 }

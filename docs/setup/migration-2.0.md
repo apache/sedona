@@ -136,9 +136,14 @@ and a complete example. The rewritten query differs from the old one in these wa
   The removed option measured between their centroids.
 * A geography `ST_KNN` join is a broadcast join, so one side must fit in memory. Add a broadcast
   hint to the smaller side, as above, or set `sedona.join.autoBroadcastJoinThreshold`.
-* `ST_SetSRID(geom, 4326)` is for geometries that have no SRID. On Spark 4.2 and later
-  `ST_GeomToGeography` fails for them, because a geography there must have the SRID of a
-  geographic coordinate reference system. Leave it out when the geometries have SRID 4326.
+* `ST_SetSRID(geom, 4326)` is for geometries that have no SRID and whose coordinates are WGS84
+  longitude and latitude. It sets the SRID and leaves the coordinates as they are. On Spark 4.2
+  and later `ST_GeomToGeography` fails for a geometry without an SRID, because a geography
+  there must have the SRID of a geographic coordinate reference system. Leave it out when the
+  geometries have SRID 4326.
+* Geometries in another coordinate reference system must be transformed to WGS84 first, as in
+  `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`. This also holds for
+  another system in longitude and latitude, which can have another datum or prime meridian.
 * On Spark 4.2 and later a geography takes longitudes from -180 to 180 only, and
   `ST_GeomToGeography` fails for a longitude above 180.
 
@@ -148,8 +153,8 @@ neighbors are then ranked by their distance in that projection.
 
 The removed option searched an index in degrees for a distance in meters. It could return a
 farther neighbor when a nearer one was on the other side of the antimeridian, or was written
-with longitudes from 0 to 360 where the query used -180 to 180, and it measured the distance to
-every object for each query.
+with longitudes from 0 to 360 where the query used -180 to 180. It could also measure the
+distance to every object of a searched partition for one query.
 
 The same change reaches the other APIs:
 
