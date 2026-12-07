@@ -48,8 +48,7 @@ public class EuclideanItemDistance implements ItemDistance {
   /**
    * JTS returns 0 as the distance to an empty geometry, which would make an empty query geometry
    * pick arbitrary nearest neighbors. Rank such pairs as infinitely far apart instead, so that an
-   * empty query geometry gets no neighbors and an empty object geometry is never picked, as with
-   * the sphere and spheroid metrics.
+   * empty query geometry gets no neighbors and an empty object geometry is never picked.
    */
   private static double distanceOrInfinity(Geometry geometry1, Geometry geometry2) {
     if (geometry1.isEmpty() || geometry2.isEmpty()) {

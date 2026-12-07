@@ -96,6 +96,76 @@ so queries that use it fail until rewritten:
   `RS_SetBandNoDataValue(raster, band, value)`, which declares the new value and leaves the pixels
   as they are.
 
+## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
+
+The four-argument form `ST_KNN(a, b, k, use_spheroid)` is removed, so queries that use it fail
+until rewritten. `ST_KNN` ranks geometries by their distance in the plane, in the units of the
+coordinates.
+
+* `ST_KNN(a, b, k, false)` becomes `ST_KNN(a, b, k)`.
+* `ST_KNN(a, b, k, true)` ranked the neighbors by their distance on the sphere, in meters. Use the
+  Geography type for that: convert the geometries to geographies in the join condition.
+
+Before:
+
+```sql
+SELECT *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(q.geom, o.geom, 3, true)
+```
+
+In Sedona 2.0:
+
+```sql
+SELECT /*+ BROADCAST(o) */ *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(q.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(o.geom, 4326)),
+    3)
+```
+
+A table that already has a geography column needs no conversion: `ST_KNN(q.geog, o.geog, 3)`. See
+[ST_KNN on Geography](../api/sql/NearestNeighbourSearching.md#st_knn-on-geography) for the rules
+and a complete example. The rewritten query differs from the old one in these ways:
+
+* Neighbors are found across the antimeridian and around the poles.
+* For lines and polygons the distance is the shortest distance on the sphere between the two.
+  The removed option measured between their centroids.
+* A geography `ST_KNN` join is a broadcast join, so one side must fit in memory. Add a broadcast
+  hint to the smaller side, as above, or set `sedona.join.autoBroadcastJoinThreshold`.
+* `ST_SetSRID(geom, 4326)` is for geometries that have no SRID and whose coordinates are WGS84
+  longitude and latitude. It sets the SRID and leaves the coordinates as they are. On Spark 4.2
+  and later `ST_GeomToGeography` fails for a geometry without an SRID, because a geography
+  there must have the SRID of a geographic coordinate reference system. Leave it out when the
+  geometries have SRID 4326.
+* Geometries in another coordinate reference system must be transformed to WGS84 first, as in
+  `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`. This also holds for
+  another system in longitude and latitude, which can have another datum or prime meridian.
+* On Spark 4.2 and later a geography takes longitudes from -180 to 180 only, and
+  `ST_GeomToGeography` fails for a longitude above 180.
+
+When neither table fits in memory, transform both sides with `ST_Transform` to a projected
+coordinate reference system that suits the area of the data, and call `ST_KNN(a, b, k)`. The
+neighbors are then ranked by their distance in that projection.
+
+The removed option searched an index in degrees for a distance in meters. It could return a
+farther neighbor when a nearer one was on the other side of the antimeridian, or was written
+with longitudes from 0 to 360 where the query used -180 to 180. It could also measure the
+distance to every object of a searched partition for one query.
+
+The same change reaches the other APIs:
+
+* The Scala DataFrame functions `ST_KNN(a, b, k, useSphere)` are removed.
+* `ST_LocalOutlierFactor(geometry, k, useSphere)`, `localOutlierFactor` and
+  `local_outlier_factor` raise an error when `useSphere` (`use_spheroid` in Python) is `true`.
+  Transform the geometries to a projected coordinate reference system first.
+* In the RDD API, `JoinQuery.KNNJoinQuery` and `JoinQuery.JoinParams` no longer take a
+  `DistanceMetric`. The classes `DistanceMetric`, `HaversineItemDistance` and `SpheroidDistance`
+  are removed.
+
 ## Other behaviour changes
 
 * **WKB output keeps M.** `ST_AsBinary`, `ST_AsEWKB` and `ST_AsHEXEWKB` now write the M

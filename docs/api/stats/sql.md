@@ -67,7 +67,7 @@ names in parentheses are python variable names
 - k - number of nearest neighbors that will be considered for the LOF calculation
 - geometry - name of the geometry column
 - handleTies (handle_ties) - whether to handle ties in the k-distance calculation. Default is false
-- useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
+- useSphere (use_spheroid) - must be false, the default. Neighbors are ranked by their distance in the plane, so true raises an error since v2.0.0. Transform geometries in longitude and latitude to a projected coordinate reference system first
 
 The output is the input DataFrame with the lof added to each row.
 
