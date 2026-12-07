@@ -87,6 +87,23 @@ public class RasterPredicates {
     if (ofPoints != null) {
       return ofPoints;
     }
+    return intersectsInWGS84(rasterFootprint, rasterCRS, geometry);
+  }
+
+  /**
+   * Whether a footprint and a geometry intersect once both are transformed to WGS84, where each has
+   * straight sides between its vertices. In the same CRS they are compared as they are.
+   *
+   * <p>RS_Clip asks this about a geometry that it cannot take for what it is in the raster's CRS,
+   * see {@link Rasterization#reaches}. It is not what RS_Intersects answers, and does not change
+   * with it.
+   *
+   * @param rasterFootprint the raster's footprint, in the raster's CRS
+   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param geometry the geometry in its own CRS
+   */
+  static boolean intersectsInWGS84(
+      Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry);
     return geometries.getLeft().intersects(geometries.getRight());
   }
@@ -462,15 +479,17 @@ public class RasterPredicates {
    * <p>A longitude outside -180 to 180 has not: a projection takes 237 degrees east to where it
    * takes 123 degrees west, and in WGS84, where a raster is compared with what its CRS cannot take
    * and where a join looks for it, the two are 360 degrees apart. Such a vertex is compared there.
+   *
+   * @param turn a turn of longitude in the unit of the vertex, 360 for degrees, or 0 for a vertex
+   *     that is not in longitude and latitude
    */
-  private static boolean isSamePlace(
-      Coordinate start, Coordinate returned, boolean isLongitudeLatitude) {
+  static boolean isSamePlace(Coordinate start, Coordinate returned, double turn) {
     double dx = Math.abs(returned.x - start.x);
-    if (isLongitudeLatitude) {
-      if (Math.abs(start.x) > 180 || Math.abs(start.y) > 90) {
+    if (turn > 0) {
+      if (Math.abs(start.x) > turn / 2 || Math.abs(start.y) > turn / 4) {
         return false;
       }
-      dx = Math.min(dx, Math.abs(360 - dx)) * Math.cos(Math.toRadians(start.y));
+      dx = Math.min(dx, Math.abs(turn - dx)) * Math.cos(Math.toRadians(start.y * 360 / turn));
     }
     double dy = Math.abs(returned.y - start.y);
     // False for a coordinate that is not a number as well.
@@ -635,7 +654,8 @@ public class RasterPredicates {
         // the warning it logs about a coordinate that is out of range.
         return null;
       }
-      return isSamePlace(vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude)
+      return isSamePlace(
+              vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude ? 360 : 0)
           ? new Coordinate(target[0], target[1])
           : null;
     }

@@ -29,18 +29,29 @@ import java.math.RoundingMode;
 import java.util.*;
 import javax.media.jai.RasterFactory;
 import org.apache.sedona.common.Functions;
+import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
+import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
+import org.geotools.api.referencing.crs.GeographicCRS;
 import org.geotools.api.referencing.datum.PixelInCell;
+import org.geotools.api.referencing.operation.MathTransform;
+import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.coverage.grid.GridEnvelope2D;
 import org.geotools.coverage.grid.GridGeometry2D;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.geometry.jts.ReferencedEnvelope;
+import org.geotools.referencing.CRS;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
+import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
 import org.locationtech.jts.algorithm.Orientation;
+import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
 import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.util.LinearComponentExtracter;
 import org.locationtech.jts.geom.util.PolygonExtracter;
 
 public class Rasterization {
@@ -239,6 +250,150 @@ public class Rasterization {
     }
     Polygon outline = ReferenceGrid.of(raster, rasterMetadata).outline(geom.getFactory());
     return RasterPredicates.intersects(outline, raster.getCoordinateReferenceSystem(), geom);
+  }
+
+  /**
+   * Whether a geometry that a caller has burned on the raster reaches it. What is burned is the
+   * geometry as it is in the raster's CRS, its vertices there and straight sides between them, so
+   * that is what is tested, as {@link #burn} tests it: against the outline of the grid, the two as
+   * they are. No predicate of two CRSs has a part in that, and {@link
+   * RasterPredicates#rsIntersects(GridCoverage2D, Geometry)} has none in this method.
+   *
+   * <p>The coordinates that a vertex gets in the raster's CRS mean nothing if that CRS has no place
+   * for it. A geometry with such a vertex has to reach the raster by what does have a place, see
+   * {@link #reachesByItsPlaces}, or the two have to intersect in WGS84 as well, see {@link
+   * RasterPredicates#intersectsInWGS84}. A geometry that cannot be moved into the raster's CRS at
+   * all has that last test alone.
+   *
+   * @param raster the raster
+   * @param geom the geometry in its own CRS
+   * @param burned the same geometry as {@link #burn} has it, see {@link
+   *     RasterUtils#transformToRasterCRS}, or null if it cannot be moved into the raster's CRS
+   */
+  static boolean reaches(GridCoverage2D raster, Geometry geom, Geometry burned)
+      throws FactoryException {
+    double[] rasterMetadata = RasterAccessors.metadata(raster);
+    Geometry footprint;
+    if (canLocateCells(rasterMetadata)) {
+      footprint = ReferenceGrid.of(raster, rasterMetadata).outline(geom.getFactory());
+    } else {
+      // No grid is read from such a raster, and burn rejects it for every geometry.
+      try {
+        footprint = GeometryFunctions.convexHull(raster);
+      } catch (TransformException e) {
+        throw new RuntimeException("Failed to calculate the convex hull of the raster", e);
+      }
+    }
+    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
+    if (burned == null) {
+      return RasterPredicates.intersectsInWGS84(footprint, rasterCRS, geom);
+    }
+    return footprint.intersects(burned)
+        && (reachesByItsPlaces(footprint, rasterCRS, geom, burned)
+            || RasterPredicates.intersectsInWGS84(footprint, rasterCRS, geom));
+  }
+
+  /**
+   * Whether a geometry that is burned in the raster's CRS reaches the footprint there by what that
+   * CRS has a place for. A vertex is a place of it if it returns from where it is burned to where
+   * it was: for a point that a projection is not made for GeoTools throws in some cases, and
+   * returns coordinates that mean nothing in most, which can be inside the raster.
+   *
+   * <p>A geometry of places alone is what it is burned as. One with a vertex that is none still is
+   * where a vertex that is a place is in the footprint, or a side between two such vertices reaches
+   * it: they are where the transformation has them, whatever else the geometry has.
+   *
+   * @param footprint the raster's footprint, in the raster's CRS
+   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param geom the geometry in its own CRS
+   * @param burned the same geometry in the raster's CRS, which reaches the footprint
+   */
+  private static boolean reachesByItsPlaces(
+      Geometry footprint, CoordinateReferenceSystem rasterCRS, Geometry geom, Geometry burned) {
+    if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
+      rasterCRS = DefaultGeographicCRS.WGS84;
+    }
+    int srid = geom.getSRID() <= 0 ? 4326 : geom.getSRID();
+    if (RasterPredicates.isCRSMatchesSRID(rasterCRS, srid)) {
+      // It is burned as it is given.
+      return true;
+    }
+    CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
+    MathTransform back = CachedCRSTransformFinder.findTransform(rasterCRS, crs);
+    double turn =
+        crs instanceof GeographicCRS && CRS.getAxisOrder(crs) == CRS.AxisOrder.EAST_NORTH ? 360 : 0;
+
+    // The vertices of the two, which are the same ones in the same order.
+    Coordinate[] vertices = geom.getCoordinates();
+    Coordinate[] burnedVertices = burned.getCoordinates();
+    if (vertices.length != burnedVertices.length) {
+      return false;
+    }
+    Envelope extent = footprint.getEnvelopeInternal();
+    boolean hasAPlaceForEveryVertex = true;
+    boolean hasAPlaceInTheFootprint = false;
+    for (int i = 0; i < vertices.length; i++) {
+      if (!isAPlace(vertices[i], burnedVertices[i], back, turn)) {
+        hasAPlaceForEveryVertex = false;
+      } else if (!hasAPlaceInTheFootprint) {
+        hasAPlaceInTheFootprint =
+            extent.intersects(burnedVertices[i])
+                && SimplePointInAreaLocator.locate(burnedVertices[i], footprint)
+                    != Location.EXTERIOR;
+      }
+    }
+    if (hasAPlaceForEveryVertex || hasAPlaceInTheFootprint) {
+      return true;
+    }
+    // And their lines and rings.
+    List<?> lines = LinearComponentExtracter.getLines(geom);
+    List<?> burnedLines = LinearComponentExtracter.getLines(burned);
+    if (lines.size() != burnedLines.size()) {
+      return false;
+    }
+    for (int i = 0; i < lines.size(); i++) {
+      CoordinateSequence line = ((LineString) lines.get(i)).getCoordinateSequence();
+      CoordinateSequence burnedLine = ((LineString) burnedLines.get(i)).getCoordinateSequence();
+      if (line.size() != burnedLine.size()) {
+        return false;
+      }
+      boolean isAfterAPlace = false;
+      for (int k = 0; k < line.size(); k++) {
+        boolean isAPlace = isAPlace(line.getCoordinate(k), burnedLine.getCoordinate(k), back, turn);
+        if (isAPlace && isAfterAPlace) {
+          Coordinate from = burnedLine.getCoordinate(k - 1);
+          Coordinate to = burnedLine.getCoordinate(k);
+          if (extent.intersects(from, to)
+              && footprint.intersects(
+                  footprint.getFactory().createLineString(new Coordinate[] {from, to}))) {
+            return true;
+          }
+        }
+        isAfterAPlace = isAPlace;
+      }
+    }
+    return false;
+  }
+
+  /**
+   * Whether a vertex returns from where it is burned to where it was.
+   *
+   * @param vertex the vertex in its own CRS
+   * @param burned the vertex in the raster's CRS
+   * @param back the transformation from the raster's CRS to the CRS of the vertex
+   * @param turn a turn of longitude for a vertex in longitude and latitude, and 0 otherwise
+   */
+  private static boolean isAPlace(
+      Coordinate vertex, Coordinate burned, MathTransform back, double turn) {
+    double[] returned = {burned.x, burned.y};
+    try {
+      back.transform(returned, 0, returned, 0, 1);
+    } catch (TransformException | RuntimeException e) {
+      // GeoTools has an IllegalArgumentException as well, for a latitude it cannot write into the
+      // warning it logs about a coordinate that is out of range.
+      return false;
+    }
+    return RasterPredicates.isSamePlace(vertex, new Coordinate(returned[0], returned[1]), turn);
   }
 
   /**

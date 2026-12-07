@@ -25,7 +25,6 @@ import java.awt.image.WritableRaster;
 import java.util.Collections;
 import javax.media.jai.RasterFactory;
 import org.apache.commons.lang3.ArrayUtils;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.parameter.ParameterValueGroup;
 import org.geotools.api.referencing.FactoryException;
@@ -342,21 +341,36 @@ public class RasterBandEditors {
       boolean lenient)
       throws FactoryException, TransformException {
 
-    // Whether the geometry reaches the raster is decided on the footprint the rasterizer decides
-    // it on. A geometry that passed a test on another footprint could be rejected below, by an
-    // exception that the lenient mode is there to avoid. The geometry is tested as it is given
-    // first, because a geometry far from the raster cannot always be projected into the raster's
-    // CRS, and that test compares the two in WGS84 then, as it does a line or a polygon in another
-    // CRS than the raster's. It is tested again once it is in the raster's CRS, where the
-    // rasterizer tests it: the raster's edges are not the straight lines in WGS84 that the first
-    // test takes them for.
-    boolean intersects = Rasterization.intersects(raster, geometry);
-    if (intersects) {
-      // Selecting the band from original raster
-      RasterUtils.ensureBand(raster, band);
-      Pair<GridCoverage2D, Geometry> pair = RasterUtils.setDefaultCRSAndTransform(raster, geometry);
-      geometry = pair.getRight();
-      intersects = Rasterization.intersects(raster, geometry);
+    // What the rasterizer burns is the geometry as it is in the raster's CRS: its vertices there,
+    // and straight sides between them. So that is what is tested as well, on the footprint the
+    // rasterizer decides it on. A tile of a raster is clipped where the raster is, then, and a
+    // geometry that passes the test is not rejected below by an exception that the lenient mode is
+    // there to avoid.
+    //
+    // The coordinates that a vertex gets in the raster's CRS mean nothing if that CRS has no place
+    // for it: a triangle between three other continents can get a tile of a UTM zone inside them.
+    // A geometry with such a vertex is taken for what it is in the raster's CRS all the same where
+    // a vertex that is a place is in the raster, or a side between two such vertices reaches it.
+    // Otherwise the two have to intersect in WGS84 as well, which is the test that RS_Clip has had
+    // for every line and polygon. A geometry that cannot be moved into the raster's CRS at all has
+    // that test alone, and selects nothing if it fails. The whole test is RS_Clip's own, see
+    // Rasterization.reaches: RS_Intersects has no part in it.
+    Geometry moved = null;
+    Geometry burned = null;
+    RuntimeException notMoved = null;
+    try {
+      moved = RasterUtils.setDefaultCRSAndTransform(raster, geometry).getRight();
+      // The rasterizer moves a geometry into a CRS that has no EPSG code itself, in this way.
+      burned = RasterUtils.transformToRasterCRS(raster, moved);
+    } catch (RuntimeException e) {
+      if (!(e.getCause() instanceof TransformException)) {
+        throw e;
+      }
+      notMoved = e;
+    }
+    boolean intersects = Rasterization.reaches(raster, geometry, burned);
+    if (intersects && notMoved != null) {
+      throw notMoved;
     }
     if (!intersects) {
       if (lenient) {
@@ -364,6 +378,9 @@ public class RasterBandEditors {
       }
       throw new IllegalArgumentException("Geometry does not intersect Raster.");
     }
+    // Selecting the band from original raster
+    RasterUtils.ensureBand(raster, band);
+    geometry = moved;
 
     double[] rasterMetadata = RasterAccessors.metadata(raster);
     int rasterWidth = (int) rasterMetadata[2], rasterHeight = (int) rasterMetadata[3];
