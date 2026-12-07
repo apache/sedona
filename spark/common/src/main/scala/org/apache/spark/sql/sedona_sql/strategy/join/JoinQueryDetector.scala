@@ -648,9 +648,8 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   condition,
                   Some(distance)))
 
-            // ST_KNN. The 3-argument form also accepts geographies, which are always ranked
-            // by their distance on the sphere; `planGeographyKNNJoin` plans that case. The
-            // 4-argument form is geometry-only: geography inputs are rejected at analysis time.
+            // ST_KNN ranks geometries by their distance in the plane and geographies by their
+            // distance on the sphere; `planGeographyKNNJoin` plans the geography case.
             case ST_KNN(Seq(leftShape, rightShape, k)) =>
               Some(
                 JoinQueryDetection(
@@ -663,19 +662,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   extraCondition,
                   Some(k),
                   geographyShape = isGeographyInput(leftShape) || isGeographyInput(rightShape)))
-
-            case ST_KNN(Seq(leftShape, rightShape, k, useSpheroid)) =>
-              val useSpheroidUnwrapped = useSpheroid.eval().asInstanceOf[Boolean]
-              Some(
-                JoinQueryDetection(
-                  left,
-                  right,
-                  leftShape,
-                  rightShape,
-                  spatialPredicate = SpatialPredicate.KNN,
-                  isGeography = useSpheroidUnwrapped,
-                  extraCondition,
-                  Some(k)))
 
             case _ => None
           }
@@ -751,7 +737,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   Seq(leftShape, rightShape),
                   joinType,
                   distance,
-                  isGeography,
                   condition.get,
                   extraCondition)
               case Some(predicate) =>
@@ -892,7 +877,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
       children: Seq[Expression],
       joinType: JoinType,
       distance: Expression,
-      isGeography: Boolean,
       condition: Expression,
       extraCondition: Option[Expression] = None): Seq[SparkPlan] = {
 
@@ -926,7 +910,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
       joinType,
       distance,
       spatialPredicate = null,
-      isGeography,
       condition,
       extraCondition) :: Nil
   }
@@ -1047,7 +1030,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
             k = distance.get,
             useApproximate = false,
             spatialPredicate,
-            isGeography,
             condition = null,
             extraCondition = extraCondition) :: Nil
         } else {
@@ -1062,7 +1044,6 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
             k = distance.get,
             useApproximate = false,
             spatialPredicate,
-            isGeography,
             condition = null,
             extraCondition = extraCondition) :: Nil
         }

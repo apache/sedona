@@ -44,7 +44,8 @@ def local_outlier_factor(
         k: number of nearest neighbors that will be considered for the LOF calculation
         geometry: name of the geometry column
         handle_ties: whether to handle ties in the k-distance calculation. Default is false
-        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false
+        use_spheroid: must be False, the default. Neighbors are ranked by their distance in the plane, so True is
+            rejected. Transform geometries in longitude and latitude to a projected coordinate reference system first
         result_column_name: the name of the column containing the lof for each row. Default is "lof"
 
     Returns:

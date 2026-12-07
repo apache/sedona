@@ -66,7 +66,7 @@ dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一
 - k —— 计算 LOF 时考虑的最近邻居的数量
 - geometry —— 几何列的列名
 - handleTies (handle_ties) —— 是否在 k 距离计算中处理并列情形。默认为 false
-- useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false
+- useSphere (use_spheroid) —— 必须为 false（默认值）。邻居按平面距离排序，因此自 v2.0.0 起传入 true 会报错。请先把经纬度几何对象转换到投影坐标参考系
 
 输出是输入 DataFrame，每一行新增了 lof 值。
 

@@ -27,7 +27,7 @@ neighbors. Values substantially less than `1` imply that the record is an inlier
 the record is an outlier.
 
 !!!Note
-    ST_LocalOutlierFactor has a useSphere parameter rather than a useSpheroid parameter. This function thus uses a spherical model of the earth rather than an ellipsoidal model when calculating distance.
+    `useSphere` must be `false`. Neighbors are ranked by their distance in the plane, in the units of the coordinates, so `true` raises an error since `v2.0.0`. Transform geometries in longitude and latitude to a projected coordinate reference system with [ST_Transform](../Spatial-Reference-System/ST_Transform.md) first.
 
 ![ST_LocalOutlierFactor](../../../image/ST_LocalOutlierFactor/ST_LocalOutlierFactor.svg "ST_LocalOutlierFactor")
 
@@ -40,7 +40,7 @@ Since: `v1.7.1`
 SQL Example
 
 ```sql
-SELECT ST_LocalOutlierFactor(geometry, 5, true)
+SELECT ST_LocalOutlierFactor(geometry, 5, false)
 ```
 
 Output:

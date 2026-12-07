@@ -64,27 +64,47 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
   describe("KNN spatial join SQLs should be parsed correctly") {
     it("KNN Join with exact algorithms based on euclidean distance") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, true)")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3)")
 
       validateQueryPlan(
         df,
         numNeighbors = 3,
         useApproximate = false,
         expressionSize = 4,
-        isGeography = true,
         mustInclude = "")
+    }
+
+    it("KNN Join does not take use_spheroid") {
+      // ST_KNN ranks geometries by their distance in the plane. The fourth argument of 1.x, which
+      // ranked them by a distance on the sphere, is removed.
+      for (useSpheroid <- Seq(true, false)) {
+        val exception = intercept[Throwable] {
+          sparkSession
+            .sql("SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS " +
+              s"ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, $useSpheroid)")
+            .queryExecution
+            .sparkPlan
+        }
+        val message = Iterator
+          .iterate[Throwable](exception)(_.getCause)
+          .takeWhile(_ != null)
+          .map(_.getMessage)
+          .mkString(" | ")
+          .toLowerCase(java.util.Locale.ROOT)
+        assert(message.contains("st_knn"), message)
+        assert(message.contains("no overloaded function accepts 4 arguments"), message)
+      }
     }
 
     it("KNN Join based on single point on left side should not be supported") {
       val exception = intercept[UnsupportedOperationException] {
         val df = sparkSession.sql(
-          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(ST_MakePoint(100, 100, 1), OBJECTS.GEOM, 3, false)")
+          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(ST_MakePoint(100, 100, 1), OBJECTS.GEOM, 3)")
         validateQueryPlan(
           df,
           numNeighbors = 3,
           useApproximate = true,
           expressionSize = 4,
-          isGeography = false,
           mustInclude = "")
       }
       exception.getMessage should include("ST_KNN filter is not yet supported in the join query")
@@ -93,13 +113,12 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     it("KNN Join based on single point on right side should not be supported") {
       val exception = intercept[UnsupportedOperationException] {
         val df = sparkSession.sql(
-          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(OBJECTS.GEOM, ST_MakePoint(100, 100, 1), 3, false)")
+          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(OBJECTS.GEOM, ST_MakePoint(100, 100, 1), 3)")
         validateQueryPlan(
           df,
           numNeighbors = 3,
           useApproximate = true,
           expressionSize = 4,
-          isGeography = false,
           mustInclude = "")
       }
       exception.getMessage should include("ST_KNN filter is not yet supported in the join query")
@@ -107,49 +126,45 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join based with complex join conditions using integer columns") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, false) AND QUERIES.ID <= 88")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3) AND QUERIES.ID <= 88")
       validateQueryPlan(
         df,
         numNeighbors = 3,
         useApproximate = true,
         expressionSize = 4,
-        isGeography = false,
         mustInclude = "as int) <= 88))")
     }
 
     it("KNN Join based with complex join conditions using text columns") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, false) AND QUERIES.SHAPE = 'point'")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3) AND QUERIES.SHAPE = 'point'")
       validateQueryPlan(
         df,
         numNeighbors = 3,
         useApproximate = true,
         expressionSize = 4,
-        isGeography = false,
         mustInclude = "= point))")
     }
 
     it("KNN Join based with complex join conditions using text columns and using where clause") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, false) WHERE QUERIES.SHAPE = 'point'")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3) WHERE QUERIES.SHAPE = 'point'")
       validateQueryPlan(
         df,
         numNeighbors = 3,
         useApproximate = true,
         expressionSize = 4,
-        isGeography = false,
         mustInclude = "= point))")
     }
 
     it("KNN Join should work with dataframe containing 0 partitions") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, EMPTYTABLE.ID FROM QUERIES JOIN EMPTYTABLE ON ST_KNN(QUERIES.GEOM, EMPTYTABLE.GEOM, 3, false)")
+        s"SELECT QUERIES.ID, EMPTYTABLE.ID FROM QUERIES JOIN EMPTYTABLE ON ST_KNN(QUERIES.GEOM, EMPTYTABLE.GEOM, 3)")
       validateQueryPlan(
         df,
         numNeighbors = 3,
         useApproximate = true,
         expressionSize = 4,
-        isGeography = false,
         mustInclude = "")
     }
   }
@@ -157,16 +172,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
   describe("KNN spatial join SQLs should be executed correctly") {
     it("KNN Join with exact algorithms based on EUCLIDEAN distance") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false)")
-      val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
-      resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
-      resultAll.mkString should be(
-        "[1,3][1,6][1,13][1,16][2,1][2,5][2,11][2,15][3,3][3,9][3,13][3,19]")
-    }
-
-    it("KNN Join with exact algorithms based on SPHEROID distance") {
-      val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, true)")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -175,7 +181,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join should support broadcast join hints - left") {
       val df = sparkSession.sql(
-        s"SELECT /*+ BROADCAST(QUERIES) */ QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, true)")
+        s"SELECT /*+ BROADCAST(QUERIES) */ QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -184,7 +190,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join should support broadcast join hints - right") {
       val df = sparkSession.sql(
-        s"SELECT /*+ BROADCAST(OBJECTS) */ QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, true)")
+        s"SELECT /*+ BROADCAST(OBJECTS) */ QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -193,7 +199,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join should support broadcast join hints with different partitions - left") {
       val df = sparkSession.sql(
-        s"SELECT /*+ BROADCAST(QUERIES_PAR2) */ QUERIES_PAR2.ID, OBJECTS_PAR4.ID FROM QUERIES_PAR2 JOIN OBJECTS_PAR4 ON ST_KNN(QUERIES_PAR2.GEOM, OBJECTS_PAR4.GEOM, 4, true)")
+        s"SELECT /*+ BROADCAST(QUERIES_PAR2) */ QUERIES_PAR2.ID, OBJECTS_PAR4.ID FROM QUERIES_PAR2 JOIN OBJECTS_PAR4 ON ST_KNN(QUERIES_PAR2.GEOM, OBJECTS_PAR4.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -202,7 +208,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join should support broadcast join hints with different partitions - right") {
       val df = sparkSession.sql(
-        s"SELECT /*+ BROADCAST(OBJECTS_PAR4) */ QUERIES_PAR2.ID, OBJECTS_PAR4.ID FROM QUERIES_PAR2 JOIN OBJECTS_PAR4 ON ST_KNN(QUERIES_PAR2.GEOM, OBJECTS_PAR4.GEOM, 4, true)")
+        s"SELECT /*+ BROADCAST(OBJECTS_PAR4) */ QUERIES_PAR2.ID, OBJECTS_PAR4.ID FROM QUERIES_PAR2 JOIN OBJECTS_PAR4 ON ST_KNN(QUERIES_PAR2.GEOM, OBJECTS_PAR4.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -218,7 +224,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       df.createOrReplaceTempView("df1")
       val exception = intercept[IllegalArgumentException] {
         sparkSession
-          .sql(s"SELECT A.ID, B.ID FROM df1 A JOIN df1 B ON ST_KNN(A.GEOM, B.GEOM, 0, false)")
+          .sql(s"SELECT A.ID, B.ID FROM df1 A JOIN df1 B ON ST_KNN(A.GEOM, B.GEOM, 0)")
           .collect()
       }
       exception.getMessage should include(
@@ -227,7 +233,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
     it("KNN Join with exact algorithms with additional join conditions on id") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false) AND QUERIES.ID > 1")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4) AND QUERIES.ID > 1")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(8) // 2 queries (filtered out 1) and 4 neighbors each
       resultAll.mkString should be("[2,1][2,5][2,11][2,15][3,3][3,9][3,13][3,19]")
@@ -244,7 +250,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     it(
       "KNN Join with approximate algorithms based on EUCLIDEAN distance with no additional join conditions") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false)")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(3 * 4) // 3 queries and 4 neighbors each
       resultAll.mkString should be(
@@ -254,7 +260,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     it(
       "KNN Join with exact algorithms based on EUCLIDEAN distance with additional inequality (<) join conditions") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false) AND QUERIES.ID < OBJECTS.ID")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4) AND QUERIES.ID < OBJECTS.ID")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(10)
       resultAll.mkString should be("[1,3][1,6][1,13][1,16][2,5][2,11][2,15][3,9][3,13][3,19]")
@@ -263,7 +269,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     it(
       "KNN Join with exact algorithms based on EUCLIDEAN distance with additional inequality (!=)  join conditions") {
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false) AND QUERIES.ID != OBJECTS.ID")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4) AND QUERIES.ID != OBJECTS.ID")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(11)
       resultAll.mkString should be(
@@ -274,7 +280,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       "KNN Join with exact algorithms based on EUCLIDEAN distance with additional equality (=) join conditions") {
       withOptimizationMode("all") {
         val df = sparkSession.sql(
-          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false) AND QUERIES.ID = OBJECTS.ID")
+          s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4) AND QUERIES.ID = OBJECTS.ID")
         val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
         resultAll.length should be(1)
         resultAll.mkString should be("[3,3]")
@@ -288,7 +294,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
           .toString // Create temporary directory
       withSpatialPartitionerExport(tempDir) {
         val df = sparkSession.sql(
-          s"SELECT QUERIES_SKEWED.ID, OBJECTS_SKEWED.ID FROM QUERIES_SKEWED JOIN OBJECTS_SKEWED ON ST_KNN(QUERIES_SKEWED.GEOM, OBJECTS_SKEWED.GEOM, 4, false)")
+          s"SELECT QUERIES_SKEWED.ID, OBJECTS_SKEWED.ID FROM QUERIES_SKEWED JOIN OBJECTS_SKEWED ON ST_KNN(QUERIES_SKEWED.GEOM, OBJECTS_SKEWED.GEOM, 4)")
         val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
         assert(resultAll.length > 0)
       }
@@ -301,7 +307,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
           .toString // Create temporary directory
       withSpatialPartitionerExport(tempDir) {
         val df = sparkSession.sql(
-          s"SELECT QUERIES_SKEWED_MULTIPLE.ID, OBJECTS_SKEWED_MULTIPLE.ID FROM QUERIES_SKEWED_MULTIPLE JOIN OBJECTS_SKEWED_MULTIPLE ON ST_KNN(QUERIES_SKEWED_MULTIPLE.GEOM, OBJECTS_SKEWED_MULTIPLE.GEOM, 4, false)")
+          s"SELECT QUERIES_SKEWED_MULTIPLE.ID, OBJECTS_SKEWED_MULTIPLE.ID FROM QUERIES_SKEWED_MULTIPLE JOIN OBJECTS_SKEWED_MULTIPLE ON ST_KNN(QUERIES_SKEWED_MULTIPLE.GEOM, OBJECTS_SKEWED_MULTIPLE.GEOM, 4)")
         val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
         assert(resultAll.length > 0)
       }
@@ -347,7 +353,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       df2.repartition(numPartitions).createOrReplaceTempView("OBJECTS")
 
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4, false)")
+        s"SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 4)")
       val resultAll = df.collect().sortBy(row => (row.getInt(0), row.getInt(1)))
       resultAll.length should be(queryNumRows * 4)
     }
@@ -385,7 +391,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       df2.createOrReplaceTempView("OBJECTS")
 
       val df = sparkSession.sql(
-        s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 5, false)")
+        s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 5)")
 
       val df_group =
         df.groupBy("qid").agg(collect_list("oid").as("collected_points")).orderBy("qid")
@@ -417,7 +423,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
       withExportTies(export = true) {
         val df = sparkSession.sql(
-          s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 2, false)")
+          s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 2)")
 
         val df_group =
           df.groupBy("qid").agg(collect_list("oid").as("collected_points")).orderBy("qid")
@@ -430,7 +436,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
       withExportTies(export = false) {
         val df = sparkSession.sql(
-          s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 2, false)")
+          s"SELECT QUERIES.ID as qid, OBJECTS.ID as oid FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 2)")
 
         val df_group =
           df.groupBy("qid").agg(collect_list("oid").as("collected_points")).orderBy("qid")
@@ -545,7 +551,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       val knnJoined = sparkSession.sql("""SELECT sq.id, pt.id
           |FROM df_random_squares sq
           |JOIN df_random_points pt
-          |ON ST_KNN(sq.geometry, pt.geometry, 1, TRUE)""".stripMargin)
+          |ON ST_KNN(sq.geometry, pt.geometry, 1)""".stripMargin)
 
       assert(knnJoined.count() > 0)
     }
@@ -554,7 +560,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       ("regular", "", classOf[KNNJoinExec]),
       ("broadcast query", "/*+ BROADCAST(q) */", classOf[BroadcastQuerySideKNNJoinExec]),
       ("broadcast object", "/*+ BROADCAST(o) */", classOf[BroadcastObjectSideKNNJoinExec]))
-    val knnPredicate = "ST_KNN(q.g, o.g, 1, false)"
+    val knnPredicate = "ST_KNN(q.g, o.g, 1)"
     val scorePredicate = "q.score > o.score"
     val ceilingPredicate = "q.ceiling > o.floor"
     val residualConditions = Seq(
@@ -591,9 +597,8 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       }
     }
 
-    for ((strategy, hint, expectedPlan) <- residualJoinStrategies;
-      useSpheroid <- Seq(false, true)) {
-      it(s"KNN Join should skip empty geometries: $strategy, useSpheroid=$useSpheroid") {
+    for ((strategy, hint, expectedPlan) <- residualJoinStrategies) {
+      it(s"KNN Join should skip empty geometries: $strategy") {
         sparkSession
           .sql("""SELECT id, ST_GeomFromWKT(wkt) AS geom FROM VALUES
                  |(1, 'POINT (0 0)'), (2, 'POLYGON EMPTY'), (3, 'POINT (10 10)'), (4, 'POINT EMPTY')
@@ -607,7 +612,7 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
           .createOrReplaceTempView("knn_empty_objects")
         val joined = sparkSession.sql(
           s"SELECT $hint q.id, o.id FROM knn_empty_queries q " +
-            s"JOIN knn_empty_objects o ON ST_KNN(q.geom, o.geom, 2, $useSpheroid)")
+            s"JOIN knn_empty_objects o ON ST_KNN(q.geom, o.geom, 2)")
         val plan = joined.queryExecution.sparkPlan
         assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
         // Empty query geometries get no neighbors and empty objects are never neighbors
@@ -617,9 +622,9 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
 
     val additionalKnnPredicates = Seq(
-      ("different k", s"ST_KNN(q.g, o.g, 2, false) AND $knnPredicate"),
-      ("reciprocal", s"$knnPredicate AND ST_KNN(o.g, q.g, 1, false)"),
-      ("nested in OR", s"$knnPredicate AND (ST_KNN(q.g, o.g, 2, false) OR $scorePredicate)"))
+      ("different k", s"ST_KNN(q.g, o.g, 2) AND $knnPredicate"),
+      ("reciprocal", s"$knnPredicate AND ST_KNN(o.g, q.g, 1)"),
+      ("nested in OR", s"$knnPredicate AND (ST_KNN(q.g, o.g, 2) OR $scorePredicate)"))
     for {
       (strategy, hint, _) <- residualJoinStrategies
       (conditionName, condition) <- additionalKnnPredicates
@@ -725,7 +730,6 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       numNeighbors: Int,
       useApproximate: Boolean,
       expressionSize: Int,
-      isGeography: Boolean,
       mustInclude: String): Unit = {
     print(df.queryExecution.executedPlan.toString)
     df.queryExecution.executedPlan.toString should include("KNNJoin")
@@ -734,7 +738,6 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
     df.queryExecution.executedPlan.collect { case p: KNNJoinExec =>
       p.k should be(Literal(numNeighbors))
-      p.isGeography should be(isGeography)
       p.expressions.size should be(expressionSize)
     }
   }
