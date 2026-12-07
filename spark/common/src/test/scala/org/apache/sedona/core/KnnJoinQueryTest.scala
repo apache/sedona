@@ -19,7 +19,7 @@
 package org.apache.sedona.core
 
 import org.apache.sedona.common.enums.FileDataSplitter
-import org.apache.sedona.core.enums.{DistanceMetric, GridType, IndexType}
+import org.apache.sedona.core.enums.{GridType, IndexType}
 import org.apache.sedona.core.spatialOperator.JoinQuery
 import org.apache.sedona.core.spatialOperator.JoinQuery.JoinParams
 import org.apache.sedona.core.spatialPartitioning.QuadTreeRTPartitioner
@@ -131,7 +131,7 @@ class KnnJoinQueryTest extends TestBaseScala {
         }
 
         val knnOutputs = JoinQuery
-          .KNNJoinQuery(objectRDD, queryRDD, IndexType.RTREE, k, DistanceMetric.EUCLIDEAN)
+          .KNNJoinQuery(objectRDD, queryRDD, IndexType.RTREE, k)
           .collect()
           .asScala
           .toList
@@ -151,11 +151,8 @@ class KnnJoinQueryTest extends TestBaseScala {
       }
   }
 
-  for (metric <- Seq(DistanceMetric.EUCLIDEAN, DistanceMetric.HAVERSINE, DistanceMetric.SPHEROID);
-    broadcastQuerySide <- Seq(false, true)) {
-    it(
-      s"broadcast KNN join with $metric skips empty geometries, " +
-        s"broadcastQuerySide=$broadcastQuerySide") {
+  for (broadcastQuerySide <- Seq(false, true)) {
+    it(s"broadcast KNN join skips empty geometries, broadcastQuerySide=$broadcastQuerySide") {
       val reader = new WKTReader()
       def toSpatialRDD(wkts: Seq[String]): SpatialRDD[Geometry] = {
         val rdd = new SpatialRDD[Geometry]
@@ -170,7 +167,7 @@ class KnnJoinQueryTest extends TestBaseScala {
         // An index on the object side makes knnJoin broadcast the query side instead
         objectRDD.buildIndex(IndexType.RTREE, false)
       }
-      val joinParams = new JoinParams(true, null, IndexType.RTREE, null, 2, metric)
+      val joinParams = new JoinParams(true, null, IndexType.RTREE, null, 2)
       val pairs = JoinQuery
         .knnJoin(queryRDD, objectRDD, joinParams, false, true)
         .collect()

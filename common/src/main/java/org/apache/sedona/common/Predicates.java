@@ -272,16 +272,7 @@ public class Predicates {
   }
 
   public static boolean knn(
-      Geometry leftGeometry, Geometry rightGeometry, int k, boolean useSpheroid) {
-    throw new UnsupportedOperationException("KNN predicate is not supported");
-  }
-
-  public static boolean knn(
-      Geometry leftGeometry,
-      Geometry rightGeometry,
-      int k,
-      boolean useSpheroid,
-      boolean includeTieBreakers) {
+      Geometry leftGeometry, Geometry rightGeometry, int k, boolean includeTieBreakers) {
     throw new UnsupportedOperationException("KNN predicate is not supported");
   }
 }

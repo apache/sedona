@@ -76,7 +76,7 @@ class KnnShapeBindingTest extends TestBaseScala {
     val (query, objects) = if (reverse) (shape("o"), shape("q")) else (shape("q"), shape("o"))
     val broadcast = if (hint.isEmpty) "" else s"/*+ BROADCAST($hint) */"
     val result = sparkSession.sql(
-      s"SELECT $broadcast q.id, o.id FROM ${prefix}_q q JOIN ${prefix}_o o ON ST_KNN($query, $objects, 1, false)")
+      s"SELECT $broadcast q.id, o.id FROM ${prefix}_q q JOIN ${prefix}_o o ON ST_KNN($query, $objects, 1)")
     val operators = result.queryExecution.executedPlan.collect {
       case _: KNNJoinExec => "partitioned"
       case _: BroadcastQuerySideKNNJoinExec => "broadcast-query"
@@ -108,8 +108,8 @@ class KnnShapeBindingTest extends TestBaseScala {
   for (constantFirst <- Seq(false, true)) {
     it(s"keeps reference-free KNN operands unsupported: constantFirst=$constantFirst") {
       val condition =
-        if (constantFirst) "ST_KNN(ST_Point(1D, 2D), o.g, 1, false)"
-        else "ST_KNN(q.g, ST_Point(1D, 2D), 1, false)"
+        if (constantFirst) "ST_KNN(ST_Point(1D, 2D), o.g, 1)"
+        else "ST_KNN(q.g, ST_Point(1D, 2D), 1)"
       val error = intercept[UnsupportedOperationException] {
         sparkSession
           .sql(s"SELECT q.id, o.id FROM knn_binding_q q JOIN knn_binding_o o ON $condition")

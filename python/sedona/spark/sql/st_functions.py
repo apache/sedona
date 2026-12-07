@@ -3141,7 +3141,8 @@ def ST_LocalOutlierFactor(
     :type geometry: ColumnOrName
     :param k: Number of nearest neighbors to use for the LOF calculation.
     :type k: Union[ColumnOrName, int]
-    :param use_spheroid: Whether to measure distances on a spherical model of the earth. Default is False.
+    :param use_spheroid: Must be False, the default. Neighbors are ranked by their distance in the plane, so True
+        raises an error. Transform geometries in longitude and latitude to a projected coordinate reference system first.
     :type use_spheroid: Optional[Union[ColumnOrName, bool]], optional
     :return: Local outlier factor of the point as a double. Values substantially above 1 indicate an outlier.
     :rtype: Column

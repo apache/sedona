@@ -18,7 +18,7 @@
  */
 package org.apache.spark.sql.sedona_sql.strategy.join
 
-import org.apache.sedona.core.enums.{DistanceMetric, GridType, IndexType}
+import org.apache.sedona.core.enums.{GridType, IndexType}
 import org.apache.sedona.core.spatialOperator.JoinQuery.JoinParams
 import org.apache.sedona.core.spatialOperator.SpatialPredicate
 import org.apache.sedona.core.spatialPartitioning.QuadTreeRTPartitioner
@@ -37,9 +37,7 @@ import org.locationtech.jts.geom.Geometry
  * geometries. To create an overlap and guarantee matching geometries end up in the same
  * partition, the target geometry is expanded during partitioning.
  *
- * E.g., SELECT * FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors,
- * true) SELECT * FROM QUERIES JOIN OBJECTS ON ST_AKNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors,
- * true)
+ * E.g., SELECT * FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, $numNeighbors)
  *
  * @param left
  *   left side of the join
@@ -68,7 +66,6 @@ case class KNNJoinExec(
     joinType: JoinType,
     k: Expression,
     spatialPredicate: SpatialPredicate,
-    isGeography: Boolean,
     condition: Expression,
     extraCondition: Option[Expression] = None,
     includeTieBreakers: Option[Boolean] = None)
@@ -209,10 +206,6 @@ case class KNNJoinExec(
     // Please update this function when new join strategies are added
     // Number of neighbors to find
     val kValue: Int = this.k.eval().asInstanceOf[Int]
-    // Metric to use in the join to calculate the distance, only Euclidean and Spheroid are supported
-    val distanceMetric = if (isGeography) DistanceMetric.HAVERSINE else DistanceMetric.EUCLIDEAN
-    val joinParams =
-      new JoinParams(true, null, IndexType.RTREE, null, kValue, distanceMetric)
-    joinParams
+    new JoinParams(true, null, IndexType.RTREE, null, kValue)
   }
 }

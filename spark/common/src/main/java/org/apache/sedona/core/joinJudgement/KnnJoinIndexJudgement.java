@@ -23,16 +23,11 @@ import java.util.Collections;
 import java.util.Iterator;
 import java.util.List;
 import org.apache.commons.lang3.tuple.Pair;
-import org.apache.sedona.core.enums.DistanceMetric;
 import org.apache.sedona.core.knnJudgement.EuclideanItemDistance;
-import org.apache.sedona.core.knnJudgement.HaversineItemDistance;
-import org.apache.sedona.core.knnJudgement.SpheroidDistance;
 import org.apache.spark.api.java.function.FlatMapFunction2;
 import org.apache.spark.broadcast.Broadcast;
 import org.apache.spark.util.LongAccumulator;
 import org.locationtech.jts.geom.Geometry;
-import org.locationtech.jts.index.strtree.GeometryItemDistance;
-import org.locationtech.jts.index.strtree.ItemDistance;
 import org.locationtech.jts.index.strtree.STRtree;
 
 /**
@@ -46,7 +41,6 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
     extends JudgementBase<T, U>
     implements FlatMapFunction2<Iterator<T>, Iterator<U>, Pair<T, U>>, Serializable {
   private final int k;
-  private final DistanceMetric distanceMetric;
   private final boolean includeTies;
   private final Broadcast<List<T>> broadcastQueryObjects;
   private final Broadcast<STRtree> broadcastObjectsTreeIndex;
@@ -55,7 +49,6 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
    * Constructor for the KnnJoinIndexJudgement class.
    *
    * @param k the number of nearest neighbors to find
-   * @param distanceMetric the distance metric to use
    * @param broadcastQueryObjects the broadcast geometries on queries
    * @param broadcastObjectsTreeIndex the broadcast spatial index on objects
    * @param buildCount accumulator for the number of geometries processed from the build side
@@ -65,7 +58,6 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
    */
   public KnnJoinIndexJudgement(
       int k,
-      DistanceMetric distanceMetric,
       boolean includeTies,
       Broadcast<List<T>> broadcastQueryObjects,
       Broadcast<STRtree> broadcastObjectsTreeIndex,
@@ -75,7 +67,6 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
       LongAccumulator candidateCount) {
     super(null, buildCount, streamCount, resultCount, candidateCount);
     this.k = k;
-    this.distanceMetric = distanceMetric;
     this.includeTies = includeTies;
     this.broadcastQueryObjects = broadcastQueryObjects;
     this.broadcastObjectsTreeIndex = broadcastObjectsTreeIndex;
@@ -104,7 +95,7 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
 
     STRtree strTree = buildSTRtree(objectShapes);
     return new InMemoryKNNJoinIterator<>(
-        queryShapes, strTree, k, distanceMetric, includeTies, streamCount, resultCount);
+        queryShapes, strTree, k, includeTies, streamCount, resultCount);
   }
 
   /**
@@ -127,7 +118,7 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
     // broadcasted, the STRtree built from the broadcasted object should be able to fit into memory.
     STRtree strTree = broadcastObjectsTreeIndex.getValue();
     return new InMemoryKNNJoinIterator<>(
-        queryShapes, strTree, k, distanceMetric, includeTies, streamCount, resultCount);
+        queryShapes, strTree, k, includeTies, streamCount, resultCount);
   }
 
   /**
@@ -148,7 +139,7 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
     List<T> queryItems = broadcastQueryObjects.getValue();
     STRtree strTree = buildSTRtree(objectShapes);
     return new InMemoryKNNJoinIterator<>(
-        queryItems.iterator(), strTree, k, distanceMetric, includeTies, streamCount, resultCount);
+        queryItems.iterator(), strTree, k, includeTies, streamCount, resultCount);
   }
 
   private STRtree buildSTRtree(Iterator<U> objectShapes) {
@@ -163,72 +154,14 @@ public class KnnJoinIndexJudgement<T extends Geometry, U extends Geometry>
   }
 
   /**
-   * This method calculates the distance between two geometries using the specified distance metric.
+   * The distance that ranks the neighbors of a KNN join: the distance between the two geometries in
+   * the plane, in the units of their coordinates.
    *
-   * @param queryGeom the query geometry
-   * @param candidateGeom the candidate geometry
-   * @param distanceMetric the distance metric to use
+   * @param key the query geometry
+   * @param value the object geometry
    * @return the distance between the two geometries
    */
-  public static double distanceByMetric(
-      Geometry queryGeom, Geometry candidateGeom, DistanceMetric distanceMetric) {
-    switch (distanceMetric) {
-      case EUCLIDEAN:
-        EuclideanItemDistance euclideanItemDistance = new EuclideanItemDistance();
-        return euclideanItemDistance.distance(queryGeom, candidateGeom);
-      case HAVERSINE:
-        HaversineItemDistance haversineItemDistance = new HaversineItemDistance();
-        return haversineItemDistance.distance(queryGeom, candidateGeom);
-      case SPHEROID:
-        SpheroidDistance spheroidDistance = new SpheroidDistance();
-        return spheroidDistance.distance(queryGeom, candidateGeom);
-      default:
-        return queryGeom.distance(candidateGeom);
-    }
-  }
-
-  /**
-   * This method returns the ItemDistance object based on the specified distance metric.
-   *
-   * @param distanceMetric the distance metric to use
-   * @return the ItemDistance object
-   */
-  public static ItemDistance getItemDistanceByMetric(DistanceMetric distanceMetric) {
-    ItemDistance itemDistance;
-    switch (distanceMetric) {
-      case EUCLIDEAN:
-        itemDistance = new EuclideanItemDistance();
-        break;
-      case HAVERSINE:
-        itemDistance = new HaversineItemDistance();
-        break;
-      case SPHEROID:
-        itemDistance = new SpheroidDistance();
-        break;
-      default:
-        itemDistance = new GeometryItemDistance();
-        break;
-    }
-    return itemDistance;
-  }
-
-  public static <U extends Geometry, T extends Geometry> double distance(
-      U key, T value, DistanceMetric distanceMetric) {
-    switch (distanceMetric) {
-      case EUCLIDEAN:
-        return new EuclideanItemDistance().distance(key, value);
-      case HAVERSINE:
-        return new HaversineItemDistance().distance(key, value);
-      case SPHEROID:
-        return new SpheroidDistance().distance(key, value);
-      default:
-        return new EuclideanItemDistance().distance(key, value);
-    }
-  }
-
-  public static ItemDistance getItemDistance(DistanceMetric distanceMetric) {
-    ItemDistance itemDistance;
-    itemDistance = getItemDistanceByMetric(distanceMetric);
-    return itemDistance;
+  public static <U extends Geometry, T extends Geometry> double distance(U key, T value) {
+    return new EuclideanItemDistance().distance(key, value);
   }
 }

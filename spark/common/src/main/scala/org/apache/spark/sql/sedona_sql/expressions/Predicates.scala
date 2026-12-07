@@ -400,13 +400,12 @@ private[apache] case class ST_3DDWithin(inputExpressions: Seq[Expression])
 }
 
 /**
- * Test if leftGeometry is one of the k nearest neighbors (KNN) of rightGeometry based on
- * approximate distance metric.
+ * Test if leftGeometry is one of the k nearest neighbors (KNN) of rightGeometry.
  *
- * The geography overloads take no use_spheroid flag: geographies are always ranked by their
- * distance on the sphere. So include_tie_breakers, which says whether the join also returns the
- * objects as near as the k-th nearest one, is the fifth argument for geometries and the fourth
- * for geographies.
+ * Geometries are ranked by their distance in the plane, and geographies by their distance on the
+ * sphere. There is no use_spheroid flag: for a distance on the sphere, the columns are
+ * geographies. The optional fourth argument, include_tie_breakers, says whether the join also
+ * returns the objects that are as near as the k-th nearest one.
  *
  * @param inputExpressions
  */
@@ -414,7 +413,6 @@ private[apache] case class ST_KNN(inputExpressions: Seq[Expression])
     extends InferredExpression(
       inferrableFunction3(Predicates.knn),
       inferrableFunction4(Predicates.knn),
-      inferrableFunction5(Predicates.knn),
       inferrableFunction3(GeographyKnnPredicate.knn),
       inferrableFunction4(GeographyKnnPredicate.knn)) {
 

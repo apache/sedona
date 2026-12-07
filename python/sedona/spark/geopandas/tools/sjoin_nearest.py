@@ -220,7 +220,6 @@ def sjoin_nearest(
                 F.col(left_geometry),
                 F.col(right_geometry),
                 F.lit(1),
-                F.lit(False),
             ),
             "inner",
         )
