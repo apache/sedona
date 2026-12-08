@@ -877,6 +877,127 @@ public class RasterBandEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testClipWithAPolygonBesideOneTheRastersCrsHasNoPlaceFor()
+      throws FactoryException, TransformException, ParseException {
+    // The tile and the triangle of the test above, and a square in the tile. The triangle has no
+    // part where UTM zone 10 has places, so a multipolygon of the two selects what the square
+    // selects on its own. It once selected every pixel of the tile.
+    GridCoverage2D tile = rasterOfOnes(256, 256, 500000, 4060000, 10, 32610);
+    Geometry square =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT(
+                "POLYGON ((499000 4058000, 501000 4058000, 501000 4059000, 499000 4059000, 499000 4058000))",
+                32610),
+            "EPSG:32610",
+            "EPSG:4326");
+    square.setSRID(4326);
+    Geometry both =
+        Constructors.geomFromWKT(
+            "MULTIPOLYGON ("
+                + square.toText().substring("POLYGON ".length())
+                + ", ((38.38 49.18, -82.37 32.24, 42.41 19.39, 38.38 49.18)))",
+            4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        for (boolean allTouched : new boolean[] {false, true}) {
+          double[] ofTheSquare =
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, square, allTouched, -9999, false), 1);
+          assertArrayEquals(
+              ofTheSquare,
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, both, allTouched, -9999, false), 1),
+              0);
+        }
+        assertEquals(
+            100 * 100, selected(RasterBandEditors.clip(tile, 1, both, false, -9999, false)));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipOfTilesWithAPolygonWiderThanTheRastersCrs()
+      throws FactoryException, TransformException, ParseException {
+    // A coarse outline of Canada and two rasters of UTM zone 10 with pixels of 1 km, one in
+    // British Columbia and one north of the zone, where it is 600 km wide. The zone has no places
+    // for the vertices east of about 104 degrees west, and the polygon is cut to where it has
+    // them. Each tile of 64 by 64 pixels selects what its raster selects in it. Tiles of the
+    // northern raster inside the polygon in the zone once had no vertex or side of it and
+    // returned null, where the raster selected every pixel of them.
+    Geometry canada =
+        Constructors.geomFromWKT(
+            "POLYGON ((-141 60, -141 69.6, -95 72, -62 82, -60 60, -52 47, -67 45, -83 42, -95 49,"
+                + " -123 49, -130 54, -141 60))",
+            4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        for (double[] corner : new double[][] {{300000, 5900000}, {836000, 8372000}}) {
+          GridCoverage2D raster = rasterOfOnes(512, 512, corner[0], corner[1], 1000, 32610);
+          GridCoverage2D ofTheRaster =
+              RasterBandEditors.clip(raster, 1, canada, false, -9999, false);
+          assertTrue(selected(ofTheRaster) > 0);
+          double[] band = MapAlgebra.bandAsArray(ofTheRaster, 1);
+          for (int row = 0; row < 512; row += 64) {
+            for (int column = 0; column < 512; column += 64) {
+              GridCoverage2D tile =
+                  rasterOfOnes(
+                      64, 64, corner[0] + column * 1000, corner[1] - row * 1000, 1000, 32610);
+              GridCoverage2D ofTheTile =
+                  RasterBandEditors.clip(tile, 1, canada, false, -9999, false);
+              double[] inTheRaster = new double[64 * 64];
+              for (int r = 0; r < 64; r++) {
+                System.arraycopy(band, (row + r) * 512 + column, inTheRaster, r * 64, 64);
+              }
+              if (ofTheTile == null) {
+                assertEquals(
+                    "tile " + row + " " + column,
+                    0,
+                    Arrays.stream(inTheRaster).filter(v -> v == 1).count());
+              } else {
+                assertArrayEquals(
+                    "tile " + row + " " + column,
+                    inTheRaster,
+                    MapAlgebra.bandAsArray(ofTheTile, 1),
+                    0);
+              }
+            }
+          }
+        }
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipWithAPolygonPastTheAntimeridian()
+      throws FactoryException, TransformException, ParseException {
+    // A polygon from 175 degrees east to 185, and a raster of UTM zone 1 across the antimeridian.
+    // A longitude past 180 is a place of no CRS, and the polygon is cut to where UTM zone 1 has
+    // places, which are where they are around the globe: it selects what it selects when its
+    // vertices are given in UTM zone 1.
+    GridCoverage2D raster = rasterOfOnes(200, 200, 200000, 6200000, 1000, 32601);
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON ((175 54, 185 54, 185 56.5, 175 56.5, 175 54))", 4326);
+    Geometry inTheZone = FunctionsGeoTools.transform(polygon, "EPSG:4326", "EPSG:32601");
+    inTheZone.setSRID(32601);
+    double[] ofTheZone =
+        MapAlgebra.bandAsArray(
+            RasterBandEditors.clip(raster, 1, inTheZone, false, -9999, false), 1);
+    assertTrue(Arrays.stream(ofTheZone).filter(v -> v == 1).count() > 0);
+    assertArrayEquals(
+        ofTheZone,
+        MapAlgebra.bandAsArray(RasterBandEditors.clip(raster, 1, polygon, false, -9999, false), 1),
+        0);
+  }
+
+  @Test
   public void testClipOfARasterInACrsWithoutAnEpsgCode()
       throws FactoryException, TransformException, ParseException {
     // A tile in a transverse Mercator projection that is given as a PROJ string and has no EPSG

@@ -349,17 +349,18 @@ public class RasterBandEditors {
     //
     // The coordinates that a vertex gets in the raster's CRS mean nothing if that CRS has no place
     // for it: a triangle between three other continents can get a tile of a UTM zone inside them.
-    // A geometry with such a vertex is taken for what it is in the raster's CRS all the same where
-    // a vertex that is a place is in the raster, or a side between two such vertices reaches it.
-    // Otherwise the two have to intersect in WGS84 as well, which is the test that RS_Clip has had
-    // for every line and polygon. A geometry that cannot be moved into the raster's CRS at all has
-    // that test alone, and selects nothing if it fails. The whole test is RS_Clip's own, see
-    // Rasterization.reaches: RS_Intersects has no part in it.
+    // A geometry with such a vertex is cut first to where the CRS has places, whatever the extent
+    // of the raster, see Rasterization.partWithPlaces. A geometry that cannot be moved into the
+    // raster's CRS at all is compared with the raster in WGS84, and selects nothing if that fails.
+    // The whole test is RS_Clip's own, see Rasterization.reaches: RS_Intersects has no part in it.
     Geometry moved = null;
     Geometry burned = null;
     RuntimeException notMoved = null;
     try {
-      moved = RasterUtils.setDefaultCRSAndTransform(raster, geometry).getRight();
+      moved =
+          RasterUtils.setDefaultCRSAndTransform(
+                  raster, Rasterization.partWithPlaces(raster, geometry))
+              .getRight();
       // The rasterizer moves a geometry into a CRS that has no EPSG code itself, in this way.
       burned = RasterUtils.transformToRasterCRS(raster, moved);
     } catch (RuntimeException e) {

@@ -21,6 +21,8 @@ package org.apache.sedona.common.raster;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterScaleY;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterUpperLeftY;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.awt.image.DataBuffer;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
@@ -49,10 +51,9 @@ import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
 import org.locationtech.jts.algorithm.Orientation;
-import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
 import org.locationtech.jts.geom.*;
-import org.locationtech.jts.geom.util.LinearComponentExtracter;
 import org.locationtech.jts.geom.util.PolygonExtracter;
+import org.locationtech.jts.operation.union.UnaryUnionOp;
 
 public class Rasterization {
   protected static List<Object> rasterize(
@@ -256,19 +257,15 @@ public class Rasterization {
    * Whether a geometry that a caller has burned on the raster reaches it. What is burned is the
    * geometry as it is in the raster's CRS, its vertices there and straight sides between them, so
    * that is what is tested, as {@link #burn} tests it: against the outline of the grid, the two as
-   * they are. No predicate of two CRSs has a part in that, and {@link
-   * RasterPredicates#rsIntersects(GridCoverage2D, Geometry)} has none in this method.
-   *
-   * <p>The coordinates that a vertex gets in the raster's CRS mean nothing if that CRS has no place
-   * for it. A geometry with such a vertex has to reach the raster by what does have a place, see
-   * {@link #reachesByItsPlaces}, or the two have to intersect in WGS84 as well, see {@link
-   * RasterPredicates#intersectsInWGS84}. A geometry that cannot be moved into the raster's CRS at
-   * all has that last test alone.
+   * they are. No predicate of two CRSs has a part in that. A geometry that cannot be moved into the
+   * raster's CRS is compared with the raster in WGS84 instead, see {@link
+   * RasterPredicates#intersectsInWGS84}.
    *
    * @param raster the raster
    * @param geom the geometry in its own CRS
-   * @param burned the same geometry as {@link #burn} has it, see {@link
-   *     RasterUtils#transformToRasterCRS}, or null if it cannot be moved into the raster's CRS
+   * @param burned the part of it that is burned, see {@link #partWithPlaces}, as {@link #burn} has
+   *     it in the raster's CRS, see {@link RasterUtils#transformToRasterCRS}, or null if it cannot
+   *     be moved into the raster's CRS
    */
   static boolean reaches(GridCoverage2D raster, Geometry geom, Geometry burned)
       throws FactoryException {
@@ -284,116 +281,171 @@ public class Rasterization {
         throw new RuntimeException("Failed to calculate the convex hull of the raster", e);
       }
     }
-    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
     if (burned == null) {
-      return RasterPredicates.intersectsInWGS84(footprint, rasterCRS, geom);
+      return RasterPredicates.intersectsInWGS84(
+          footprint, raster.getCoordinateReferenceSystem(), geom);
     }
-    return footprint.intersects(burned)
-        && (reachesByItsPlaces(footprint, rasterCRS, geom, burned)
-            || RasterPredicates.intersectsInWGS84(footprint, rasterCRS, geom));
+    return footprint.intersects(burned);
   }
 
   /**
-   * Whether a geometry that is burned in the raster's CRS reaches the footprint there by what that
-   * CRS has a place for. A vertex is a place of it if it returns from where it is burned to where
-   * it was: for a point that a projection is not made for GeoTools throws in some cases, and
-   * returns coordinates that mean nothing in most, which can be inside the raster.
+   * The part of a geometry that is burned on a raster: all of it if the raster's CRS has a place
+   * for each of its vertices, and otherwise the part of it in the area where that CRS has places,
+   * in longitude and latitude. A vertex is a place of a CRS if it returns from there to where it
+   * was. For a point that a projection is not made for GeoTools throws in some cases, and returns
+   * coordinates that mean nothing in most: a triangle between three other continents can have a
+   * tile of a UTM zone inside it there. A UTM zone has places within about 20 degrees of its
+   * meridian, so the outline of a country can have vertices that are none.
    *
-   * <p>A geometry of places alone is what it is burned as. One with a vertex that is none still is
-   * where a vertex that is a place is in the footprint, or a side between two such vertices reaches
-   * it: they are where the transformation has them, whatever else the geometry has.
+   * <p>The part depends on the geometry and the CRS, and not on the raster's extent, so a tile of a
+   * raster burns what the raster burns. Where the geometry leaves the area, the cut adds vertices
+   * on its edge, see {@link #areaOfPlaces}.
    *
-   * @param footprint the raster's footprint, in the raster's CRS
-   * @param rasterCRS the raster's CRS, or null if it has none
-   * @param geom the geometry in its own CRS
-   * @param burned the same geometry in the raster's CRS, which reaches the footprint
+   * @param raster the raster
+   * @param geometry the geometry in its own CRS
+   * @return the geometry, or the part of it in longitude and latitude, with SRID 4326
+   * @throws RuntimeException with a TransformException as its cause if the geometry has to be cut
+   *     and its own CRS has no place for one of its vertices
    */
-  private static boolean reachesByItsPlaces(
-      Geometry footprint, CoordinateReferenceSystem rasterCRS, Geometry geom, Geometry burned) {
+  static Geometry partWithPlaces(GridCoverage2D raster, Geometry geometry) {
+    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
     }
-    int srid = geom.getSRID() <= 0 ? 4326 : geom.getSRID();
+    int srid = geometry.getSRID() <= 0 ? 4326 : geometry.getSRID();
     if (RasterPredicates.isCRSMatchesSRID(rasterCRS, srid)) {
-      // It is burned as it is given.
-      return true;
+      return geometry;
     }
     CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
-    MathTransform back = CachedCRSTransformFinder.findTransform(rasterCRS, crs);
+    if (hasAPlaceForEachVertex(rasterCRS, geometry, crs)) {
+      return geometry;
+    }
+    Geometry inLongitudeAndLatitude = geometry;
+    if (srid != 4326) {
+      CoordinateReferenceSystem wgs84 = FunctionsGeoTools.sridToCRS(4326);
+      try {
+        if (!hasAPlaceForEachVertex(wgs84, geometry, crs)) {
+          throw new TransformException(
+              "The CRS of the geometry has no place for one of its vertices");
+        }
+        inLongitudeAndLatitude =
+            JTS.transform(geometry, CachedCRSTransformFinder.findTransform(crs, wgs84));
+      } catch (TransformException e) {
+        throw new RuntimeException("Cannot move the geometry into longitude and latitude", e);
+      }
+    }
+    Geometry part = inLongitudeAndLatitude.intersection(areaOfPlaces(rasterCRS));
+    part.setSRID(4326);
+    return part;
+  }
+
+  /** Whether a CRS has a place for each vertex of a geometry in another CRS. */
+  private static boolean hasAPlaceForEachVertex(
+      CoordinateReferenceSystem into, Geometry geometry, CoordinateReferenceSystem crs) {
+    MathTransform there = CachedCRSTransformFinder.findTransform(crs, into);
+    MathTransform back = CachedCRSTransformFinder.findTransform(into, crs);
     double turn =
         crs instanceof GeographicCRS && CRS.getAxisOrder(crs) == CRS.AxisOrder.EAST_NORTH ? 360 : 0;
-
-    // The vertices of the two, which are the same ones in the same order.
-    Coordinate[] vertices = geom.getCoordinates();
-    Coordinate[] burnedVertices = burned.getCoordinates();
-    if (vertices.length != burnedVertices.length) {
-      return false;
-    }
-    Envelope extent = footprint.getEnvelopeInternal();
-    boolean hasAPlaceForEveryVertex = true;
-    boolean hasAPlaceInTheFootprint = false;
-    for (int i = 0; i < vertices.length; i++) {
-      if (!isAPlace(vertices[i], burnedVertices[i], back, turn)) {
-        hasAPlaceForEveryVertex = false;
-      } else if (!hasAPlaceInTheFootprint) {
-        hasAPlaceInTheFootprint =
-            extent.intersects(burnedVertices[i])
-                && SimplePointInAreaLocator.locate(burnedVertices[i], footprint)
-                    != Location.EXTERIOR;
-      }
-    }
-    if (hasAPlaceForEveryVertex || hasAPlaceInTheFootprint) {
-      return true;
-    }
-    // And their lines and rings.
-    List<?> lines = LinearComponentExtracter.getLines(geom);
-    List<?> burnedLines = LinearComponentExtracter.getLines(burned);
-    if (lines.size() != burnedLines.size()) {
-      return false;
-    }
-    for (int i = 0; i < lines.size(); i++) {
-      CoordinateSequence line = ((LineString) lines.get(i)).getCoordinateSequence();
-      CoordinateSequence burnedLine = ((LineString) burnedLines.get(i)).getCoordinateSequence();
-      if (line.size() != burnedLine.size()) {
+    for (Coordinate vertex : geometry.getCoordinates()) {
+      if (!isAPlace(vertex.x, vertex.y, there, back, turn)) {
         return false;
       }
-      boolean isAfterAPlace = false;
-      for (int k = 0; k < line.size(); k++) {
-        boolean isAPlace = isAPlace(line.getCoordinate(k), burnedLine.getCoordinate(k), back, turn);
-        if (isAPlace && isAfterAPlace) {
-          Coordinate from = burnedLine.getCoordinate(k - 1);
-          Coordinate to = burnedLine.getCoordinate(k);
-          if (extent.intersects(from, to)
-              && footprint.intersects(
-                  footprint.getFactory().createLineString(new Coordinate[] {from, to}))) {
-            return true;
-          }
-        }
-        isAfterAPlace = isAPlace;
-      }
     }
-    return false;
+    return true;
   }
 
   /**
-   * Whether a vertex returns from where it is burned to where it was.
+   * Whether a vertex returns from another CRS to where it was.
    *
-   * @param vertex the vertex in its own CRS
-   * @param burned the vertex in the raster's CRS
-   * @param back the transformation from the raster's CRS to the CRS of the vertex
+   * @param there the transformation into the other CRS
+   * @param back the transformation back
    * @param turn a turn of longitude for a vertex in longitude and latitude, and 0 otherwise
    */
   private static boolean isAPlace(
-      Coordinate vertex, Coordinate burned, MathTransform back, double turn) {
-    double[] returned = {burned.x, burned.y};
+      double x, double y, MathTransform there, MathTransform back, double turn) {
+    double[] point = {x, y};
     try {
-      back.transform(returned, 0, returned, 0, 1);
+      there.transform(point, 0, point, 0, 1);
+      back.transform(point, 0, point, 0, 1);
     } catch (TransformException | RuntimeException e) {
       // GeoTools has an IllegalArgumentException as well, for a latitude it cannot write into the
       // warning it logs about a coordinate that is out of range.
       return false;
     }
-    return RasterPredicates.isSamePlace(vertex, new Coordinate(returned[0], returned[1]), turn);
+    return RasterPredicates.isSamePlace(
+        new Coordinate(x, y), new Coordinate(point[0], point[1]), turn);
+  }
+
+  private static final LoadingCache<CoordinateReferenceSystem, Geometry> AREAS_OF_PLACES =
+      Caffeine.newBuilder().maximumSize(100).build(Rasterization::findAreaOfPlaces);
+
+  /**
+   * How close a point of the area of places of a CRS returns from it, in degrees: about 10 cm. A
+   * UTM zone keeps that up to 11 to 14 degrees from its meridian. GeoTools checks its
+   * transformations when JVM assertions are enabled, and throws for points further away, from 14 to
+   * 20 degrees, where a vertex is still a place by {@link RasterPredicates#isSamePlace}. So the
+   * part of a geometry in the area is moved alike with and without assertions.
+   */
+  private static final double AREA_TOLERANCE = 1e-6;
+
+  /**
+   * The area where a CRS has places, in longitude and latitude: the cells of a grid of one degree
+   * whose four corners return within {@link #AREA_TOLERANCE}. It is repeated a turn of longitude to
+   * the west and to the east, where a geometry across the antimeridian can have its vertices, and
+   * which a CRS takes to the places a turn away.
+   */
+  private static Geometry areaOfPlaces(CoordinateReferenceSystem crs) {
+    return AREAS_OF_PLACES.get(crs);
+  }
+
+  private static Geometry findAreaOfPlaces(CoordinateReferenceSystem crs) {
+    MathTransform there = CachedCRSTransformFinder.findTransform(DefaultGeographicCRS.WGS84, crs);
+    MathTransform back = CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
+    boolean[][] places = new boolean[181][361];
+    double[] point = new double[2];
+    for (int row = 0; row <= 180; row++) {
+      for (int column = 0; column <= 360; column++) {
+        double longitude = column - 180;
+        double latitude = row - 90;
+        point[0] = longitude;
+        point[1] = latitude;
+        try {
+          there.transform(point, 0, point, 0, 1);
+          back.transform(point, 0, point, 0, 1);
+        } catch (TransformException | RuntimeException e) {
+          continue;
+        }
+        double dx = Math.abs(point[0] - longitude);
+        dx = Math.min(dx, Math.abs(360 - dx)) * Math.cos(Math.toRadians(latitude));
+        // False for a coordinate that is not a number as well.
+        places[row][column] = Math.max(dx, Math.abs(point[1] - latitude)) <= AREA_TOLERANCE;
+      }
+    }
+    GeometryFactory factory = new GeometryFactory();
+    List<Geometry> cells = new ArrayList<>();
+    for (int row = 0; row < 180; row++) {
+      int column = 0;
+      while (column < 360) {
+        int first = column;
+        while (column < 360
+            && places[row][column]
+            && places[row][column + 1]
+            && places[row + 1][column]
+            && places[row + 1][column + 1]) {
+          column++;
+        }
+        if (column == first) {
+          column++;
+          continue;
+        }
+        for (int turn = -360; turn <= 360; turn += 360) {
+          cells.add(
+              factory.toGeometry(
+                  new Envelope(first - 180 + turn, column - 180 + turn, row - 90, row - 89)));
+        }
+      }
+    }
+    return UnaryUnionOp.union(cells, factory);
   }
 
   /**
