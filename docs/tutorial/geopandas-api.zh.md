@@ -263,8 +263,8 @@ nearest = left_points.sjoin_nearest(
 
 **等距候选遵循 Sedona 配置，不保证像 GeoPandas 一样返回所有等距行。**
 `spark.sedona.join.knn.includeTieBreakers` 默认为 `false`，在等距候选中选择
-一行，选择顺序不保证。设为 `true` 会返回等距候选，但候选几何完全相同的
-不同记录仍可能被省略。本 API 不会修改此会话配置。
+一行，选择顺序不保证。设为 `true` 会返回所有等距候选，包括几何完全相同的
+不同记录。本 API 不会修改此会话配置。
 
 目前仅支持 `how="inner"`、`exclusive=False`、默认后缀、唯一的单层字符串列名
 和单层索引（允许重复索引值）。不支持的选项、非空的非点几何及歧义输出列名

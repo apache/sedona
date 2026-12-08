@@ -109,6 +109,15 @@ class KnnJoinGeographySuite extends TestBaseScala {
 
   private val knn3 = expr("ST_KNN(qgeog, ogeog, 3)")
 
+  // Object 14 is the nearest to the query, and objects 10, 11 and 12 are tied for second place.
+  private val tieQueries = Seq((1, "POINT(0 0)"))
+  private val tieObjects = Seq(
+    (10, "POINT(1 0)"),
+    (11, "POINT(1 0)"),
+    (12, "POINT(1 0)"),
+    (13, "POINT(3 0)"),
+    (14, "POINT(0.5 0)"))
+
   describe("ST_KNN(geography, geography, k) broadcast join planning") {
 
     it("plans a geography KNN join that broadcasts the object side") {
@@ -253,15 +262,16 @@ class KnnJoinGeographySuite extends TestBaseScala {
       assert(nearest == Seq(1, 11), nearest)
     }
 
-    it("rejects ST_KNN(geog, geog, k, useSpheroid) at analysis time") {
-      // ST_KNN has no use_spheroid argument, for geometries or for geographies.
+    it("rejects ST_KNN with five arguments at analysis time") {
+      // ST_KNN has no use_spheroid argument, for geometries or for geographies. The fourth
+      // argument is include_tie_breakers, and there is no fifth.
       val queries = queriesDf(randomPoints(10, 1))
       val objects = objectsDf(randomPoints(20, 2))
       val message = analysisFailure {
-        queries.join(broadcast(objects), expr("ST_KNN(qgeog, ogeog, 3, true)"))
+        queries.join(broadcast(objects), expr("ST_KNN(qgeog, ogeog, 3, true, true)"))
       }
       assert(message.contains("st_knn"), message)
-      assert(message.contains("no overloaded function accepts 4 arguments"), message)
+      assert(message.contains("no overloaded function accepts 5 arguments"), message)
     }
 
     it("rejects mixed geometry and geography arguments at analysis time") {
@@ -425,8 +435,10 @@ class KnnJoinGeographySuite extends TestBaseScala {
             Seq((10, "POINT(1 0)"), (11, "POINT(1 0)"), (12, "POINT(1 0)"), (13, "POINT(3 0)")))
           val joined = join(queries, objects, expr("ST_KNN(qgeog, ogeog, 2)"))
           val result = pairs(joined)
-          assert(result.size === 2)
-          assert(result.forall { case (_, oid) => oid <= 12 })
+          // Two of the three objects tied for first place
+          assert(result.size === 2, result)
+          assert(result.map(_._2).distinct.size === 2, result)
+          assert(result.forall { case (_, oid) => oid <= 12 }, result)
         }
       }
 
@@ -441,6 +453,42 @@ class KnnJoinGeographySuite extends TestBaseScala {
               (13, "POINT(3 0)"),
               (14, "POINT(0.5 0)")))
           val joined = join(queries, objects, expr("ST_KNN(qgeog, ogeog, 2)"))
+          assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
+        }
+      }
+
+      it("returns all neighbours tied at the k-th distance when include_tie_breakers is true") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+          val joined =
+            join(
+              queriesDf(tieQueries),
+              objectsDf(tieObjects),
+              expr("ST_KNN(qgeog, ogeog, 2, true)"))
+          assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
+        }
+      }
+
+      it("returns exactly k neighbours when include_tie_breakers is false") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "true")) {
+          val joined =
+            join(
+              queriesDf(tieQueries),
+              objectsDf(tieObjects),
+              expr("ST_KNN(qgeog, ogeog, 2, false)"))
+          val result = pairs(joined)
+          // The nearest object 14 and one of the three tied for second place
+          assert(result.size === 2, result)
+          assert(result.contains((1, 14)), result)
+          assert(result.exists { case (_, oid) => Seq(10, 11, 12).contains(oid) }, result)
+        }
+      }
+
+      it("supports include_tie_breakers in the DataFrame API") {
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+          val joined = join(
+            queriesDf(tieQueries),
+            objectsDf(tieObjects),
+            ST_KNN(col("qgeog"), col("ogeog"), lit(2), lit(true)))
           assert(pairs(joined) === Seq((1, 10), (1, 11), (1, 12), (1, 14)))
         }
       }

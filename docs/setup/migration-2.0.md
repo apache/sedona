@@ -98,11 +98,19 @@ so queries that use it fail until rewritten:
 
 ## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
 
-The four-argument form `ST_KNN(a, b, k, use_spheroid)` is removed, so queries that use it fail
-until rewritten. `ST_KNN` ranks geometries by their distance in the plane, in the units of the
-coordinates.
+The `use_spheroid` argument of `ST_KNN(a, b, k, use_spheroid)` is removed. `ST_KNN` ranks
+geometries by their distance in the plane, in the units of the coordinates.
 
-* `ST_KNN(a, b, k, false)` becomes `ST_KNN(a, b, k)`.
+!!!warning
+    A query that still passes the argument does not fail. The fourth argument of `ST_KNN` is now
+    `include_tie_breakers`, which says whether the join also returns the objects that are as near
+    as the k-th nearest one. In Sedona 1.x `ST_KNN(a, b, k, true)` ranked the neighbors on the
+    sphere. In Sedona 2.0 it ranks them in the plane and returns ties. Find every call of
+    `ST_KNN` with four arguments and rewrite it.
+
+* `ST_KNN(a, b, k, false)` becomes `ST_KNN(a, b, k)`. Left as it is, it ranks the neighbors in
+  the plane as before, and it returns no ties, whatever
+  `spark.sedona.join.knn.includeTieBreakers` is set to.
 * `ST_KNN(a, b, k, true)` ranked the neighbors by their distance on the sphere, in meters. Use the
   Geography type for that: convert the geometries to geographies in the join condition.
 
@@ -158,7 +166,8 @@ distance to every object of a searched partition for one query.
 
 The same change reaches the other APIs:
 
-* The Scala DataFrame functions `ST_KNN(a, b, k, useSphere)` are removed.
+* The fourth argument of the Scala DataFrame functions `ST_KNN(a, b, k, useSphere)` is now
+  `includeTieBreakers` as well.
 * `ST_LocalOutlierFactor(geometry, k, useSphere)`, `localOutlierFactor` and
   `local_outlier_factor` raise an error when `useSphere` (`use_spheroid` in Python) is `true`.
   Transform the geometries to a projected coordinate reference system first.

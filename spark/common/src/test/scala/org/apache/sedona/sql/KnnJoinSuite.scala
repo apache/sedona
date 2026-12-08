@@ -22,6 +22,7 @@ import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.functions.col
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.sedona_sql.expressions.st_constructors.ST_GeomFromText
+import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
 import org.apache.spark.sql.sedona_sql.strategy.join.{BroadcastObjectSideKNNJoinExec, BroadcastQuerySideKNNJoinExec, KNNJoinExec}
 import org.apache.spark.sql.types.{IntegerType, StringType, StructField, StructType}
 import org.apache.spark.sql.{Column, DataFrame, Row, SparkSession}
@@ -75,25 +76,24 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
 
     it("KNN Join does not take use_spheroid") {
-      // ST_KNN ranks geometries by their distance in the plane. The fourth argument of 1.x, which
-      // ranked them by a distance on the sphere, is removed.
-      for (useSpheroid <- Seq(true, false)) {
-        val exception = intercept[Throwable] {
-          sparkSession
-            .sql("SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS " +
-              s"ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, $useSpheroid)")
-            .queryExecution
-            .sparkPlan
-        }
-        val message = Iterator
-          .iterate[Throwable](exception)(_.getCause)
-          .takeWhile(_ != null)
-          .map(_.getMessage)
-          .mkString(" | ")
-          .toLowerCase(java.util.Locale.ROOT)
-        assert(message.contains("st_knn"), message)
-        assert(message.contains("no overloaded function accepts 4 arguments"), message)
+      // ST_KNN ranks geometries by their distance in the plane. The argument of 1.x that ranked
+      // them by a distance on the sphere is removed: the fourth argument is include_tie_breakers,
+      // and there is no fifth.
+      val exception = intercept[Throwable] {
+        sparkSession
+          .sql("SELECT QUERIES.ID, OBJECTS.ID FROM QUERIES JOIN OBJECTS " +
+            "ON ST_KNN(QUERIES.GEOM, OBJECTS.GEOM, 3, false, true)")
+          .queryExecution
+          .sparkPlan
       }
+      val message = Iterator
+        .iterate[Throwable](exception)(_.getCause)
+        .takeWhile(_ != null)
+        .map(_.getMessage)
+        .mkString(" | ")
+        .toLowerCase(java.util.Locale.ROOT)
+      assert(message.contains("st_knn"), message)
+      assert(message.contains("no overloaded function accepts 5 arguments"), message)
     }
 
     it("KNN Join based on single point on left side should not be supported") {
@@ -565,6 +565,129 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       }
     }
 
+    // Each query has one nearest object and two more objects tied for second place, so k = 2
+    // returns two objects per query without tie breakers and three with them.
+    val nearestPairs = Seq((0, 6), (1, 20))
+    val tiedPairs = Seq((0, 5), (0, 6), (0, 7), (1, 20), (1, 21), (1, 22))
+    for {
+      (strategy, hint, expectedPlan) <- residualJoinStrategies
+      sessionValue <- Seq(false, true)
+      argument <- Seq(None, Some(false), Some(true))
+    } {
+      val argumentName = argument.map(_.toString).getOrElse("omitted")
+      it(
+        s"KNN Join include_tie_breakers: $strategy, session=$sessionValue, " +
+          s"argument=$argumentName") {
+        withKnnTieInputs(sessionValue) {
+          val tieArgument = argument.map(value => s", $value").getOrElse("")
+          val joined = sparkSession.sql(
+            s"SELECT $hint q.id, o.id FROM knn_tie_queries q JOIN knn_tie_objects o " +
+              s"ON ST_KNN(q.g, o.g, 2$tieArgument)")
+          val plan = joined.queryExecution.executedPlan
+          assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
+          val pairs = joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+          // The argument decides where it is given, the session's setting where it is not
+          if (argument.getOrElse(sessionValue)) {
+            pairs should be(tiedPairs)
+          } else {
+            // Each query gets its nearest object and one of the two tied for second place
+            assert(pairs.size == 4, pairs)
+            for ((query, nearest) <- nearestPairs) {
+              val objects = pairs.filter(_._1 == query).map(_._2)
+              val runnersUp = objects.filter(_ != nearest)
+              assert(objects.size == 2 && runnersUp.size == 1, pairs)
+              assert(tiedPairs.contains((query, runnersUp.head)), pairs)
+            }
+          }
+        }
+      }
+    }
+
+    for ((strategy, hint, expectedPlan) <- residualJoinStrategies) {
+      it(s"KNN Join include_tie_breakers returns each row of a repeated point: $strategy") {
+        // Objects 10 and 11 are two rows at one point, and so are 30 and 31. Object 32 is as
+        // far from the query as 30 and 31, on its other side.
+        withKnnPointInputs(
+          queries = "(0, 0.0D, 80.0D)",
+          objects = "(10, 1.0D, 80.0D), (11, 1.0D, 80.0D), (30, 3.0D, 80.0D), " +
+            "(31, 3.0D, 80.0D), (32, -3.0D, 80.0D), (40, 9.0D, 80.0D)") {
+          def neighbors(arguments: String): Seq[Int] =
+            knnPointPairs(hint, expectedPlan, arguments).map(_._2)
+          neighbors("1, true") should be(Seq(10, 11))
+          neighbors("2, true") should be(Seq(10, 11))
+          neighbors("3, true") should be(Seq(10, 11, 30, 31, 32))
+          // More neighbors than there are objects
+          neighbors("9, true") should be(Seq(10, 11, 30, 31, 32, 40))
+          val withoutTies = neighbors("1, false")
+          assert(withoutTies.size == 1 && Seq(10, 11).contains(withoutTies.head), withoutTies)
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers finds neighbors past a rounded box: $strategy") {
+        // The box within the distance of the k-th neighbor, rounded, does not reach it: the x of
+        // query 0 less 2.0 is 0.7000000000000002, not 0.7, and 1 - 2.3 is -1.2999999999999998.
+        withKnnPointInputs(
+          queries = "(0, 2.7D, 1.1D)",
+          objects = "(1, 0.7D, 1.1D), (2, 3.3D, 2.9D)") {
+          knnPointPairs(hint, expectedPlan, "2, true") should be(Seq((0, 1), (0, 2)))
+        }
+        withKnnPointInputs(
+          queries = "(0, 1.0D, 1.0D)",
+          objects = "(1, -1.3D, 1.0D), (2, 1.0D, -1.3D), (3, 4.0D, 4.0D)") {
+          knnPointPairs(hint, expectedPlan, "1, true") should be(Seq((0, 1), (0, 2)))
+        }
+      }
+
+      it(s"KNN Join include_tie_breakers returns every tie of a grid: $strategy") {
+        // A grid of one degree cells, joined with itself. The nearest object is the query's own
+        // point, and the next ones are its neighbors in the four directions, all one degree away.
+        val side = 5
+        val cells = for (row <- 0 until side; column <- 0 until side) yield (row, column)
+        def id(cell: (Int, Int)): Int = cell._1 * side + cell._2
+        val grid = cells
+          .map(cell => s"(${id(cell)}, ${cell._2}.0D, ${40 + cell._1}.0D)")
+          .mkString(", ")
+        val expected =
+          (for (query <- cells; neighbor <- cells
+            if math.abs(query._1 - neighbor._1) + math.abs(query._2 - neighbor._2) <= 1)
+            yield (id(query), id(neighbor))).sorted
+        withKnnPointInputs(queries = grid, objects = grid) {
+          knnPointPairs(hint, expectedPlan, "2, true") should be(expected)
+        }
+      }
+    }
+
+    for (argument <- Seq("q.id > 0", "CAST(NULL AS BOOLEAN)")) {
+      it(s"KNN Join rejects include_tie_breakers that is not a constant true or false: $argument") {
+        withKnnTieInputs(sessionIncludesTies = false) {
+          val exception = intercept[IllegalArgumentException] {
+            sparkSession
+              .sql("SELECT q.id, o.id FROM knn_tie_queries q JOIN knn_tie_objects o " +
+                s"ON ST_KNN(q.g, o.g, 2, $argument)")
+              .queryExecution
+              .executedPlan
+          }
+          exception.getMessage should include("include_tie_breakers")
+        }
+      }
+    }
+
+    it("KNN Join include_tie_breakers in the DataFrame API") {
+      withKnnTieInputs(sessionIncludesTies = false) {
+        val queries = sparkSession.table("knn_tie_queries").as("q")
+        val objects = sparkSession.table("knn_tie_objects").as("o")
+        val conditions =
+          Seq(ST_KNN(col("q.g"), col("o.g"), lit(2), lit(true)), ST_KNN("q.g", "o.g", 2, true))
+        for (condition <- conditions) {
+          val joined = queries.join(objects, condition).select("q.id", "o.id")
+          val pairs = joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+          pairs should be(tiedPairs)
+        }
+        // The number of neighbors of the form with column names is an integer, not a fraction
+        assertTypeError("""ST_KNN("q.g", "o.g", 1.5, true)""")
+      }
+    }
+
     val additionalKnnPredicates = Seq(
       ("different k", s"ST_KNN(q.g, o.g, 2) AND $knnPredicate"),
       ("reciprocal", s"$knnPredicate AND ST_KNN(o.g, q.g, 1)"),
@@ -649,6 +772,90 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       } finally {
         sparkSession.catalog.dropTempView("knn_pred_queries")
         sparkSession.catalog.dropTempView("knn_pred_objects")
+      }
+    }
+  }
+
+  /**
+   * Runs body with the temp views knn_point_queries and knn_point_objects. Each view has an id
+   * and a point g, and is built from VALUES rows of (id, x, y). The session returns no tie
+   * breakers, and a join is broadcast only where a hint asks for it.
+   */
+  private def withKnnPointInputs(queries: String, objects: String)(body: => Unit): Unit = {
+    withConf(
+      Map(
+        "spark.sql.adaptive.enabled" -> "false",
+        "spark.sql.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.knn.includeTieBreakers" -> "false")) {
+      try {
+        for ((view, rows) <- Seq(
+            "knn_point_queries" -> queries,
+            "knn_point_objects" -> objects)) {
+          sparkSession
+            .sql(s"SELECT id, ST_Point(x, y) AS g FROM VALUES $rows AS t(id, x, y)")
+            .coalesce(1)
+            .createOrReplaceTempView(view)
+        }
+        body
+      } finally {
+        sparkSession.catalog.dropTempView("knn_point_queries")
+        sparkSession.catalog.dropTempView("knn_point_objects")
+      }
+    }
+  }
+
+  /**
+   * Joins the views of withKnnPointInputs on ST_KNN(q.g, o.g, arguments) and returns the sorted
+   * (query id, object id) pairs. Fails if the plan has no node of the expected class.
+   */
+  private def knnPointPairs(
+      hint: String,
+      expectedPlan: Class[_],
+      arguments: String): Seq[(Int, Int)] = {
+    val joined = sparkSession.sql(
+      s"SELECT $hint q.id, o.id FROM knn_point_queries q JOIN knn_point_objects o " +
+        s"ON ST_KNN(q.g, o.g, $arguments)")
+    val plan = joined.queryExecution.executedPlan
+    assert(plan.find(_.getClass == expectedPlan).isDefined, plan.toString)
+    joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+  }
+
+  private def withKnnTieInputs(sessionIncludesTies: Boolean)(body: => Unit): Unit = {
+    withConf(
+      Map(
+        "spark.sql.adaptive.enabled" -> "false",
+        "spark.sql.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.knn.includeTieBreakers" -> sessionIncludesTies.toString)) {
+      try {
+        sparkSession
+          .sql("""
+            |SELECT id, ST_Point(x, y) AS g
+            |FROM VALUES (0, 1.0D, 1.0D), (1, 101.0D, 101.0D) AS q(id, x, y)
+            |""".stripMargin)
+          .coalesce(1)
+          .createOrReplaceTempView("knn_tie_queries")
+        sparkSession
+          .sql("""
+            |SELECT id, ST_Point(x, y) AS g
+            |FROM VALUES
+            |  (5, 2.0D, 1.0D),
+            |  (6, 1.0D, 1.0D),
+            |  (7, 1.0D, 2.0D),
+            |  (8, 4.0D, 4.0D),
+            |  (20, 101.0D, 101.0D),
+            |  (21, 102.0D, 101.0D),
+            |  (22, 101.0D, 102.0D),
+            |  (23, 104.0D, 104.0D)
+            |AS o(id, x, y)
+            |""".stripMargin)
+          .coalesce(1)
+          .createOrReplaceTempView("knn_tie_objects")
+        body
+      } finally {
+        sparkSession.catalog.dropTempView("knn_tie_queries")
+        sparkSession.catalog.dropTempView("knn_tie_objects")
       }
     }
   }

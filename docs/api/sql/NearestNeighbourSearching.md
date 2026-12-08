@@ -24,16 +24,20 @@ Sedona supports nearest-neighbour searching on geospatial data by providing a ge
 
 Introduction: join operation to find the k-nearest neighbors of a point or region in a spatial dataset.
 
-Format: `ST_KNN(R: Table, S: Table, k: Integer)`
+Format:
 
-Where R is the queries side table and S is the object side table, K is the number of neighbors.
+`ST_KNN(R: Table, S: Table, k: Integer)`
+
+`ST_KNN(R: Table, S: Table, k: Integer, include_tie_breakers: Boolean)`
+
+Where R is the queries side table and S is the object side table, K is the number of neighbors. include_tie_breakers is a boolean value that determines whether ties are returned, as described under [Ties](#ties).
 
 Neighbors are ranked by their distance in the plane, in the units of the coordinates. This fits data in a projected coordinate reference system.
 
 To rank neighbors by their distance on the sphere, in meters, use the Geography type. This is the way to join data in longitude and latitude. See [ST_KNN on Geography](#st_knn-on-geography), which also has an example for [geometry columns in longitude and latitude](#st_knn-geometry-as-geography).
 
-!!!note
-    Before `v2.0.0`, `ST_KNN` took a fourth argument, `use_spheroid`. It is removed. See [Migrating to Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid).
+!!!warning
+    Before `v2.0.0`, the fourth argument of `ST_KNN` was `use_spheroid`. It is removed, and the fourth argument is now `include_tie_breakers`. A query that still passes `true` or `false` for `use_spheroid` runs without an error and has another meaning. See [Migrating to Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid).
 
 Queries side table contains geometries that are used to find the k-nearest neighbors in the object side table.
 
@@ -41,13 +45,29 @@ The distance between two geometries is the one that [ST_Distance](Measurement-Fu
 
 Empty geometries are skipped: an empty query geometry has no neighbors, and an empty object geometry is never returned as a neighbor.
 
-In case there are ties in the distance, the result will include all the tied geometries only when the following sedona config is set to true:
-
 **Note for Inner Join:**
 
 - The `ST_KNN` join only supports left inner join.
 - It returns only pairs where there is at least one matching neighbor within the k nearest neighbors.
 - If a query point has no valid neighbor (e.g., because k is too large), it is excluded from the result.
+
+### Ties
+
+Several objects can be exactly as far from a query geometry as its k-th nearest neighbor. By default the join returns `k` neighbors and leaves the other tied objects out. When `include_tie_breakers` is `true`, the result includes all the tied objects, so a query geometry can have more than `k` neighbors. When it is `false`, the result has at most `k` neighbors.
+
+Two objects are tied when they are equally far from the query geometry in the distance that ranks the neighbors: the distance in the plane for geometries, and the distance on the sphere for geographies. Different rows with the same geometry are different objects, and the result includes each of them.
+
+SQL Example:
+
+```sql
+SELECT *
+FROM queries JOIN objects
+ON ST_KNN(queries.geom, objects.geom, 3, true)
+```
+
+`include_tie_breakers` must be a constant `true` or `false`. It is available since `v2.0.0`.
+
+When `ST_KNN` is called without `include_tie_breakers`, the following sedona config decides. It is `false` unless set:
 
 ```
 spark.sedona.join.knn.includeTieBreakers=true
@@ -55,7 +75,11 @@ spark.sedona.join.knn.includeTieBreakers=true
 
 ### ST_KNN on Geography
 
-Format: `ST_KNN(R: Geography, S: Geography, k: Integer)`
+Format:
+
+`ST_KNN(R: Geography, S: Geography, k: Integer)`
+
+`ST_KNN(R: Geography, S: Geography, k: Integer, include_tie_breakers: Boolean)`
 
 Since: `v2.0.0`
 
@@ -70,7 +94,7 @@ Both arguments must be geographies. Geometry columns in longitude and latitude d
 
 A geography `ST_KNN` join runs as a broadcast join, so one side must fit in memory. Either side can be broadcast. Add a broadcast hint to the smaller side, or set `sedona.join.autoBroadcastJoinThreshold` high enough for Sedona to broadcast it automatically. If neither side is broadcast, query planning fails with an error. Only inner joins are supported.
 
-The other rules on this page apply to geographies as well: NULL and empty geographies are skipped, ties are returned only when `spark.sedona.join.knn.includeTieBreakers` is `true`, and additional `ON` predicates that remain in the join condition after optimization are evaluated on the neighbors that `ST_KNN` selected.
+The other rules on this page apply to geographies as well: NULL and empty geographies are skipped, [ties](#ties) are returned only when `include_tie_breakers` is `true` or, without that argument, when `spark.sedona.join.knn.includeTieBreakers` is `true`, and additional `ON` predicates that remain in the join condition after optimization are evaluated on the neighbors that `ST_KNN` selected.
 
 SQL Example:
 
