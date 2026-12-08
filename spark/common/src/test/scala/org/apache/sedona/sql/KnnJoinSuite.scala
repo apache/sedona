@@ -590,9 +590,14 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
           if (argument.getOrElse(sessionValue)) {
             pairs should be(tiedPairs)
           } else {
+            // Each query gets its nearest object and one of the two tied for second place
             assert(pairs.size == 4, pairs)
-            assert(nearestPairs.forall(pairs.contains), pairs)
-            assert(pairs.forall(tiedPairs.contains), pairs)
+            for ((query, nearest) <- nearestPairs) {
+              val objects = pairs.filter(_._1 == query).map(_._2)
+              val runnersUp = objects.filter(_ != nearest)
+              assert(objects.size == 2 && runnersUp.size == 1, pairs)
+              assert(tiedPairs.contains((query, runnersUp.head)), pairs)
+            }
           }
         }
       }

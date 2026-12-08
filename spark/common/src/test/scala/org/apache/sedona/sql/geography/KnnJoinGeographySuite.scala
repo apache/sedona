@@ -435,8 +435,10 @@ class KnnJoinGeographySuite extends TestBaseScala {
             Seq((10, "POINT(1 0)"), (11, "POINT(1 0)"), (12, "POINT(1 0)"), (13, "POINT(3 0)")))
           val joined = join(queries, objects, expr("ST_KNN(qgeog, ogeog, 2)"))
           val result = pairs(joined)
-          assert(result.size === 2)
-          assert(result.forall { case (_, oid) => oid <= 12 })
+          // Two of the three objects tied for first place
+          assert(result.size === 2, result)
+          assert(result.map(_._2).distinct.size === 2, result)
+          assert(result.forall { case (_, oid) => oid <= 12 }, result)
         }
       }
 
@@ -474,9 +476,10 @@ class KnnJoinGeographySuite extends TestBaseScala {
               objectsDf(tieObjects),
               expr("ST_KNN(qgeog, ogeog, 2, false)"))
           val result = pairs(joined)
+          // The nearest object 14 and one of the three tied for second place
           assert(result.size === 2, result)
           assert(result.contains((1, 14)), result)
-          assert(result.forall { case (_, oid) => oid == 14 || oid <= 12 }, result)
+          assert(result.exists { case (_, oid) => Seq(10, 11, 12).contains(oid) }, result)
         }
       }
 

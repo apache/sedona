@@ -19,12 +19,12 @@
 package org.apache.sedona.core.joinJudgement;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
 import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 import java.util.NoSuchElementException;
-import java.util.Set;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.core.knnJudgement.EuclideanItemDistance;
 import org.apache.sedona.core.wrapper.UniqueGeometry;
@@ -134,7 +134,8 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
    *
    * <p>The search of the index gives the k nearest objects, and with them the distance of the k-th.
    * The objects within this distance are then read from the index. Objects of equal geometries are
-   * different rows, and each of them is returned.
+   * different rows, and so are the entries of an object that the index holds more than once, as it
+   * holds a record that a sample with replacement repeats. Each of them is returned.
    */
   private Object[] nearestNeighborsWithTies(Geometry queryGeom) {
     Object[] nearest =
@@ -145,8 +146,11 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
 
     ItemBoundable query = new ItemBoundable(queryGeom.getEnvelopeInternal(), queryGeom);
     double kthDistance = 0.0;
+    // How many entries of each object are among the k nearest
+    Map<Object, Integer> nearestEntries = new IdentityHashMap<>();
     for (Object neighbor : nearest) {
       kthDistance = Math.max(kthDistance, distanceToQuery(neighbor, query));
+      nearestEntries.merge(neighbor, 1, Integer::sum);
     }
 
     // The box within the distance is rounded, and can stop short of an object at that distance:
@@ -161,20 +165,28 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
             Math.max(Math.abs(range.getMinY()), Math.abs(range.getMaxY())));
     range.expandBy(magnitude * ROUNDING_MARGIN);
 
-    Set<Object> withTies = Collections.newSetFromMap(new IdentityHashMap<>());
-    Collections.addAll(withTies, nearest);
+    // The box gives each entry of the index once, including the entries that are among the k
+    // nearest. Those are counted off, and the other entries within the distance are the ties.
+    List<Object> withTies = new ArrayList<>(Arrays.asList(nearest));
     for (Object candidate : strTree.query(range)) {
-      if (distanceToQuery(candidate, query) <= kthDistance) {
+      Integer entries = nearestEntries.remove(candidate);
+      if (entries != null) {
+        if (entries > 1) {
+          nearestEntries.put(candidate, entries - 1);
+        }
+      } else if (distanceToQuery(candidate, query) <= kthDistance) {
         withTies.add(candidate);
       }
     }
     return withTies.toArray();
   }
 
-  /** The distance that the nearest neighbor search of the index ranks the object by. */
+  /**
+   * The distance that the nearest neighbor search of the index ranks the object by. The distance
+   * reads the two geometries alone, so the object is given without its envelope, which would be
+   * copied for each object in the box of the search for ties.
+   */
   private double distanceToQuery(Object object, ItemBoundable query) {
-    Geometry geometry = (Geometry) object;
-    return itemDistance.distance(
-        new ItemBoundable(geometry.getEnvelopeInternal(), geometry), query);
+    return itemDistance.distance(new ItemBoundable(null, object), query);
   }
 }

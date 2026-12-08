@@ -183,4 +183,28 @@ class KnnJoinQueryTest extends TestBaseScala {
           ("POINT (10 10)", "POINT (9 9)")))
     }
   }
+
+  for (broadcastQuerySide <- Seq(false, true); includeTies <- Seq(false, true)) {
+    it(
+      "broadcast KNN join returns each record of a sample with replacement, " +
+        s"broadcastQuerySide=$broadcastQuerySide, includeTies=$includeTies") {
+      val reader = new WKTReader()
+      val queryRDD = new SpatialRDD[Geometry]
+      queryRDD.setRawSpatialRDD(sc.parallelize(Seq(reader.read("POINT (0 0)")), 1).toJavaRDD())
+      queryRDD.analyze()
+      // A sample with replacement repeats a record as the same object
+      val objectRDD = new SpatialRDD[Geometry]
+      objectRDD.setRawSpatialRDD(
+        sc.parallelize(Seq(reader.read("POINT (1 1)")), 1).sample(true, 8.0, 42L).toJavaRDD())
+      objectRDD.analyze()
+      val records = objectRDD.rawSpatialRDD.count()
+      assert(records > 1, records)
+      if (broadcastQuerySide) {
+        objectRDD.buildIndex(IndexType.RTREE, false)
+      }
+      val joinParams = new JoinParams(true, null, IndexType.RTREE, null, 20)
+      val pairs = JoinQuery.knnJoin(queryRDD, objectRDD, joinParams, includeTies, true).collect()
+      assert(pairs.size() == records, pairs)
+    }
+  }
 }
