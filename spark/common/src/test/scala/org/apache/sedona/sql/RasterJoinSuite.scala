@@ -444,6 +444,118 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
   }
 
+  describe("tiles that end at the antimeridian") {
+    // The last and the first tile of a row of zoom level 4, which end at the antimeridian in the
+    // east and in the west, and points and lines on it under both of its longitudes, 180 and -180
+    // degrees. Each of them is on a side of both tiles, as a filter and as a join condition.
+    it("geometries on the antimeridian, as a filter and as a join condition") {
+      import sparkSession.implicits._
+      val half = 20037508.342789244
+      val size = 2 * half / 16
+      Seq(
+        (makeRaster(256, 256, half - size, half - 10 * size, size / 256, 3857), 0),
+        (makeRaster(256, 256, -half, half - 10 * size, size / 256, 3857), 1))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("tiles_at_the_antimeridian")
+      val onIt = Seq(
+        "POINT (-180 -50)",
+        "POINT (180 -50)",
+        "LINESTRING (-180 -52, -180 -48)",
+        "LINESTRING (180 -52, 180 -48)")
+      onIt.zipWithIndex
+        .map { case (wkt, id) => (makeGeometry(wkt, 4326), id) }
+        .toDF("geom", "id")
+        .createOrReplaceTempView("on_the_antimeridian")
+      def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+      def pairs(df: DataFrame): Seq[(Int, Int)] =
+        df.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+
+      for (wkt <- onIt) {
+        val geometry = s"ST_GeomFromText('$wkt', 4326)"
+        assert(
+          ids(sparkSession.sql(
+            s"SELECT id FROM tiles_at_the_antimeridian WHERE RS_Intersects(rast, $geometry)")) ===
+            Seq(0, 1),
+          wkt)
+      }
+      val everyPair = for (tile <- 0 to 1; geometry <- onIt.indices) yield (tile, geometry)
+      for (hint <- Seq("", "/*+ BROADCAST(t) */", "/*+ BROADCAST(g) */")) {
+        val intersecting = sparkSession.sql(
+          s"SELECT $hint t.id, g.id FROM tiles_at_the_antimeridian t JOIN on_the_antimeridian g " +
+            "ON RS_Intersects(t.rast, g.geom)")
+        assert(isUsingOptimizedSpatialJoin(intersecting), hint)
+        assert(pairs(intersecting) === everyPair, hint)
+      }
+    }
+  }
+
+  describe("a geometry written in another way") {
+    // A tile of 2.56 km in UTM zone 10 and geometries in longitude and latitude, each of them
+    // written in two or three ways: with its vertices the other way round, with its parts in the
+    // other order, with its ring started at another vertex. Each has a vertex or a part in
+    // Carolina or in Japan, which UTM zone 10 has no coordinates for. The first four are across the
+    // tile or around it, and the last is south of it.
+    it("a filter gives one answer for it, and a join returns what the filter returns") {
+      val across = "(-123.01 36.67, -122.96 36.675)"
+      val written = Seq(
+        Seq(
+          "LINESTRING (-123.01 36.67, -122.96 36.675, -79 35.5)",
+          "LINESTRING (-79 35.5, -122.96 36.675, -123.01 36.67)"),
+        Seq(
+          s"MULTILINESTRING ($across, (-80 35, -79 35.5))",
+          s"MULTILINESTRING ((-80 35, -79 35.5), $across)"),
+        Seq(
+          s"GEOMETRYCOLLECTION (POINT (140 36), LINESTRING $across)",
+          s"GEOMETRYCOLLECTION (LINESTRING $across, POINT (140 36))"),
+        Seq(
+          "POLYGON ((-123.5 36, -79 35.5, -123.5 37.5, -123.5 36))",
+          "POLYGON ((-79 35.5, -123.5 37.5, -123.5 36, -79 35.5))",
+          "POLYGON ((-123.5 36, -123.5 37.5, -79 35.5, -123.5 36))"),
+        Seq(
+          "LINESTRING (-123.01 36.6, -122.96 36.6, -79 35.5)",
+          "LINESTRING (-79 35.5, -122.96 36.6, -123.01 36.6)"))
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(256, 256, 500000, 4060000, 10, 32610),
+        "RS_MakeEmptyRaster(1, 'B', 256, 256, 500000, 4060000, 10, -10, 0, 0, 32610)",
+        written.flatten,
+        4326)
+      val acrossOrAround = written.take(4).map(_.size).sum
+      assert(accepted === (0 until acrossOrAround))
+    }
+
+    // A raster in longitude and latitude and lines in UTM zone 11 that start in it. They go on to
+    // vertices 190,000 km east and west of the zone, or to one that is nowhere on the globe.
+    // GeoTools gives the corners of the envelope of such a line longitudes and latitudes that mean
+    // nothing, and a join finds the line all the same. The last line starts 1,000 km south of the
+    // raster.
+    it("a line with vertices its CRS has no place for: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -123, 38, 0.02, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -123, 38, 0.02, -0.02, 0, 0, 4326)",
+        Seq(
+          "LINESTRING (6859.6 4145917, -194058830 -73480359, 194072550 178805038)",
+          "LINESTRING (194072550 178805038, -194058830 -73480359, 6859.6 4145917)",
+          "LINESTRING (6859.6 4145917, 1e23 -2e23)",
+          "LINESTRING (6859.6 3145917, -194058830 -73480359)"),
+        32611)
+      assert(accepted === Seq(0, 1, 2))
+    }
+
+    // EPSG:4979 is WGS84 with a height. A geometry has two coordinates in it all the same.
+    it("a geometry in a CRS with a height: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 500000, 4060000, 600, 32610),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610)",
+        Seq(
+          "POINT (-122.7 36.4)",
+          "LINESTRING (-125 36.4, -121 36.4)",
+          "POLYGON ((-125 35, -120 35, -120 38, -125 38, -125 35))",
+          "LINESTRING (-125 35, -124 38)"),
+        4979)
+      assert(accepted === Seq(0, 1, 2))
+    }
+  }
+
   describe("raster in longitude and latitude on another datum") {
     // NAD83 from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
     // datum to WGS84 counts longitudes from -180 to 180, so in WGS84 the raster is from 170 to 180

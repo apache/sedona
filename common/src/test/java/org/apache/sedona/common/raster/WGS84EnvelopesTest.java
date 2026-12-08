@@ -49,6 +49,52 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testGeometryWithCornersNowhereOnTheGlobeHasEveryPlace() {
+    // A line in UTM zone 11 that starts at 122.6 degrees west and 37.4 degrees north and goes on
+    // to vertices 190,000 km west and east of the zone. The corners of its envelope are nowhere
+    // on the globe. GeoTools gives each of them a longitude and a latitude all the same, on the
+    // central meridian of the zone, which would make the area a line along that meridian, 5
+    // degrees east of where the line starts. The area is the whole globe instead.
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    // GeoTools does not check a coordinate that is out of range in Spark either.
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      Geometry line =
+          FACTORY.createLineString(
+              new Coordinate[] {
+                new Coordinate(6859.6, 4145917),
+                new Coordinate(-194058830, -73480359),
+                new Coordinate(194072550, 178805038)
+              });
+      line.setSRID(32611);
+      Geometry area = WGS84Envelopes.ofGeometry(line);
+      assertTrue(area.intersects(at(-122.6, 37.4)));
+      assertTrue(area.intersects(at(100, -40)));
+
+      // A line in the zone has the area that it is in.
+      Geometry inTheZone =
+          FACTORY.createLineString(
+              new Coordinate[] {new Coordinate(400000, 4000000), new Coordinate(600000, 4100000)});
+      inTheZone.setSRID(32611);
+      Geometry areaInTheZone = WGS84Envelopes.ofGeometry(inTheZone);
+      assertTrue(areaInTheZone.intersects(at(-117, 36.6)));
+      assertFalse(areaInTheZone.intersects(at(-122.6, 37.4)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
+  }
+
+  @Test
+  public void testGeometryInACrsWithAHeight() {
+    // EPSG:4979 is WGS84 with a height. A geometry has two coordinates in it all the same.
+    Geometry point = at(-122.7, 36.4);
+    point.setSRID(4979);
+    Geometry area = WGS84Envelopes.ofGeometry(point);
+    assertTrue(area.intersects(at(-122.7, 36.4)));
+    assertFalse(area.intersects(at(-100, 36.4)));
+  }
+
+  @Test
   public void testRasterInAUtmZone() throws FactoryException {
     // 123 to 122.3 degrees west, 36.1 to 36.7 degrees north.
     Geometry envelope = WGS84Envelopes.ofRaster(raster(32610, 500000, 4060000, 600, 100));
@@ -186,8 +232,8 @@ public class WGS84EnvelopesTest {
     // NAD83, from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
     // datum to WGS84 counts longitudes from -180 to 180, so the raster is from 170 to 180 and from
     // -180 to -130 there, and a point of its own CRS at 185 degrees is looked for at -175. The
-    // predicates draw the footprint through its four corners in WGS84, which are at 170 and at
-    // -130, and accept a polygon in WGS84 between the two the other way round.
+    // envelope of the two parts is around everything between them, from -130 to 170, so the area
+    // has every longitude.
     GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(1, "B", 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269);
     Geometry area = WGS84Envelopes.ofRaster(raster);
@@ -197,10 +243,7 @@ public class WGS84EnvelopesTest {
       assertTrue(RasterPredicates.rsIntersects(raster, inside));
       assertTrue("" + longitude, area.intersects(WGS84Envelopes.ofGeometry(inside)));
     }
-    Geometry onTheOtherSide = FACTORY.toGeometry(new Envelope(-1, 1, 54, 56));
-    onTheOtherSide.setSRID(4326);
-    assertTrue(RasterPredicates.rsIntersects(raster, onTheOtherSide));
-    assertTrue(area.intersects(WGS84Envelopes.ofGeometry(onTheOtherSide)));
+    assertTrue(area.intersects(at(0, 55)));
     assertFalse(area.intersects(at(-175, 30)));
     assertFalse(area.intersects(at(0, 80)));
 
