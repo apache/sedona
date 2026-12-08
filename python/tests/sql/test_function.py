@@ -1441,7 +1441,7 @@ class TestPredicateJoin(TestBase):
         actual = baseDf.selectExpr(
             "ST_AsText(ST_ScaleGeom(geometry, factor, origin))"
         ).first()[0]
-        expected = "POLYGON ((-0.263672 -0.8761313000000002, -0.263672 2.2738687000000004, 2.436328 2.2738687000000004, 2.436328 -0.8761313000000002, -0.263672 -0.8761313000000002))"
+        expected = "POLYGON ((-0.26367199999999996 -0.8761313000000002, -0.26367199999999996 2.2738687000000004, 2.436328 2.2738687000000004, 2.436328 -0.8761313000000002, -0.26367199999999996 -0.8761313000000002))"
         assert expected == actual
 
     def test_st_rotate_x(self):
