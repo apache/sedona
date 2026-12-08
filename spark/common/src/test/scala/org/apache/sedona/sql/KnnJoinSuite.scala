@@ -683,6 +683,8 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
           val pairs = joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
           pairs should be(tiedPairs)
         }
+        // The number of neighbors of the form with column names is an integer, not a fraction
+        assertTypeError("""ST_KNN("q.g", "o.g", 1.5, true)""")
       }
     }
 
