@@ -19,7 +19,6 @@
 package org.apache.sedona.common.raster;
 
 import com.google.common.geometry.S1Angle;
-import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
 import java.util.Arrays;
@@ -121,12 +120,6 @@ public final class WGS84Envelopes {
       bound = S2LatLngRect.full();
     }
 
-    // Where a raster is compared in WGS84, a footprint wider than half of all longitudes is read as
-    // one across the antimeridian, and geometries on the other side of the globe are accepted. A
-    // join has to return what the predicates accept, so such an outline has every longitude.
-    if (bound.lng().getLength() > Math.PI) {
-      bound = new S2LatLngRect(bound.lat(), S1Interval.full());
-    }
     bound =
         bound.expanded(
             S2LatLng.fromRadians(

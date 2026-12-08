@@ -144,26 +144,27 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
-  public void testRasterWiderThanHalfTheGlobeHasEveryLongitude() throws FactoryException {
+  public void testRasterWiderThanHalfTheGlobeIsNotTakenForOneAcrossTheAntimeridian()
+      throws FactoryException {
     // Web Mercator, 100 degrees west to 100 degrees east and 83 degrees south to 41 degrees north.
-    // The predicates take the four corners of a footprint to WGS84, and read a footprint wider
-    // than half of all longitudes as one across the antimeridian. So they accept geometries on
-    // the other side of the globe, and the area has every longitude for a join to return them.
+    // The predicates accept nothing that is outside the area, so the area ends where the raster
+    // does.
     Geometry wide = WGS84Envelopes.ofRaster(raster(3857, -11131949, 5000000, 222638.98, 100));
     assertEquals(1, wide.getNumGeometries());
-    for (double longitude : new double[] {-180, -150, -99, -50, 0, 50, 99, 150, 180}) {
+    for (double longitude : new double[] {-99, -50, 0, 50, 99}) {
       assertTrue(wide.intersects(at(longitude, 0)));
     }
+    assertFalse(wide.intersects(at(150, 0)));
+    assertFalse(wide.intersects(at(-150, 0)));
     assertFalse(wide.intersects(at(0, 70)));
-    assertFalse(wide.intersects(at(150, 70)));
 
     // The same of a geometry: a polygon in Web Mercator from 100 degrees west to 100 degrees east.
     Geometry widePolygon = FACTORY.toGeometry(new Envelope(-11131949, 11131949, -1000000, 1000000));
     widePolygon.setSRID(3857);
     Geometry widePolygonArea = WGS84Envelopes.ofGeometry(widePolygon);
     assertTrue(widePolygonArea.intersects(at(0, 0)));
-    assertTrue(widePolygonArea.intersects(at(150, 0)));
-    assertFalse(widePolygonArea.intersects(at(150, 30)));
+    assertFalse(widePolygonArea.intersects(at(150, 0)));
+    assertFalse(widePolygonArea.intersects(at(0, 30)));
 
     // Web Mercator, the whole world.
     Geometry world = WGS84Envelopes.ofRaster(raster(3857, -20037508, 20037508, 400750.16, 100));

@@ -224,16 +224,16 @@ The same change reaches the other APIs:
       from 1.7.1 to 1.9.1. It now selects the pixels it crosses, with either value of
       `allTouched`.
 * **`RS_Intersects`, `RS_Contains` and `RS_Within` compare a raster and a geometry in the
-  raster's CRS** when the two are in different CRSs. They used to transform both to WGS84, where
-  a raster was the quadrilateral through its four corners. The sides of a raster are curves in
-  longitude and latitude, so results change for geometries near the sides of a raster in a
-  conic, azimuthal or polar projection, and a point inside a raster around a pole is now found.
-  So are the geometries in a projected raster wider than 180 degrees of longitude, such as a Web
-  Mercator raster of the whole world, which was taken for a raster across the antimeridian.
-  Results for a smaller raster in a UTM zone or in Web Mercator change little or not at all. A
-  join on one of these predicates used to return nothing for most of a raster around a pole or
-  wider than 180 degrees, and now returns the geometries in all of it. Two rasters are still
-  compared in WGS84. See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
+  raster's CRS** when the two are in different CRSs, and two rasters in the CRS of one of them.
+  They used to transform both to WGS84, where a raster was the quadrilateral through its four
+  corners. The sides of a raster are curves in longitude and latitude, so results change for
+  geometries near the sides of a raster in a conic, azimuthal or polar projection, and a point
+  inside a raster around a pole is now found. So are the geometries in a projected raster wider
+  than 180 degrees of longitude, such as a Web Mercator raster of the whole world, which was
+  taken for a raster across the antimeridian. Results for a smaller raster in a UTM zone or in
+  Web Mercator change little or not at all. A join on one of these predicates used to return
+  nothing for most of a raster around a pole or wider than 180 degrees, and now returns the
+  geometries in all of it. See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from

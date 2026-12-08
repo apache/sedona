@@ -1506,6 +1506,23 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testPointWithALongitudeAbove180IsNotInARasterWiderThanHalfTheGlobe()
+      throws FactoryException, ParseException {
+    // Web Mercator, 100 degrees west to 100 degrees east and 83 degrees south to 41 degrees north.
+    // The quadrilateral through its four corners in WGS84 is wider than half of all longitudes and
+    // was read as one across the antimeridian, from 100 degrees east to 100 degrees west. A point
+    // on NAD83 with a longitude of 186 degrees is no place of the raster's CRS. It is at 174
+    // degrees west, 74 degrees from the raster, and a join does not look for the raster there.
+    GridCoverage2D wide =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857);
+    Geometry point = geometryOf("POINT (186.25733895388564 17.183439474040288)", 4269);
+    Assert.assertFalse(RasterPredicates.rsIntersects(wide, point));
+    Assert.assertFalse(RasterPredicates.rsContains(wide, point));
+    Assert.assertFalse(WGS84Envelopes.ofRaster(wide).intersects(WGS84Envelopes.ofGeometry(point)));
+  }
+
+  @Test
   public void testPolygonInAnotherCrsIsTransformedIntoTheRastersCrs()
       throws FactoryException, ParseException {
     // EPSG:3413, x from 500000 to 2500000 and y from -3000000 to -1000000.
@@ -1640,6 +1657,69 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testRastersInDifferentCrsAreComparedInTheCrsOfOneOfThem() throws FactoryException {
+    // A square of 2,000 km around the north pole.
+    GridCoverage2D arctic =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413);
+
+    // 40 to 50 degrees east and 84 to 86 degrees north, 349 km inside the raster around the pole.
+    GridCoverage2D northOf84 =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 40, 86, 0.5, -0.1, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(arctic, northOf84));
+    Assert.assertTrue(RasterPredicates.rsIntersects(northOf84, arctic));
+    Assert.assertTrue(RasterPredicates.rsContains(arctic, northOf84));
+    Assert.assertFalse(RasterPredicates.rsContains(northOf84, arctic));
+
+    // UTM zone 33 between 79.7 and 81.5 degrees north, across a side of the raster around the
+    // pole.
+    GridCoverage2D utm33 =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 20, 20, 400000, 9050000, 10000, -10000, 0, 0, 32633);
+    Assert.assertTrue(RasterPredicates.rsIntersects(arctic, utm33));
+    Assert.assertTrue(RasterPredicates.rsIntersects(utm33, arctic));
+    Assert.assertFalse(RasterPredicates.rsContains(arctic, utm33));
+    Assert.assertFalse(RasterPredicates.rsContains(utm33, arctic));
+
+    // UTM zone 10 at 36 degrees north, 4,770 km from the raster around the pole. UTM zone 10 has
+    // no coordinates for that raster, and the raster's CRS has coordinates for this one.
+    GridCoverage2D utm10 =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610);
+    Assert.assertFalse(RasterPredicates.rsIntersects(arctic, utm10));
+    Assert.assertFalse(RasterPredicates.rsIntersects(utm10, arctic));
+
+    // Albers equal area, the conterminous United States.
+    GridCoverage2D albers =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, -2300000, 3200000, 45000, -29000, 0, 0, 5070);
+
+    // One degree around 103.7 degrees west and 48.7 degrees north: 264 km inside the north side
+    // of the Albers raster, and north of the straight line between its two northern corners in
+    // longitude and latitude.
+    GridCoverage2D insideTheNorthSide =
+        RasterConstructors.makeEmptyRaster(1, "d", 10, 10, -104.2, 49.2, 0.1, -0.1, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsIntersects(albers, insideTheNorthSide));
+    Assert.assertTrue(RasterPredicates.rsIntersects(insideTheNorthSide, albers));
+    Assert.assertTrue(RasterPredicates.rsContains(albers, insideTheNorthSide));
+    Assert.assertFalse(RasterPredicates.rsContains(insideTheNorthSide, albers));
+
+    // One degree around 91.6 degrees west and 23.4 degrees north: 189 km south of the Albers
+    // raster, and north of the straight line between its two southern corners.
+    GridCoverage2D southOfIt =
+        RasterConstructors.makeEmptyRaster(1, "d", 10, 10, -92.1, 23.9, 0.1, -0.1, 0, 0, 4326);
+    Assert.assertFalse(RasterPredicates.rsIntersects(albers, southOfIt));
+    Assert.assertFalse(RasterPredicates.rsIntersects(southOfIt, albers));
+
+    // A raster of 30 degrees in longitude and latitude around the UTM zone 10 raster.
+    GridCoverage2D thirtyDegrees =
+        RasterConstructors.makeEmptyRaster(1, "d", 30, 30, -130, 50, 1, -1, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsContains(thirtyDegrees, utm10));
+    Assert.assertTrue(RasterPredicates.rsIntersects(utm10, thirtyDegrees));
+    Assert.assertFalse(RasterPredicates.rsContains(utm10, thirtyDegrees));
+  }
+
+  @Test
   public void testGeometryAcrossTheEdgeOfTheRastersCrs() throws FactoryException, ParseException {
     // A raster of 100 m in Web Mercator, a third of a degree east of the antimeridian, and a
     // polygon in UTM zone 1 around it, from 177.8 degrees east to 175.3 degrees west. Web Mercator
@@ -1730,6 +1810,18 @@ public class RasterPredicatesTest extends RasterTestBase {
     GridCoverage2D west =
         RasterConstructors.makeEmptyRaster(
             1, "d", 100, 100, -21150703.23, 8399737.89, 22263.898, -35337.956, 0, 0, 3857);
+    // Two degrees around 50 degrees north at 175 degrees west, at 175 degrees east and at 165
+    // degrees west, which is east of the mosaics.
+    GridCoverage2D at175West =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, -176, 51, 0.1, -0.1, 0, 0, 4326);
+    GridCoverage2D at175East =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, 174, 51, 0.1, -0.1, 0, 0, 4326);
+    GridCoverage2D at165West =
+        RasterConstructors.makeEmptyRaster(1, "d", 20, 20, -166, 51, 0.1, -0.1, 0, 0, 4326);
+    // 100 km around the place at 175 degrees west in UTM zone 1.
+    GridCoverage2D inUtmZone1 =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 593329, 5590547, 1000, -1000, 0, 0, 32601);
     for (GridCoverage2D mosaic : new GridCoverage2D[] {east, west}) {
       Geometry[] inTheMosaic = {
         geometryOf("POLYGON ((-176 49, -174 49, -174 51, -176 51, -176 49))", 4326),
@@ -1776,6 +1868,15 @@ public class RasterPredicatesTest extends RasterTestBase {
       Geometry intoTheMosaic = geometryOf("LINESTRING (-160 50, -172 50)", 4326);
       Assert.assertTrue(RasterPredicates.rsIntersects(mosaic, intoTheMosaic));
       Assert.assertFalse(RasterPredicates.rsContains(mosaic, intoTheMosaic));
+
+      for (GridCoverage2D inside : new GridCoverage2D[] {at175West, at175East, inUtmZone1}) {
+        Assert.assertTrue(RasterPredicates.rsIntersects(mosaic, inside));
+        Assert.assertTrue(RasterPredicates.rsIntersects(inside, mosaic));
+        Assert.assertTrue(RasterPredicates.rsContains(mosaic, inside));
+        Assert.assertFalse(RasterPredicates.rsContains(inside, mosaic));
+      }
+      Assert.assertFalse(RasterPredicates.rsIntersects(mosaic, at165West));
+      Assert.assertFalse(RasterPredicates.rsIntersects(at165West, mosaic));
     }
   }
 

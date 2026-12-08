@@ -124,17 +124,11 @@ public class RasterPredicates {
   }
 
   public static boolean rsIntersects(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
-    Geometry leftGeometry = geometries.getLeft();
-    Geometry rightGeometry = geometries.getRight();
-    return leftGeometry.intersects(rightGeometry);
+    return compare(left, right, Relation.INTERSECTS);
   }
 
   public static boolean rsContains(GridCoverage2D left, GridCoverage2D right) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
-    Geometry leftGeometry = geometries.getLeft();
-    Geometry rightGeometry = geometries.getRight();
-    return leftGeometry.contains(rightGeometry);
+    return compare(left, right, Relation.CONTAINS);
   }
 
   /**
@@ -361,37 +355,6 @@ public class RasterPredicates {
     return Pair.of(transformedRasterGeometry, transformedQueryWindow);
   }
 
-  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D left, GridCoverage2D right) {
-    Geometry leftGeometry;
-    Geometry rightGeometry;
-    try {
-      leftGeometry = GeometryFunctions.convexHull(left);
-      rightGeometry = GeometryFunctions.convexHull(right);
-    } catch (FactoryException | TransformException e) {
-      throw new RuntimeException("Failed to calculate the convex hull of the raster", e);
-    }
-
-    CoordinateReferenceSystem leftCRS = left.getCoordinateReferenceSystem();
-    if (leftCRS == null || leftCRS instanceof DefaultEngineeringCRS) {
-      leftCRS = DefaultGeographicCRS.WGS84;
-    }
-    CoordinateReferenceSystem rightCRS = right.getCoordinateReferenceSystem();
-    if (rightCRS == null || rightCRS instanceof DefaultEngineeringCRS) {
-      rightCRS = DefaultGeographicCRS.WGS84;
-    }
-
-    if (leftCRS == rightCRS || CRS.equalsIgnoreMetadata(leftCRS, rightCRS)) {
-      return Pair.of(leftGeometry, rightGeometry);
-    }
-
-    // Transform both sides to WGS84, and then return transformed geometries for evaluating
-    // predicates.
-    Geometry transformedLeftGeometry = transformGeometryToWGS84(leftGeometry, leftCRS);
-    Geometry transformedRightGeometry = transformGeometryToWGS84(rightGeometry, rightCRS);
-    return Pair.of(transformedLeftGeometry, transformedRightGeometry);
-  }
-
   /** What a raster is asked about a geometry. */
   private enum Relation {
     INTERSECTS,
@@ -538,6 +501,49 @@ public class RasterPredicates {
     }
   }
 
+  private static boolean compare(GridCoverage2D left, GridCoverage2D right, Relation relation) {
+    Geometry leftFootprint = footprintOf(left);
+    Geometry rightFootprint = footprintOf(right);
+    CoordinateReferenceSystem leftCRS = orWGS84(left.getCoordinateReferenceSystem());
+    CoordinateReferenceSystem rightCRS = orWGS84(right.getCoordinateReferenceSystem());
+    if (leftCRS == rightCRS || CRS.equalsIgnoreMetadata(leftCRS, rightCRS)) {
+      return relation.of(leftFootprint, rightFootprint);
+    }
+
+    // The two are compared in the CRS of one of them, with the footprint of the other as the
+    // geometry. Which one does not depend on which raster is given first: of a CRS in longitude
+    // and latitude and a projected one it is the projected one, and otherwise the one whose name
+    // comes first.
+    boolean isLeftGeographic = leftCRS instanceof GeographicCRS;
+    boolean inTheRight =
+        isLeftGeographic != rightCRS instanceof GeographicCRS
+            ? isLeftGeographic
+            : leftCRS.getName().toString().compareTo(rightCRS.getName().toString()) > 0;
+    for (int attempt = 0; attempt < 2; attempt++, inTheRight = !inTheRight) {
+      // The left raster contains the right one if the right one is within the left one.
+      Boolean answer =
+          inTheRight
+              ? inTheCRSOfTheRaster(
+                  rightFootprint,
+                  right.getCoordinateReferenceSystem(),
+                  leftFootprint,
+                  leftCRS,
+                  relation == Relation.CONTAINS ? Relation.WITHIN : relation)
+              : inTheCRSOfTheRaster(
+                  leftFootprint,
+                  left.getCoordinateReferenceSystem(),
+                  rightFootprint,
+                  rightCRS,
+                  relation);
+      if (answer != null) {
+        return answer;
+      }
+    }
+    return relation.of(
+        toWGS84WithinATurn(withPointsAlongItsSides(leftFootprint), leftCRS),
+        toWGS84WithinATurn(withPointsAlongItsSides(rightFootprint), rightCRS));
+  }
+
   /**
    * Compares a geometry with a raster in the CRS of the raster, see {@link IntoRasterCRS}.
    *
@@ -564,6 +570,24 @@ public class RasterPredicates {
           .compare(geometry, relation, () -> WGS84Envelopes.ofFootprint(footprint, givenRasterCRS));
     } catch (TransformException e) {
       return null;
+    }
+  }
+
+  /**
+   * Whether a raster and a geometry lie in areas of WGS84 that do not intersect. If the area of the
+   * geometry cannot be found, they are not said to be apart.
+   *
+   * @param rasterGeometry the raster's footprint, in the raster's CRS
+   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param queryWindow the geometry
+   */
+  private static boolean isApartInWGS84(
+      Geometry rasterGeometry, CoordinateReferenceSystem rasterCRS, Geometry queryWindow) {
+    try {
+      return !WGS84Envelopes.ofFootprint(rasterGeometry, rasterCRS)
+          .intersects(WGS84Envelopes.ofGeometry(queryWindow));
+    } catch (RuntimeException e) {
+      return false;
     }
   }
 
@@ -674,6 +698,7 @@ public class RasterPredicates {
         || ((Polygon) footprint).getNumInteriorRing() > 0) {
       return null;
     }
+    CoordinateReferenceSystem givenRasterCRS = rasterCRS;
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
     }
@@ -714,6 +739,12 @@ public class RasterPredicates {
             inWGS84 == null
                 ? Location.EXTERIOR
                 : SimplePointInAreaLocator.locate(inWGS84, footprintInWGS84);
+        // The four corners of a raster wider than half of all longitudes are read as a footprint
+        // across the antimeridian there. A point is not in a raster whose area it is outside of,
+        // which is where a join looks for the raster.
+        if (location != Location.EXTERIOR && isApartInWGS84(footprint, givenRasterCRS, point)) {
+          location = Location.EXTERIOR;
+        }
       }
       if (location == Location.EXTERIOR) {
         if (contains) {

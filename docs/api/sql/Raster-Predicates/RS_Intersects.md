@@ -35,7 +35,7 @@ Rules for testing spatial relationship:
 - A projection has coordinates for a part of the globe only: a UTM zone for the longitudes around its central meridian, a Mercator projection for everything but the poles. A part of a geometry that the CRS of the raster has no coordinates for is not in the raster: a raster in a UTM zone intersects a line from it to another continent and does not contain it. Neither is a part that is nowhere on the globe in the CRS of the geometry itself, such as a vertex 100,000 km east of a UTM zone.
 - A raster that itself reaches further than its CRS has coordinates for, such as a raster 2,000 km wide in one UTM zone, is compared with a geometry in WGS84: both sides are transformed there before the relationship test. So is a geometry with a side that cannot be followed in the CRS of the raster. Such a side is not taken to be outside the raster.
 - A geometry in a CRS with a height, such as EPSG:4979, is compared in that CRS without the height.
-- Two rasters in different CRSs are both transformed to WGS84 before the relationship test.
+- Two rasters in different CRSs are compared in the CRS of one of them, and the footprint of the other is transformed into it as a geometry is.
 - A join on this predicate returns the pairs that it is true for as a filter.
 
 Before `v2.0.0`, a raster and a geometry in different CRSs were both transformed to WGS84. A raster was the quadrilateral through its four corners there, which is not its shape when its CRS is far from longitude and latitude: every point inside a raster around a pole was reported as outside it.
