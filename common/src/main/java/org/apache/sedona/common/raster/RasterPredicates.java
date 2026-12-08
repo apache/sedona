@@ -77,7 +77,8 @@ public class RasterPredicates {
    * @return true if the raster intersects the query window
    */
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
-    return intersects(footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry);
+    return compare(
+        footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry, Relation.INTERSECTS);
   }
 
   /**
@@ -85,31 +86,13 @@ public class RasterPredicates {
    * CRS, for a caller that does not test the raster's convex hull.
    *
    * @param rasterFootprint the raster's footprint, in the raster's CRS
-   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param rasterCRS the raster's CRS
    * @param geometry the query window
    * @return true if the footprint intersects the query window
    */
   static boolean intersects(
       Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
-    int srid = geometry.getSRID() <= 0 ? 4326 : geometry.getSRID();
-    if (isCRSMatchesSRID(orWGS84(rasterCRS), srid)) {
-      // Fast path: The CRS of the query window has the same EPSG code as the raster, so we don't
-      // need to decode the CRS of the query window and transform it.
-      return rasterFootprint.intersects(geometry);
-    }
-    Boolean ofPoints = comparePoints(rasterFootprint, rasterCRS, geometry, false);
-    if (ofPoints != null) {
-      return ofPoints;
-    }
-    CoordinateReferenceSystem crs = crsOf(srid);
-    Boolean answer = inTheCRSOfTheRaster(rasterFootprint, rasterCRS, geometry, crs);
-    if (answer != null) {
-      return answer;
-    }
-    return inWGS84(
-        toWGS84WithinATurn(withPointsAlongItsSides(rasterFootprint), orWGS84(rasterCRS)),
-        geometry,
-        crs);
+    return compare(rasterFootprint, rasterCRS, geometry, Relation.INTERSECTS);
   }
 
   /**
@@ -131,21 +114,13 @@ public class RasterPredicates {
   }
 
   public static boolean rsContains(GridCoverage2D raster, Geometry geometry) {
-    Geometry footprint = footprintOf(raster);
-    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
-    Boolean ofPoints = comparePoints(footprint, rasterCRS, geometry, true);
-    if (ofPoints != null) {
-      return ofPoints;
-    }
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(footprint, rasterCRS, geometry);
-    return geometries.getLeft().contains(geometries.getRight());
+    return compare(
+        footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry, Relation.CONTAINS);
   }
 
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
-    Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
-    Geometry rasterGeometry = geometries.getLeft();
-    Geometry queryWindow = geometries.getRight();
-    return rasterGeometry.within(queryWindow);
+    return compare(
+        footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry, Relation.WITHIN);
   }
 
   public static boolean rsIntersects(GridCoverage2D left, GridCoverage2D right) {
@@ -356,12 +331,6 @@ public class RasterPredicates {
   }
 
   private static Pair<Geometry, Geometry> convertCRSIfNeeded(
-      GridCoverage2D raster, Geometry queryWindow) {
-    return convertCRSIfNeeded(
-        footprintOf(raster), raster.getCoordinateReferenceSystem(), queryWindow);
-  }
-
-  private static Pair<Geometry, Geometry> convertCRSIfNeeded(
       Geometry rasterGeometry, CoordinateReferenceSystem rasterCRS, Geometry queryWindow) {
     if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
       rasterCRS = DefaultGeographicCRS.WGS84;
@@ -380,8 +349,7 @@ public class RasterPredicates {
 
     // Raster has a non-authoritative CRS, or the CRS of the raster is different from the
     // CRS of the query window. We'll transform both sides to a common CRS (WGS84) before
-    // testing for relationship. RS_Intersects does not come here, and RS_Contains does not for a
-    // query window made of points, see comparePoints.
+    // testing for relationship. Only RS_Clip comes here, see intersectsInWGS84.
     CoordinateReferenceSystem queryWindowCRS;
     queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
     Geometry transformedQueryWindow = transformGeometryToWGS84(queryWindow, queryWindowCRS);
@@ -424,6 +392,27 @@ public class RasterPredicates {
     return Pair.of(transformedLeftGeometry, transformedRightGeometry);
   }
 
+  /** What a raster is asked about a geometry. */
+  private enum Relation {
+    INTERSECTS,
+    /** The raster contains the geometry. */
+    CONTAINS,
+    /** The raster is within the geometry. */
+    WITHIN;
+
+    /** The answer for a footprint and a geometry in one CRS. */
+    boolean of(Geometry footprint, Geometry geometry) {
+      switch (this) {
+        case INTERSECTS:
+          return footprint.intersects(geometry);
+        case CONTAINS:
+          return footprint.contains(geometry);
+        default:
+          return footprint.within(geometry);
+      }
+    }
+  }
+
   private static CoordinateReferenceSystem orWGS84(CoordinateReferenceSystem crs) {
     return crs == null || crs instanceof DefaultEngineeringCRS ? DefaultGeographicCRS.WGS84 : crs;
   }
@@ -462,24 +451,69 @@ public class RasterPredicates {
   }
 
   /**
+   * @param footprint the footprint of the raster, in its CRS
+   * @param givenRasterCRS the CRS of the raster, or null if it has none
+   */
+  private static boolean compare(
+      Geometry footprint,
+      CoordinateReferenceSystem givenRasterCRS,
+      Geometry geometry,
+      Relation relation) {
+    CoordinateReferenceSystem rasterCRS = orWGS84(givenRasterCRS);
+    int srid = geometry.getSRID() <= 0 ? 4326 : geometry.getSRID();
+    if (isCRSMatchesSRID(rasterCRS, srid)) {
+      // Fast path: The CRS of the query window has the same EPSG code as the raster, so we don't
+      // need to decode the CRS of the query window and transform it.
+      return relation.of(footprint, geometry);
+    }
+    if (relation != Relation.WITHIN) {
+      Boolean ofPoints =
+          comparePoints(footprint, givenRasterCRS, geometry, relation == Relation.CONTAINS);
+      if (ofPoints != null) {
+        return ofPoints;
+      }
+    }
+    CoordinateReferenceSystem crs = crsOf(srid);
+    Boolean answer = inTheCRSOfTheRaster(footprint, givenRasterCRS, geometry, crs, relation);
+    if (answer != null) {
+      return answer;
+    }
+    return inWGS84(
+        relation, toWGS84WithinATurn(withPointsAlongItsSides(footprint), rasterCRS), geometry, crs);
+  }
+
+  /**
    * The answer in WGS84, for what is not decided in the CRS of the raster: a raster that reaches
    * further than its CRS is made for, and a geometry with a side that cannot be drawn there. The
    * geometry is transformed to WGS84, where its sides are straight between its vertices, and a
    * collection is compared part by part.
    */
   private static boolean inWGS84(
-      Geometry footprintInWGS84, Geometry geometry, CoordinateReferenceSystem crs) {
+      Relation relation,
+      Geometry footprintInWGS84,
+      Geometry geometry,
+      CoordinateReferenceSystem crs) {
     if (geometry.getClass() == GeometryCollection.class) {
-      // The raster intersects a collection if it intersects a part of it.
+      // The raster intersects a collection if it intersects a part of it, and so for being within
+      // one. It contains a collection if it contains every part. An empty part is no place, and
+      // changes no answer.
+      boolean ofEveryPart = relation == Relation.CONTAINS;
+      boolean hasAPlace = false;
       for (int i = 0; i < geometry.getNumGeometries(); i++) {
-        if (inWGS84(footprintInWGS84, geometry.getGeometryN(i), crs)) {
-          return true;
+        Geometry part = geometry.getGeometryN(i);
+        if (part.isEmpty()) {
+          continue;
+        }
+        hasAPlace = true;
+        if (inWGS84(relation, footprintInWGS84, part, crs) != ofEveryPart) {
+          return !ofEveryPart;
         }
       }
-      return false;
+      return ofEveryPart && hasAPlace;
     }
-    return footprintInWGS84.intersects(toWGS84WithinATurn(geometry, crs));
+    return relation.of(footprintInWGS84, toWGS84WithinATurn(geometry, crs));
   }
+
   /**
    * A geometry in WGS84, where the predicates compare what is not decided in the CRS of the raster:
    * as {@link #transformGeometryToWGS84} has it, but for a geometry more than a turn of longitude
@@ -519,14 +553,15 @@ public class RasterPredicates {
       Geometry footprint,
       CoordinateReferenceSystem givenRasterCRS,
       Geometry geometry,
-      CoordinateReferenceSystem crs) {
+      CoordinateReferenceSystem crs,
+      Relation relation) {
     if (!(footprint instanceof Polygon) || footprint.getNumPoints() != 5) {
       return null;
     }
     try {
       Coordinate[] ring = ((Polygon) footprint).getExteriorRing().getCoordinates();
       return new IntoRasterCRS(crs, orWGS84(givenRasterCRS), ring)
-          .intersects(geometry, () -> WGS84Envelopes.ofFootprint(footprint, givenRasterCRS));
+          .compare(geometry, relation, () -> WGS84Envelopes.ofFootprint(footprint, givenRasterCRS));
     } catch (TransformException e) {
       return null;
     }
@@ -781,9 +816,11 @@ public class RasterPredicates {
    *
    * <p><b>Side by side.</b> Every side is drawn and compared on its own, and so is every part of
    * it. A raster intersects a geometry if a piece of a side reaches the square, or if a polygon of
-   * the geometry is around the middle of the raster. So the answer is the same whichever way the
-   * vertices of a geometry run, whatever order its parts are in, and whatever it has far from the
-   * raster.
+   * the geometry is around the middle of the raster. It contains a geometry if every piece of every
+   * side is in the square. It is within a geometry if no piece of the boundary of its polygons runs
+   * through the inside of the square, and the middle of the raster is in a polygon. So the answer
+   * is the same whichever way the vertices of a geometry run, whatever order its parts are in, and
+   * whatever it has far from the raster.
    *
    * <p><b>Places.</b> A projection has coordinates for a part of the globe only: UTM zone 10 for
    * the longitudes around 123 degrees west, the Mercator projection for everything but the poles.
@@ -1263,35 +1300,39 @@ public class RasterPredicates {
 
     /**
      * @param geometry a geometry in its own CRS
+     * @param relation what the raster is asked about it
      * @param areaInWGS84 the boxes of WGS84 that a join finds the raster by
      * @return the answer, or null if it is not decided here: for a raster that reaches further than
      *     its own CRS is made for, and for a geometry with a side that cannot be drawn
      */
-    Boolean intersects(Geometry geometry, Supplier<Geometry> areaInWGS84) {
+    Boolean compare(Geometry geometry, Relation relation, Supplier<Geometry> areaInWGS84) {
       if (area == 0) {
         return null;
       }
-      if (geometry.isEmpty()) {
+      if (geometry.isEmpty() || (relation == Relation.WITHIN && geometry.getDimension() < 2)) {
         return false;
       }
-      // A first vertex in the raster tells, before anything is looked for around the raster.
-      Coordinate first = place(geometry.getCoordinate());
-      if (first != null && WELL_INSIDE.covers(first)) {
-        return true;
+      if (relation == Relation.INTERSECTS) {
+        // A first vertex in the raster tells, before anything is looked for around the raster.
+        Coordinate first = place(geometry.getCoordinate());
+        if (first != null && WELL_INSIDE.covers(first)) {
+          return true;
+        }
       }
       Envelope near = neighbourhood();
       if (near == null) {
         if (!isWhereItsCRSIsMadeFor()) {
           // A side that reaches such a raster where its CRS has places tells that the two
           // intersect. The rest of the raster is compared in WGS84.
-          return Boolean.TRUE.equals(new Comparison(null, areaInWGS84).of(geometry))
+          return relation == Relation.INTERSECTS
+                  && Boolean.TRUE.equals(new Comparison(relation, null, areaInWGS84).of(geometry))
               ? Boolean.TRUE
               : null;
         }
       } else if (!near.intersects(geometry.getEnvelopeInternal())) {
         return false;
       }
-      return new Comparison(near, areaInWGS84).of(geometry);
+      return new Comparison(relation, near, areaInWGS84).of(geometry);
     }
 
     private static boolean isInside(Coordinate inFrame) {
@@ -1335,10 +1376,12 @@ public class RasterPredicates {
      * <p>A part of a side tells one of three things. It is in the raster, or on its sides. It is
      * outside the raster: outside the footprint, or no place of the raster's CRS. Or it is not
      * decided: it could not be found out which, see {@link #undecided}. The answer for the geometry
-     * is what its parts tell together, whatever order they come in. A part in the raster settles it
-     * and ends the comparison. Otherwise, if a part is not decided, neither is the geometry.
+     * is what its parts tell together, whatever order they come in. A part that settles it ends the
+     * comparison: one in the raster for whether the two intersect, one outside it for whether the
+     * raster contains the geometry. Otherwise, if a part is not decided, neither is the geometry.
      */
     private final class Comparison {
+      private final Relation relation;
       /** Where a side is near the raster, in the CRS of the geometry, or null. */
       private final Envelope near;
       /** Whether the footprint is not drawn in the CRS of the geometry. */
@@ -1358,6 +1401,8 @@ public class RasterPredicates {
       private Boolean answer;
       /** Whether a part of a side is not decided. */
       private boolean isUndecided;
+      /** Whether a point of the geometry is inside the footprint, and not on its sides alone. */
+      private boolean isInsideSomewhere;
 
       /** How many parts the side that is being drawn has been cut into. */
       private int pieces;
@@ -1373,7 +1418,8 @@ public class RasterPredicates {
       private Coordinate lastInFrameA;
       private Coordinate lastInFrameB;
 
-      Comparison(Envelope near, Supplier<Geometry> areaInWGS84) {
+      Comparison(Relation relation, Envelope near, Supplier<Geometry> areaInWGS84) {
+        this.relation = relation;
         this.hasNoNeighbourhood = near == null;
         this.near = near != null ? near : isLongitudeLatitude ? longitudesAndLatitudes : null;
         this.areaInWGS84 = areaInWGS84;
@@ -1389,9 +1435,21 @@ public class RasterPredicates {
         if (isUndecided) {
           return null;
         }
-        // No side reaches the raster, so the raster is all inside a polygon or all outside.
-        return geometry.getDimension() == 2
-            && (isIn(geometry, 0.5, 0.5) || (mayBeAtTheEdge() && isInBesideACorner(geometry)));
+        switch (relation) {
+          case INTERSECTS:
+            // No side reaches the raster, so the raster is all inside a polygon or all outside.
+            return geometry.getDimension() == 2
+                && (isIn(geometry, 0.5, 0.5)
+                    || (mayBeAtTheEdge() && isInBesideItsCorners(geometry, false)));
+          case CONTAINS:
+            // Every side is in the raster. A line along a side of the raster alone is not in it.
+            return isInsideSomewhere || geometry.getDimension() == 2;
+          default:
+            // No side runs through the raster.
+            return mayBeAtTheEdge()
+                ? isInBesideItsCorners(geometry, true)
+                : isIn(geometry, 0.5, 0.5);
+        }
       }
 
       /**
@@ -1405,17 +1463,21 @@ public class RasterPredicates {
         return near == longitudesAndLatitudes;
       }
 
-      /** Whether the raster is in a polygon of the geometry beside one of its corners. */
-      private boolean isInBesideACorner(Geometry geometry) {
+      /**
+       * Whether the raster is in a polygon of the geometry beside its corners.
+       *
+       * @param all whether beside all four of them, and otherwise beside one
+       */
+      private boolean isInBesideItsCorners(Geometry geometry, boolean all) {
         double low = BESIDE_A_CORNER;
         double high = 1 - BESIDE_A_CORNER;
         for (double[] corner :
             new double[][] {{low, low}, {high, low}, {high, high}, {low, high}}) {
-          if (isIn(geometry, corner[0], corner[1])) {
-            return true;
+          if (isIn(geometry, corner[0], corner[1]) != all) {
+            return !all;
           }
         }
-        return false;
+        return all;
       }
 
       /**
@@ -1466,6 +1528,10 @@ public class RasterPredicates {
           }
           return false;
         }
+        // A raster is within polygons alone.
+        if (relation == Relation.WITHIN) {
+          return false;
+        }
         if (geometry instanceof LineString) {
           return sides(((LineString) geometry).getCoordinateSequence());
         }
@@ -1488,13 +1554,21 @@ public class RasterPredicates {
        * @return whether the answer is settled
        */
       private boolean side(Coordinate start, Coordinate end) {
+        // The raster is not outside a polygon across a side of it that is on the antimeridian or
+        // at a pole: the polygon may go on there, see mayBeAtTheEdge.
+        if (relation == Relation.WITHIN
+            && isLongitudeLatitude
+            && ((start.x == end.x && Math.abs(start.x) == turnOfLongitude / 2)
+                || (start.y == end.y && Math.abs(start.y) == turnOfLongitude / 4))) {
+          return false;
+        }
         // A side is cut the same way whichever way it runs.
         Coordinate a = start.compareTo(end) <= 0 ? start : end;
         Coordinate b = a == start ? end : start;
         if (near != null) {
           // Only the part of it near the raster.
           double[] part = clip(a, b, near);
-          if (part == null) {
+          if (part == null || (relation == Relation.CONTAINS && (part[0] > 0 || part[1] < 1))) {
             return outside();
           }
           Coordinate from = part[0] > 0 ? between(a, b, part[0]) : a;
@@ -1522,6 +1596,9 @@ public class RasterPredicates {
        * @return whether the answer is settled
        */
       private boolean outside() {
+        if (relation == Relation.CONTAINS) {
+          answer = false;
+        }
         return answer != null;
       }
 
@@ -1565,6 +1642,10 @@ public class RasterPredicates {
        */
       private boolean draw(
           Coordinate a, Coordinate inFrameA, Coordinate b, Coordinate inFrameB, int halvings) {
+        if (relation == Relation.CONTAINS && (inFrameA == null || inFrameB == null)) {
+          // A point of the geometry that is no place of the raster's CRS is not in the raster.
+          return outside();
+        }
         if (++pieces > MAX_PIECES) {
           return undecided();
         }
@@ -1731,8 +1812,26 @@ public class RasterPredicates {
       private boolean piece(Coordinate a, Coordinate b) {
         a = onTheSides(a);
         b = onTheSides(b);
-        if (square.intersects(a, b)) {
-          answer = true;
+        switch (relation) {
+          case INTERSECTS:
+            if (square.intersects(a, b)) {
+              answer = true;
+            }
+            break;
+          case CONTAINS:
+            if (!SQUARE.covers(a) || !SQUARE.covers(b)) {
+              answer = false;
+            } else if (!isInsideSomewhere) {
+              isInsideSomewhere = isInside(a) || isInside(b) || isInside(between(a, b, 0.5));
+            }
+            break;
+          default:
+            // The raster is not within a polygon whose boundary runs through the inside of it.
+            double[] inTheSquare = clip(a, b, SQUARE);
+            if (inTheSquare != null
+                && isInside(between(a, b, (inTheSquare[0] + inTheSquare[1]) / 2))) {
+              answer = false;
+            }
         }
         return answer != null;
       }

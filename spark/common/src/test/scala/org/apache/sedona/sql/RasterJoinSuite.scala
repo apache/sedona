@@ -447,7 +447,8 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
   describe("tiles that end at the antimeridian") {
     // The last and the first tile of a row of zoom level 4, which end at the antimeridian in the
     // east and in the west, and points and lines on it under both of its longitudes, 180 and -180
-    // degrees. Each of them is on a side of both tiles, as a filter and as a join condition.
+    // degrees. Each of them is on a side of both tiles, as a filter and as a join condition, and
+    // neither tile contains it.
     it("geometries on the antimeridian, as a filter and as a join condition") {
       import sparkSession.implicits._
       val half = 20037508.342789244
@@ -477,6 +478,10 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
             s"SELECT id FROM tiles_at_the_antimeridian WHERE RS_Intersects(rast, $geometry)")) ===
             Seq(0, 1),
           wkt)
+        assert(
+          ids(sparkSession.sql(
+            s"SELECT id FROM tiles_at_the_antimeridian WHERE RS_Contains(rast, $geometry)")).isEmpty,
+          wkt)
       }
       val everyPair = for (tile <- 0 to 1; geometry <- onIt.indices) yield (tile, geometry)
       for (hint <- Seq("", "/*+ BROADCAST(t) */", "/*+ BROADCAST(g) */")) {
@@ -485,6 +490,10 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
             "ON RS_Intersects(t.rast, g.geom)")
         assert(isUsingOptimizedSpatialJoin(intersecting), hint)
         assert(pairs(intersecting) === everyPair, hint)
+        val containing = sparkSession.sql(
+          s"SELECT $hint t.id, g.id FROM tiles_at_the_antimeridian t JOIN on_the_antimeridian g " +
+            "ON RS_Contains(t.rast, g.geom)")
+        assert(pairs(containing).isEmpty, hint)
       }
     }
   }
