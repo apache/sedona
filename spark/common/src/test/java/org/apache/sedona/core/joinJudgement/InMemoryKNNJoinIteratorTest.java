@@ -44,14 +44,20 @@ public class InMemoryKNNJoinIteratorTest {
 
   /** The sorted ids of the neighbors of a query at the origin. */
   private List<Integer> neighbors(List<Geometry> objects, int k, boolean includeTies) {
-    STRtree index = new STRtree();
+    return neighbors(point(0, 0, 0), objects, k, includeTies);
+  }
+
+  /** The sorted ids of the neighbors of the query. */
+  private List<Integer> neighbors(
+      Geometry query, List<Geometry> objects, int k, boolean includeTies) {
+    STRtree index = new STRtree(4);
     for (Geometry object : objects) {
       index.insert(object.getEnvelopeInternal(), object);
     }
     index.build();
     InMemoryKNNJoinIterator<Geometry, Geometry> iterator =
         new InMemoryKNNJoinIterator<>(
-            Collections.singletonList(point(0, 0, 0)).iterator(),
+            Collections.singletonList(query).iterator(),
             index,
             k,
             includeTies,
@@ -60,6 +66,28 @@ public class InMemoryKNNJoinIteratorTest {
     List<Integer> ids = new ArrayList<>();
     while (iterator.hasNext()) {
       ids.add((Integer) iterator.next().getValue().getUserData());
+    }
+    Collections.sort(ids);
+    return ids;
+  }
+
+  /**
+   * The sorted ids of the k nearest objects and the objects as far as the k-th, from the distance
+   * to every object.
+   */
+  private List<Integer> nearestWithTies(Geometry query, List<Geometry> objects, int k) {
+    double[] distances = new double[objects.size()];
+    for (int i = 0; i < distances.length; i++) {
+      distances[i] = objects.get(i).distance(query);
+    }
+    double[] ascending = distances.clone();
+    Arrays.sort(ascending);
+    double kthDistance = ascending[Math.min(k, ascending.length) - 1];
+    List<Integer> ids = new ArrayList<>();
+    for (int i = 0; i < distances.length; i++) {
+      if (distances[i] <= kthDistance) {
+        ids.add((Integer) objects.get(i).getUserData());
+      }
     }
     Collections.sort(ids);
     return ids;
@@ -97,5 +125,61 @@ public class InMemoryKNNJoinIteratorTest {
 
     assertEquals(Arrays.asList(1, 2, 3), neighbors(objects, 4, true));
     assertEquals(Arrays.asList(1, 2, 3), neighbors(objects, Integer.MAX_VALUE, true));
+  }
+
+  /**
+   * The query is 2.0 from object 1, in line with it, and nearer to object 2. The query's x less the
+   * distance is 0.7000000000000002, not the 0.7 of object 1, so a search of the box within the
+   * distance of the second neighbor does not reach it.
+   */
+  @Test
+  public void testReturnsTheKthNeighborWhenTheBoxOfItsDistanceRoundsShortOfIt() {
+    List<Geometry> objects = Arrays.asList(point(1, 0.7, 1.1), point(2, 3.3, 2.9));
+    assertEquals(Arrays.asList(1, 2), neighbors(point(0, 2.7, 1.1), objects, 2, true));
+  }
+
+  /**
+   * Objects 1 and 2 are both 2.3 from the query, one to the west and one to the south. The box
+   * within that distance does not reach object 2: 1 - 2.3 is -1.2999999999999998.
+   */
+  @Test
+  public void testReturnsATieWhenTheBoxOfItsDistanceRoundsShortOfIt() {
+    List<Geometry> objects = Arrays.asList(point(1, -1.3, 1), point(2, 1, -1.3), point(3, 4, 4));
+    assertEquals(Arrays.asList(1, 2), neighbors(point(0, 1, 1), objects, 1, true));
+  }
+
+  /**
+   * Queries on a grid of tenths, against objects at decimal coordinates around them: two objects,
+   * and a ring of objects in line with the queries. The neighbors with ties are the ones that the
+   * distances to every object give.
+   */
+  @Test
+  public void testFindsTheNeighborsThatTheDistanceToEveryObjectGives() {
+    List<Geometry> two = Arrays.asList(point(1, 0.7, 1.1), point(2, 3.3, 2.9));
+    List<Geometry> ring = new ArrayList<>();
+    for (int i = 0; i <= 40; i++) {
+      ring.add(point(ring.size() + 1, i / 10.0, -1.3));
+      ring.add(point(ring.size() + 1, i / 10.0, 5.2));
+    }
+    for (int j = 0; j < 40; j++) {
+      ring.add(point(ring.size() + 1, -1.3, j / 10.0));
+      ring.add(point(ring.size() + 1, 5.2, j / 10.0));
+    }
+    List<String> wrong = new ArrayList<>();
+    for (List<Geometry> objects : Arrays.asList(two, ring)) {
+      for (int k = 1; k <= 3; k++) {
+        for (int i = 0; i <= 40; i++) {
+          for (int j = 0; j < 40; j++) {
+            Geometry query = point(0, i / 10.0, j / 10.0);
+            List<Integer> expected = nearestWithTies(query, objects, k);
+            List<Integer> actual = neighbors(query, objects, k, true);
+            if (!expected.equals(actual)) {
+              wrong.add(query.toText() + " k=" + k + ": " + actual + " instead of " + expected);
+            }
+          }
+        }
+      }
+    }
+    assertEquals(Collections.emptyList(), wrong);
   }
 }

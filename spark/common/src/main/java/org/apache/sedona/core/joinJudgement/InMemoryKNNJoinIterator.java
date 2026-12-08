@@ -19,9 +19,12 @@
 package org.apache.sedona.core.joinJudgement;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.Iterator;
 import java.util.List;
 import java.util.NoSuchElementException;
+import java.util.Set;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.core.knnJudgement.EuclideanItemDistance;
 import org.apache.sedona.core.wrapper.UniqueGeometry;
@@ -44,6 +47,10 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
 
   private final LongAccumulator streamCount;
   private final LongAccumulator resultCount;
+
+  // How much the box of the search for ties is widened, relative to its largest coordinate. The
+  // rounding of a distance and of the box is a few units in the last place, about 1e-16 of it.
+  private static final double ROUNDING_MARGIN = 1e-9;
 
   private final List<Pair<T, U>> currentResults = new ArrayList<>();
   private int currentResultIndex = 0;
@@ -126,7 +133,7 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
    * k-th of them.
    *
    * <p>The search of the index gives the k nearest objects, and with them the distance of the k-th.
-   * Every object within this distance is then read from the index. Objects of equal geometries are
+   * The objects within this distance are then read from the index. Objects of equal geometries are
    * different rows, and each of them is returned.
    */
   private Object[] nearestNeighborsWithTies(Geometry queryGeom) {
@@ -142,16 +149,26 @@ public class InMemoryKNNJoinIterator<T extends Geometry, U extends Geometry>
       kthDistance = Math.max(kthDistance, distanceToQuery(neighbor, query));
     }
 
+    // The box within the distance is rounded, and can stop short of an object at that distance:
+    // 2.7 - 2.0 is 0.7000000000000002, not 0.7. The k nearest are kept as the search found them,
+    // and the box is widened by far more than the rounding, so that it reaches every tie.
+    // Objects in the wider box that are farther are left out below.
     Envelope range = queryGeom.getEnvelopeInternal();
     range.expandBy(kthDistance);
-    List<Object> withTies = new ArrayList<>();
+    double magnitude =
+        Math.max(
+            Math.max(Math.abs(range.getMinX()), Math.abs(range.getMaxX())),
+            Math.max(Math.abs(range.getMinY()), Math.abs(range.getMaxY())));
+    range.expandBy(magnitude * ROUNDING_MARGIN);
+
+    Set<Object> withTies = Collections.newSetFromMap(new IdentityHashMap<>());
+    Collections.addAll(withTies, nearest);
     for (Object candidate : strTree.query(range)) {
       if (distanceToQuery(candidate, query) <= kthDistance) {
         withTies.add(candidate);
       }
     }
-    // Nothing is within a distance that is not a number
-    return withTies.isEmpty() ? nearest : withTies.toArray();
+    return withTies.toArray();
   }
 
   /** The distance that the nearest neighbor search of the index ranks the object by. */

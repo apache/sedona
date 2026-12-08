@@ -618,6 +618,21 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         }
       }
 
+      it(s"KNN Join include_tie_breakers finds neighbors past a rounded box: $strategy") {
+        // The box within the distance of the k-th neighbor, rounded, does not reach it: the x of
+        // query 0 less 2.0 is 0.7000000000000002, not 0.7, and 1 - 2.3 is -1.2999999999999998.
+        withKnnPointInputs(
+          queries = "(0, 2.7D, 1.1D)",
+          objects = "(1, 0.7D, 1.1D), (2, 3.3D, 2.9D)") {
+          knnPointPairs(hint, expectedPlan, "2, true") should be(Seq((0, 1), (0, 2)))
+        }
+        withKnnPointInputs(
+          queries = "(0, 1.0D, 1.0D)",
+          objects = "(1, -1.3D, 1.0D), (2, 1.0D, -1.3D), (3, 4.0D, 4.0D)") {
+          knnPointPairs(hint, expectedPlan, "1, true") should be(Seq((0, 1), (0, 2)))
+        }
+      }
+
       it(s"KNN Join include_tie_breakers returns every tie of a grid: $strategy") {
         // A grid of one degree cells, joined with itself. The nearest object is the query's own
         // point, and the next ones are its neighbors in the four directions, all one degree away.
