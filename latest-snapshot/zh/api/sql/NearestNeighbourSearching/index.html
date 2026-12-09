@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2729,6 +2728,17 @@
   
     <nav class="md-nav" aria-label="ST_KNN">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        并列
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#st_knn-on-geography" class="md-nav__link">
@@ -5749,6 +5759,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        并列
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#st_knn-on-geography" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5871,27 +5892,40 @@
 <p>Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理空间数据进行最近邻搜索。该方法基于地理临近性识别给定空间点或区域的 k 个最近邻，通常使用空间坐标以及合适的距离度量（如欧氏距离或大圆距离）。</p>
 <h2 id="st_knn">ST_KNN<a class="headerlink" href="#st_knn" title="Permanent link">&para;</a></h2>
 <p>简介：用于在空间数据集中查找一个点或区域的 k 个最近邻的连接操作。</p>
-<p>格式：<code>ST_KNN(R: Table, S: Table, k: Integer)</code></p>
-<p>其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。</p>
+<p>格式：</p>
+<p><code>ST_KNN(R: Table, S: Table, k: Integer)</code></p>
+<p><code>ST_KNN(R: Table, S: Table, k: Integer, include_tie_breakers: Boolean)</code></p>
+<p>其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。include_tie_breakers 是一个布尔值，决定是否返回并列的结果，详见<a href="#ties">并列</a>。</p>
 <p>邻居按平面距离排序，单位与坐标的单位相同。这适用于投影坐标参考系中的数据。</p>
 <p>如果要按球面上以米为单位的距离排序，请使用 Geography 类型。经纬度数据应当用这种方式连接。详见 <a href="#st_knn-on-geography">Geography 上的 ST_KNN</a>，其中也给出了<a href="#st_knn-geometry-as-geography">经纬度 geometry 列</a>的示例。</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>在 <code>v2.0.0</code> 之前，<code>ST_KNN</code> 有第四个参数 <code>use_spheroid</code>。该参数已被移除，详见 <a href="../../../setup/migration-2.0/#st_knn-use_spheroid">迁移到 Sedona 2.0</a>。</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>在 <code>v2.0.0</code> 之前，<code>ST_KNN</code> 的第四个参数是 <code>use_spheroid</code>。该参数已被移除，现在第四个参数是 <code>include_tie_breakers</code>。仍然为 <code>use_spheroid</code> 传入 <code>true</code> 或 <code>false</code> 的查询不会报错，但含义已经不同。详见 <a href="../../../setup/migration-2.0/#st_knn-use_spheroid">迁移到 Sedona 2.0</a>。</p>
 </div>
 <p>查询侧表包含用于在对象侧表中查找 k 近邻的几何对象。</p>
 <p>两个几何对象之间的距离就是 <a href="../Measurement-Functions/ST_Distance/">ST_Distance</a> 返回的距离。对于线和面，它是两者之间的最短距离；两者相交时为零。</p>
-<p>当距离上出现并列时，只有在下面的 sedona 配置被设置为 true 时，结果才会包含所有并列的几何对象：</p>
 <p><strong>关于内连接的说明：</strong></p>
 <ul>
 <li><code>ST_KNN</code> 连接仅支持 left inner join。</li>
 <li>它只返回那些至少存在一个在 k 近邻范围内的匹配邻居的对。</li>
 <li>如果某个查询点没有有效邻居（例如 k 设得太大），它会被从结果中排除。</li>
 </ul>
+<h3 id="ties">并列<a class="headerlink" href="#ties" title="Permanent link">&para;</a></h3>
+<p>可能有多个对象与查询几何对象的距离恰好等于它到第 k 个最近邻的距离。默认情况下，连接返回 <code>k</code> 个邻居，不包含其余并列的对象。当 <code>include_tie_breakers</code> 为 <code>true</code> 时，结果包含所有并列的对象，因此一个查询几何对象的邻居可能多于 <code>k</code> 个。当它为 <code>false</code> 时，结果最多包含 <code>k</code> 个邻居。</p>
+<p>两个对象并列，是指按照用于对邻居排序的距离，它们到查询几何对象的距离相等：geometry 使用平面距离，geography 使用球面距离。几何相同的不同行是不同的对象，结果会包含其中的每一行。</p>
+<p>SQL 示例：</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">queries</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">objects</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">queries</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="n">objects</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">)</span>
+</code></pre></div>
+<p><code>include_tie_breakers</code> 必须是常量 <code>true</code> 或 <code>false</code>。该参数自 <code>v2.0.0</code> 起可用。</p>
+<p>调用 <code>ST_KNN</code> 时如果没有给出 <code>include_tie_breakers</code>，则由下面的 sedona 配置决定。该配置在未设置时为 <code>false</code>：</p>
 <div class="highlight"><pre><span></span><code>spark.sedona.join.knn.includeTieBreakers=true
 </code></pre></div>
 <h3 id="st_knn-on-geography">Geography 上的 ST_KNN<a class="headerlink" href="#st_knn-on-geography" title="Permanent link">&para;</a></h3>
-<p>格式：<code>ST_KNN(R: Geography, S: Geography, k: Integer)</code></p>
+<p>格式：</p>
+<p><code>ST_KNN(R: Geography, S: Geography, k: Integer)</code></p>
+<p><code>ST_KNN(R: Geography, S: Geography, k: Integer, include_tie_breakers: Boolean)</code></p>
 <p>起始版本：<code>v2.0.0</code></p>
 <p><code>ST_KNN</code> 也接受 <a href="../geography/Geography-Functions/">Geography</a> 列。与上文相同，R 是查询侧，S 是对象侧。每一条查询行会与距离它最近的 <code>k</code> 条对象行连接。</p>
 <p>邻居按 <a href="../geography/Geography-Functions/ST_Distance/">ST_Distance</a> 对两个 geography 返回的距离排序，即两者在球面上的最短距离，单位为米。由此带来两点不同：</p>
@@ -5901,7 +5935,7 @@
 </ul>
 <p>两个参数都必须是 geography。经纬度 geometry 列不需要另存一份：在连接条件中用 <a href="../geography/Geography-Constructors/ST_GeomToGeography/">ST_GeomToGeography</a> 转换即可，见<a href="#st_knn-geometry-as-geography">经纬度 geometry 列</a>。把 geography 与 geometry 连接时也用同样的转换。</p>
 <p>Geography 上的 <code>ST_KNN</code> 连接以广播连接的方式执行，因此其中一侧必须能放入内存。两侧都可以被广播。请给较小的一侧加上广播提示，或者把 <code>sedona.join.autoBroadcastJoinThreshold</code> 设置得足够大，让 Sedona 自动广播它。如果两侧都没有被广播，查询规划会报错。仅支持内连接。</p>
-<p>本页的其他规则同样适用于 geography：NULL 和空的 geography 会被跳过；只有当 <code>spark.sedona.join.knn.includeTieBreakers</code> 为 <code>true</code> 时才返回并列的结果；<code>ON</code> 中经优化后仍保留在连接条件里的其他谓词作用于 <code>ST_KNN</code> 已选出的邻居。</p>
+<p>本页的其他规则同样适用于 geography：NULL 和空的 geography 会被跳过；只有当 <code>include_tie_breakers</code> 为 <code>true</code>，或者没有给出该参数且 <code>spark.sedona.join.knn.includeTieBreakers</code> 为 <code>true</code> 时，才返回<a href="#ties">并列</a>的结果；<code>ON</code> 中经优化后仍保留在连接条件里的其他谓词作用于 <code>ST_KNN</code> 已选出的邻居。</p>
 <p>SQL 示例：</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="cm">/*+ BROADCAST(a) */</span>
 <span class="w">    </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">station</span><span class="p">,</span>
@@ -6088,7 +6122,7 @@ SELECT * FROM knnResult WHERE condition;
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月7日 22:19:07 UTC">2026年12月7日 22:19:07</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月8日 22:46:08 UTC">2026年12月8日 22:46:08</span>
   </span>
 
     

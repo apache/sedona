@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec</title>
@@ -285,7 +284,7 @@
         <span class="kind">case class</span>
       </span>
       <span class="symbol">
-        <span class="name">BroadcastGeographyKNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="queryShape">queryShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="objectShape">objectShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="broadcastSide">broadcastSide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="querySide">querySide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <a href="../../execution/SedonaBinaryExecNode.html" class="extype" name="org.apache.spark.sql.sedona_sql.execution.SedonaBinaryExecNode">SedonaBinaryExecNode</a> with <span class="extype" name="org.apache.spark.internal.Logging">Logging</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+        <span class="name">BroadcastGeographyKNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="queryShape">queryShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="objectShape">objectShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="broadcastSide">broadcastSide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="querySide">querySide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>, <span name="includeTieBreakers">includeTieBreakers: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Boolean">Boolean</span>] = <span class="symbol">None</span></span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <a href="../../execution/SedonaBinaryExecNode.html" class="extype" name="org.apache.spark.sql.sedona_sql.execution.SedonaBinaryExecNode">SedonaBinaryExecNode</a> with <span class="extype" name="org.apache.spark.internal.Logging">Logging</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       </h4>
 
@@ -301,7 +300,10 @@ broadcast. Each query row is joined with its k nearest object rows, ranked by th
   the side of the join that is broadcast</p></dd><dt class="param">querySide</dt><dd class="cmt"><p>
   the side of the join that <code>queryShape</code> comes from</p></dd><dt class="param">k</dt><dd class="cmt"><p>
   the number of neighbours per query row</p></dd><dt class="param">extraCondition</dt><dd class="cmt"><p>
-  the rest of the join condition, applied to the k nearest neighbours that were found</p></dd></dl><div class="toggleContainer block">
+  the rest of the join condition, applied to the k nearest neighbours that were found</p></dd><dt class="param">includeTieBreakers</dt><dd class="cmt"><p>
+  the include_tie_breakers argument of ST_KNN: whether to also return the objects as near as
+  the k-th nearest one. None follows the spark.sedona.join.knn.includeTieBreakers setting of
+  the session that runs the join.</p></dd></dl><div class="toggleContainer block">
           <span class="toggle">
             Linear Supertypes
           </span>
@@ -352,9 +354,9 @@ broadcast. Each query row is joined with its k nearest object rows, ranked by th
         <div id="constructors" class="members">
               <h3>Instance Constructors</h3>
               <ol><li name="org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec#&lt;init&gt;" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,queryShape:org.apache.spark.sql.catalyst.expressions.Expression,objectShape:org.apache.spark.sql.catalyst.expressions.Expression,broadcastSide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,querySide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,k:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec"></a><a id="&lt;init&gt;:BroadcastGeographyKNNJoinExec"></a>
+      <a id="&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,queryShape:org.apache.spark.sql.catalyst.expressions.Expression,objectShape:org.apache.spark.sql.catalyst.expressions.Expression,broadcastSide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,querySide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,k:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression],includeTieBreakers:Option[Boolean]):org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec"></a><a id="&lt;init&gt;:BroadcastGeographyKNNJoinExec"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/BroadcastGeographyKNNJoinExec.html#&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,queryShape:org.apache.spark.sql.catalyst.expressions.Expression,objectShape:org.apache.spark.sql.catalyst.expressions.Expression,broadcastSide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,querySide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,k:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression]):org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/BroadcastGeographyKNNJoinExec.html#&lt;init&gt;(left:org.apache.spark.sql.execution.SparkPlan,right:org.apache.spark.sql.execution.SparkPlan,queryShape:org.apache.spark.sql.catalyst.expressions.Expression,objectShape:org.apache.spark.sql.catalyst.expressions.Expression,broadcastSide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,querySide:org.apache.spark.sql.sedona_sql.strategy.join.JoinSide,k:org.apache.spark.sql.catalyst.expressions.Expression,extraCondition:Option[org.apache.spark.sql.catalyst.expressions.Expression],includeTieBreakers:Option[Boolean]):org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -363,7 +365,7 @@ broadcast. Each query row is joined with its k nearest object rows, ranked by th
         <span class="kind">new</span>
       </span>
       <span class="symbol">
-        <span class="name">BroadcastGeographyKNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="queryShape">queryShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="objectShape">objectShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="broadcastSide">broadcastSide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="querySide">querySide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>)</span>
+        <span class="name">BroadcastGeographyKNNJoinExec</span><span class="params">(<span name="left">left: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="right">right: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="queryShape">queryShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="objectShape">objectShape: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="broadcastSide">broadcastSide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="querySide">querySide: <a href="JoinSide.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinSide">JoinSide</a></span>, <span name="k">k: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="extraCondition">extraCondition: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span>] = <span class="symbol">None</span></span>, <span name="includeTieBreakers">includeTieBreakers: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Boolean">Boolean</span>] = <span class="symbol">None</span></span>)</span>
       </span>
       
       <p class="shortcomment cmt"></p><div class="fullcomment"><div class="comment cmt"></div><dl class="paramcmts block"><dt class="param">queryShape</dt><dd class="cmt"><p>
@@ -372,7 +374,10 @@ broadcast. Each query row is joined with its k nearest object rows, ranked by th
   the side of the join that is broadcast</p></dd><dt class="param">querySide</dt><dd class="cmt"><p>
   the side of the join that <code>queryShape</code> comes from</p></dd><dt class="param">k</dt><dd class="cmt"><p>
   the number of neighbours per query row</p></dd><dt class="param">extraCondition</dt><dd class="cmt"><p>
-  the rest of the join condition, applied to the k nearest neighbours that were found</p></dd></dl></div>
+  the rest of the join condition, applied to the k nearest neighbours that were found</p></dd><dt class="param">includeTieBreakers</dt><dd class="cmt"><p>
+  the include_tie_breakers argument of ST_KNN: whether to also return the objects as near as
+  the k-th nearest one. None follows the spark.sedona.join.knn.includeTieBreakers setting of
+  the session that runs the join.</p></dd></dl></div>
     </li></ol>
             </div>
 
@@ -1290,6 +1295,22 @@ broadcast. Each query row is joined with its k nearest object rows, ranked by th
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>SparkPlan</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.BroadcastGeographyKNNJoinExec#includeTieBreakers" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="includeTieBreakers:Option[Boolean]"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/BroadcastGeographyKNNJoinExec.html#includeTieBreakers:Option[Boolean]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">includeTieBreakers</span><span class="result">: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Boolean">Boolean</span>]</span>
+      </span>
+      
+      
     </li><li name="org.apache.spark.internal.Logging#initializeLogIfNecessary" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="initializeLogIfNecessary(isInterpreter:Boolean,silent:Boolean):Boolean"></a><a id="initializeLogIfNecessary(Boolean,Boolean):Boolean"></a>
       <span class="permalink">

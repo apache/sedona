@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2729,6 +2728,17 @@
   
     <nav class="md-nav" aria-label="ST_KNN">
       <ul class="md-nav__list">
+        
+          <li class="md-nav__item">
+  <a href="#ties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ties
+      
+    </span>
+  </a>
+  
+</li>
         
           <li class="md-nav__item">
   <a href="#st_knn-on-geography" class="md-nav__link">
@@ -5749,6 +5759,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#ties" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Ties
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#st_knn-on-geography" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5871,28 +5892,41 @@
 <p>Sedona supports nearest-neighbour searching on geospatial data by providing a geospatial k-Nearest Neighbors (kNN) join method. This method involves identifying the k-nearest neighbors for a given spatial point or region based on geographic proximity, typically using spatial coordinates and a suitable distance metric like Euclidean or great-circle distance.</p>
 <h2 id="st_knn">ST_KNN<a class="headerlink" href="#st_knn" title="Permanent link">&para;</a></h2>
 <p>Introduction: join operation to find the k-nearest neighbors of a point or region in a spatial dataset.</p>
-<p>Format: <code>ST_KNN(R: Table, S: Table, k: Integer)</code></p>
-<p>Where R is the queries side table and S is the object side table, K is the number of neighbors.</p>
+<p>Format:</p>
+<p><code>ST_KNN(R: Table, S: Table, k: Integer)</code></p>
+<p><code>ST_KNN(R: Table, S: Table, k: Integer, include_tie_breakers: Boolean)</code></p>
+<p>Where R is the queries side table and S is the object side table, K is the number of neighbors. include_tie_breakers is a boolean value that determines whether ties are returned, as described under <a href="#ties">Ties</a>.</p>
 <p>Neighbors are ranked by their distance in the plane, in the units of the coordinates. This fits data in a projected coordinate reference system.</p>
 <p>To rank neighbors by their distance on the sphere, in meters, use the Geography type. This is the way to join data in longitude and latitude. See <a href="#st_knn-on-geography">ST_KNN on Geography</a>, which also has an example for <a href="#st_knn-geometry-as-geography">geometry columns in longitude and latitude</a>.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Before <code>v2.0.0</code>, <code>ST_KNN</code> took a fourth argument, <code>use_spheroid</code>. It is removed. See <a href="../../../setup/migration-2.0/#st_knn-use_spheroid">Migrating to Sedona 2.0</a>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Before <code>v2.0.0</code>, the fourth argument of <code>ST_KNN</code> was <code>use_spheroid</code>. It is removed, and the fourth argument is now <code>include_tie_breakers</code>. A query that still passes <code>true</code> or <code>false</code> for <code>use_spheroid</code> runs without an error and has another meaning. See <a href="../../../setup/migration-2.0/#st_knn-use_spheroid">Migrating to Sedona 2.0</a>.</p>
 </div>
 <p>Queries side table contains geometries that are used to find the k-nearest neighbors in the object side table.</p>
 <p>The distance between two geometries is the one that <a href="../Measurement-Functions/ST_Distance/">ST_Distance</a> returns. For lines and polygons it is the shortest distance between the two, and it is zero when they intersect.</p>
 <p>Empty geometries are skipped: an empty query geometry has no neighbors, and an empty object geometry is never returned as a neighbor.</p>
-<p>In case there are ties in the distance, the result will include all the tied geometries only when the following sedona config is set to true:</p>
 <p><strong>Note for Inner Join:</strong></p>
 <ul>
 <li>The <code>ST_KNN</code> join only supports left inner join.</li>
 <li>It returns only pairs where there is at least one matching neighbor within the k nearest neighbors.</li>
 <li>If a query point has no valid neighbor (e.g., because k is too large), it is excluded from the result.</li>
 </ul>
+<h3 id="ties">Ties<a class="headerlink" href="#ties" title="Permanent link">&para;</a></h3>
+<p>Several objects can be exactly as far from a query geometry as its k-th nearest neighbor. By default the join returns <code>k</code> neighbors and leaves the other tied objects out. When <code>include_tie_breakers</code> is <code>true</code>, the result includes all the tied objects, so a query geometry can have more than <code>k</code> neighbors. When it is <code>false</code>, the result has at most <code>k</code> neighbors.</p>
+<p>Two objects are tied when they are equally far from the query geometry in the distance that ranks the neighbors: the distance in the plane for geometries, and the distance on the sphere for geographies. Different rows with the same geometry are different objects, and the result includes each of them.</p>
+<p>SQL Example:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="o">*</span>
+<span class="k">FROM</span><span class="w"> </span><span class="n">queries</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">objects</span>
+<span class="k">ON</span><span class="w"> </span><span class="n">ST_KNN</span><span class="p">(</span><span class="n">queries</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="n">objects</span><span class="p">.</span><span class="n">geom</span><span class="p">,</span><span class="w"> </span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">)</span>
+</code></pre></div>
+<p><code>include_tie_breakers</code> must be a constant <code>true</code> or <code>false</code>. It is available since <code>v2.0.0</code>.</p>
+<p>When <code>ST_KNN</code> is called without <code>include_tie_breakers</code>, the following sedona config decides. It is <code>false</code> unless set:</p>
 <div class="highlight"><pre><span></span><code>spark.sedona.join.knn.includeTieBreakers=true
 </code></pre></div>
 <h3 id="st_knn-on-geography">ST_KNN on Geography<a class="headerlink" href="#st_knn-on-geography" title="Permanent link">&para;</a></h3>
-<p>Format: <code>ST_KNN(R: Geography, S: Geography, k: Integer)</code></p>
+<p>Format:</p>
+<p><code>ST_KNN(R: Geography, S: Geography, k: Integer)</code></p>
+<p><code>ST_KNN(R: Geography, S: Geography, k: Integer, include_tie_breakers: Boolean)</code></p>
 <p>Since: <code>v2.0.0</code></p>
 <p><code>ST_KNN</code> also accepts <a href="../geography/Geography-Functions/">Geography</a> columns. R is the queries side and S is the object side, as above. Each query row is joined with its <code>k</code> nearest object rows.</p>
 <p>Neighbors are ranked by the distance that <a href="../geography/Geography-Functions/ST_Distance/">ST_Distance</a> returns for two geographies: the shortest distance on the sphere between them, in meters. This has two consequences:</p>
@@ -5902,7 +5936,7 @@
 </ul>
 <p>Both arguments must be geographies. Geometry columns in longitude and latitude do not have to be stored again: convert them in the join condition with <a href="../geography/Geography-Constructors/ST_GeomToGeography/">ST_GeomToGeography</a>, as shown under <a href="#st_knn-geometry-as-geography">Geometry columns in longitude and latitude</a>. The same conversion joins a geography with a geometry.</p>
 <p>A geography <code>ST_KNN</code> join runs as a broadcast join, so one side must fit in memory. Either side can be broadcast. Add a broadcast hint to the smaller side, or set <code>sedona.join.autoBroadcastJoinThreshold</code> high enough for Sedona to broadcast it automatically. If neither side is broadcast, query planning fails with an error. Only inner joins are supported.</p>
-<p>The other rules on this page apply to geographies as well: NULL and empty geographies are skipped, ties are returned only when <code>spark.sedona.join.knn.includeTieBreakers</code> is <code>true</code>, and additional <code>ON</code> predicates that remain in the join condition after optimization are evaluated on the neighbors that <code>ST_KNN</code> selected.</p>
+<p>The other rules on this page apply to geographies as well: NULL and empty geographies are skipped, <a href="#ties">ties</a> are returned only when <code>include_tie_breakers</code> is <code>true</code> or, without that argument, when <code>spark.sedona.join.knn.includeTieBreakers</code> is <code>true</code>, and additional <code>ON</code> predicates that remain in the join condition after optimization are evaluated on the neighbors that <code>ST_KNN</code> selected.</p>
 <p>SQL Example:</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="cm">/*+ BROADCAST(a) */</span>
 <span class="w">    </span><span class="n">s</span><span class="p">.</span><span class="n">name</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">station</span><span class="p">,</span>
@@ -6091,7 +6125,7 @@ SELECT * FROM knnResult WHERE condition;
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 7, 2026 22:19:07 UTC">December 7, 2026 22:19:07</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 8, 2026 22:46:08 UTC">December 8, 2026 22:46:08</span>
   </span>
 
     

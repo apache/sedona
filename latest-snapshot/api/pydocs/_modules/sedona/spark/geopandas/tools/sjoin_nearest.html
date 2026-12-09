@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.geopandas.tools.sjoin_nearest &mdash; Apache Sedona Python Documentation</title>
@@ -322,9 +321,9 @@
 <span class="sd">    Notes</span>
 <span class="sd">    -----</span>
 <span class="sd">    Ties follow ``spark.sedona.join.knn.includeTieBreakers`` (default False).</span>
-<span class="sd">    False chooses one nearest candidate with unspecified tie selection. True</span>
-<span class="sd">    includes ties, but Sedona may omit distinct rows with identical candidate</span>
-<span class="sd">    geometries. Unlike GeoPandas, all equidistant rows are not guaranteed.</span>
+<span class="sd">    False chooses one nearest candidate with unspecified tie selection, so</span>
+<span class="sd">    unlike GeoPandas, all equidistant rows are not guaranteed. True includes</span>
+<span class="sd">    every equidistant row, also distinct rows with identical geometries.</span>
 <span class="sd">    This function does not change that session setting.</span>
 
 <span class="sd">    Distances are planar and ignore Z. Use a projected CRS for meaningful</span>

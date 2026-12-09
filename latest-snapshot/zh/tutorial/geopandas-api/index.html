@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6652,8 +6651,8 @@
 <code>distance_col</code> 必须是新列，输出行的顺序不保证。</p>
 <p><strong>等距候选遵循 Sedona 配置，不保证像 GeoPandas 一样返回所有等距行。</strong>
 <code>spark.sedona.join.knn.includeTieBreakers</code> 默认为 <code>false</code>，在等距候选中选择
-一行，选择顺序不保证。设为 <code>true</code> 会返回等距候选，但候选几何完全相同的
-不同记录仍可能被省略。本 API 不会修改此会话配置。</p>
+一行，选择顺序不保证。设为 <code>true</code> 会返回所有等距候选，包括几何完全相同的
+不同记录。本 API 不会修改此会话配置。</p>
 <p>目前仅支持 <code>how="inner"</code>、<code>exclusive=False</code>、默认后缀、唯一的单层字符串列名
 和单层索引（允许重复索引值）。不支持的选项、非空的非点几何及歧义输出列名
 会明确报错。输入验证在 Spark 上计算标量汇总，几何数据始终保持分布式。</p>
@@ -6954,7 +6953,7 @@ MultiIndex 在内的输入行索引会被新的分布式索引替代。除 <code
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年9月25日 05:14:52 UTC">2026年9月25日 05:14:52</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月8日 22:46:08 UTC">2026年12月8日 22:46:08</span>
   </span>
 
     

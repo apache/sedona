@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.TraitKNNJoinQueryExec</title>
@@ -387,6 +386,24 @@ dataset for each query in the left dataset.
       </span>
       
       
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitKNNJoinQueryExec#includeTieBreakers" visbl="pub" class="indented0 " data-isabs="true" fullComment="no" group="Ungrouped">
+      <a id="includeTieBreakers:Option[Boolean]"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitKNNJoinQueryExec.html#includeTieBreakers:Option[Boolean]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier">abstract </span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">includeTieBreakers</span><span class="result">: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Boolean">Boolean</span>]</span>
+      </span>
+      
+      <p class="shortcomment cmt">Whether the join also returns the objects as near as the k-th nearest one: the
+include_tie_breakers argument of ST_KNN, or None to follow the
+spark.sedona.join.knn.includeTieBreakers setting of the session that runs the join.</p>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryExec#left" visbl="pub" class="indented0 " data-isabs="true" fullComment="yes" group="Ungrouped">
       <a id="left:org.apache.spark.sql.execution.SparkPlan"></a><a id="left:SparkPlan"></a>
       <span class="permalink">

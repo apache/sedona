@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" /><meta name="generator" content="Docutils 0.19: https://docutils.sourceforge.io/" />
 
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -309,9 +308,9 @@ does not reduce the KNN search radius.</p></li>
 </dl>
 <p class="rubric">Notes</p>
 <p>Ties follow <code class="docutils literal notranslate"><span class="pre">spark.sedona.join.knn.includeTieBreakers</span></code> (default False).
-False chooses one nearest candidate with unspecified tie selection. True
-includes ties, but Sedona may omit distinct rows with identical candidate
-geometries. Unlike GeoPandas, all equidistant rows are not guaranteed.
+False chooses one nearest candidate with unspecified tie selection, so
+unlike GeoPandas, all equidistant rows are not guaranteed. True includes
+every equidistant row, also distinct rows with identical geometries.
 This function does not change that session setting.</p>
 <p>Distances are planar and ignore Z. Use a projected CRS for meaningful
 distance units. Scalar validation summaries are evaluated eagerly on
