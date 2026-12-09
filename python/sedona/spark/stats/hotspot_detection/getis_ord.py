@@ -23,6 +23,8 @@ Geographical Analysis, 24(3), 189-206. https://doi.org/10.1111/j.1538-4632.1992.
 
 from pyspark.sql import DataFrame, SparkSession
 
+from sedona.spark.stats._connect import call_stats, is_remote
+
 # todo change weights and x type to string
 
 
@@ -58,6 +60,19 @@ def g_local(
     Returns:
         A dataframe with the original columns plus the columns G, EG, VG, Z, P.
     """
+    if is_remote():
+        return call_stats(
+            dataframe,
+            "g_local",
+            {
+                "x": x,
+                "weights": weights,
+                "permutations": permutations,
+                "star": star,
+                "islandWeight": island_weight,
+            },
+        )
+
     sedona = SparkSession.getActiveSession()
 
     result_df = sedona._jvm.org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal(

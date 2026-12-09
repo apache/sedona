@@ -25,6 +25,8 @@ from typing import Optional
 
 from pyspark.sql import DataFrame, SparkSession
 
+from sedona.spark.stats._connect import call_stats, is_remote
+
 ID_COLUMN_NAME = "__id"
 
 
@@ -58,6 +60,21 @@ def dbscan(
     Returns:
         A PySpark DataFrame containing the cluster label for each row
     """
+    if is_remote():
+        return call_stats(
+            dataframe,
+            "dbscan",
+            {
+                "epsilon": float(epsilon),
+                "minPts": min_pts,
+                "geometry": geometry,
+                "includeOutliers": include_outliers,
+                "useSpheroid": use_spheroid,
+                "isCoreColumnName": is_core_column_name,
+                "clusterColumnName": cluster_column_name,
+            },
+        )
+
     sedona = SparkSession.getActiveSession()
 
     result_df = sedona._jvm.org.apache.sedona.stats.clustering.DBSCAN.dbscan(
