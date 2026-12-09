@@ -20,6 +20,7 @@ import pyspark.sql.functions as f
 import pytest
 from pyspark.sql import DataFrame
 from pyspark.sql.types import DoubleType, IntegerType, StructField, StructType
+from sklearn.metrics.pairwise import haversine_distances
 from sklearn.neighbors import LocalOutlierFactor
 from tests.test_base import TestBase
 
@@ -99,6 +100,41 @@ class TestLOF(TestBase):
                 [float(-x) for x in clf.negative_outlier_factor_],
             )
         )
+        self.compare_results(actual, expected, k)
+
+    @pytest.mark.parametrize("k", [5, 21, 3])
+    def test_lof_on_geography_matches_sklearn_haversine(self, k):
+        # The points as longitudes and latitudes in degrees, ranked and measured on the sphere
+        data = self.get_medium_data()
+        schema = StructType(
+            [
+                StructField("id", IntegerType(), True),
+                StructField("x", DoubleType(), True),
+                StructField("y", DoubleType(), True),
+            ]
+        )
+        geographies = self.spark.createDataFrame(
+            [(i, float(x), float(y)) for i, (x, y) in enumerate(data)], schema
+        ).select(
+            "id",
+            f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))").alias(
+                "geog"
+            ),
+        )
+        actual = {
+            row[0]: row[1]
+            for row in local_outlier_factor(geographies, k)
+            .select("id", "lof")
+            .collect()
+        }
+        # Great-circle distances in meters, as Sedona measures them. In radians, the 1e-10 that
+        # the factor adds to the mean reachability distance would shift it by about 1e-8.
+        distances = haversine_distances(np.radians(data[:, ::-1])) * 6371008.0
+        clf = LocalOutlierFactor(
+            n_neighbors=k, metric="precomputed", contamination="auto"
+        )
+        clf.fit_predict(distances)
+        expected = {i: float(-x) for i, x in enumerate(clf.negative_outlier_factor_)}
         self.compare_results(actual, expected, k)
 
     # TODO uncomment when KNN join supports empty dfs
