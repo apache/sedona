@@ -192,11 +192,11 @@ jobs:
           export SPARK_HOME
           if [[ "${SPARK_VERSION}" == 4.2.* ]]; then
             # Connect extras were installed before adding the freshly built Sedona jar.
-            uv run pytest -v tests/sql/test_dataframe_api.py tests/sql/test_native_spatial.py
+            uv run pytest -v tests/sql/test_dataframe_api.py tests/sql/test_native_spatial.py tests/stats
             SEDONA_TEST_FUNCTION_PREFIX=sedona_ uv run pytest -v tests/prefix/test_prefix_dataframe_api.py
           else
             uv pip install "pyspark[connect]==${{ matrix.spark }}" --reinstall
-            uv run pytest -v tests/sql/test_dataframe_api.py
+            uv run pytest -v tests/sql/test_dataframe_api.py tests/stats
             SEDONA_TEST_FUNCTION_PREFIX=sedona_ uv run pytest -v tests/prefix/test_prefix_dataframe_api.py
           fi
       - name: Run Spark Connect-only tests
