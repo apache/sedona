@@ -25,6 +25,18 @@ stats 模块构建在 core 模块之上，提供了一组可用于
 对这些 dataframe 进行空间分析的函数。stats 模块设计上配合 core 模块以及
 viz 模块共同使用，从而提供一套完整的地理空间分析工具。
 
+## Spark Connect
+
+本页的 Python 函数也可以在 Spark Connect 上运行。
+
+- Spark Connect 服务器需要同一版本的 Sedona jar，以及设置
+  `spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions`。
+- DBSCAN 和局部离群因子需要服务器上的 checkpoint 目录。在 Spark 4.0 及以上版本中，请在服务器上设置
+  `spark.checkpoint.dir`。在 Spark 3.5 中，启动服务器的应用程序必须设置 checkpoint 目录。
+- 在 Spark Connect 上，返回 DataFrame 的函数会在该 DataFrame 上执行 action（例如 `collect` 或
+  `count`）时才进行计算。每次执行 action 都会重新计算。
+- 参数错误（例如 `epsilon` 为负数）也会在执行 action 时出现，而不是在调用函数时出现。
+
 ## 使用 DBSCAN
 
 DBSCAN 函数在 scala/java 中位于 `org.apache.sedona.stats.clustering.DBSCAN.dbscan`，在 python 中位于 `sedona.stats.clustering.dbscan.dbscan`。
