@@ -1401,6 +1401,131 @@ public class RasterBandEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testClipOfALineWithAVertexOnItFarAway()
+      throws FactoryException, TransformException, ParseException {
+    // A line along the parallel of 49 degrees north from 123.05 to 95.2 degrees west, and the same
+    // line with one more vertex on it at 100 degrees west, which UTM zone 10 has no place for.
+    // Tiles of 10 m around the parallel near 122.75 degrees west: the vertex far away changes no
+    // pixel of them.
+    Geometry line = Constructors.geomFromWKT("LINESTRING (-123.05 49, -95.2 49)", 4326);
+    Geometry withAVertex =
+        Constructors.geomFromWKT("LINESTRING (-123.05 49, -100 49, -95.2 49)", 4326);
+    for (int k = 0; k < 8; k++) {
+      Coordinate onTheParallel = moved(-122.75 + k * 0.014, 49, 4326, 32610);
+      GridCoverage2D tile =
+          rasterOfOnes(
+              100,
+              100,
+              Math.floor(onTheParallel.x / 10) * 10 - 500,
+              Math.floor(onTheParallel.y / 10) * 10 + 500,
+              10,
+              32610);
+      for (boolean allTouched : new boolean[] {false, true}) {
+        double[] ofTheLine =
+            MapAlgebra.bandAsArray(
+                RasterBandEditors.clip(tile, 1, line, allTouched, -9999, false), 1);
+        assertEquals(
+            100, Arrays.stream(ofTheLine).filter(v -> v == 1).count(), allTouched ? 50 : 0);
+        assertArrayEquals(
+            ofTheLine,
+            MapAlgebra.bandAsArray(
+                RasterBandEditors.clip(tile, 1, withAVertex, allTouched, -9999, false), 1),
+            0);
+      }
+    }
+  }
+
+  @Test
+  public void testClipOfALineFollowsItsSideWithinAFractionOfAPixel()
+      throws FactoryException, TransformException, ParseException {
+    // The line along the parallel of 49 degrees north leaves UTM zone 10, and its part in the zone
+    // follows the parallel. On a raster of 1 m pixels, it is within a sixteenth of a pixel of the
+    // parallel, where a straight side between points a quarter of a degree apart was 5 m away.
+    Geometry line = Constructors.geomFromWKT("LINESTRING (-123.05 49, -95.2 49)", 4326);
+    Coordinate near = moved(-122.75, 49, 4326, 32610);
+    GridCoverage2D raster =
+        rasterOfOnes(1000, 100, Math.floor(near.x) - 500, Math.floor(near.y) + 50, 1, 32610);
+    Geometry burned = Rasterization.inRasterCRS(raster, line);
+    for (double longitude = -122.754; longitude <= -122.746; longitude += 0.001) {
+      Coordinate onTheParallel = moved(longitude, 49, 4326, 32610);
+      Geometry across =
+          Constructors.geomFromWKT(
+              String.format(
+                  "LINESTRING (%s %s, %s %s)",
+                  onTheParallel.x, onTheParallel.y - 100, onTheParallel.x, onTheParallel.y + 100),
+              32610);
+      Coordinate onTheLine = burned.intersection(across).getCoordinate();
+      assertEquals(String.valueOf(longitude), onTheParallel.y, onTheLine.y, 1.0 / 16);
+    }
+  }
+
+  @Test
+  public void testClipOfAPolygonAcrossTheHorizonOfAProjection()
+      throws FactoryException, ParseException, TransformException {
+    // A tile of 5 m pixels of the orthographic projection, just inside its horizon at 90.5
+    // degrees east. A rectangle from 90.1 to 90.4 degrees east selects pixels of it; the same
+    // rectangle up to 92 degrees east, across the horizon, is cut where the projection has places
+    // and selects those pixels as well, and the ones east of them.
+    double x = 6378137 * Math.sin(Math.toRadians(89.75));
+    GridCoverage2D tile =
+        RasterEditors.setCrs(
+            rasterOfOnes(100, 100, Math.floor(x) - 250, 250, 5, 32610),
+            "+proj=ortho +lat_0=0 +lon_0=0.5 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    Geometry inside =
+        Constructors.geomFromWKT(
+            "POLYGON ((90.1 -0.01, 90.4 -0.01, 90.4 0.01, 90.1 0.01, 90.1 -0.01))", 4326);
+    Geometry across =
+        Constructors.geomFromWKT(
+            "POLYGON ((90.1 -0.01, 92 -0.01, 92 0.01, 90.1 0.01, 90.1 -0.01))", 4326);
+    double[] ofInside =
+        MapAlgebra.bandAsArray(RasterBandEditors.clip(tile, 1, inside, false, -9999, false), 1);
+    double[] ofAcross =
+        MapAlgebra.bandAsArray(RasterBandEditors.clip(tile, 1, across, false, -9999, false), 1);
+    long selectedInside = 0;
+    for (int i = 0; i < ofInside.length; i++) {
+      if (ofInside[i] == 1) {
+        selectedInside++;
+        assertEquals(1, ofAcross[i], 0);
+      }
+    }
+    assertTrue(selectedInside > 0);
+    assertTrue(Arrays.stream(ofAcross).filter(v -> v == 1).count() > selectedInside);
+  }
+
+  @Test
+  public void testClipWithAProjectedPolygonAndHoleAroundThePole()
+      throws FactoryException, TransformException, ParseException {
+    // A square of NSIDC's polar stereographic projection around the north pole, with a square hole
+    // around the pole as well, written from each vertex of the hole, and tiles of UTM zone 33 at 78
+    // degrees north, in the polygon, and at 88 degrees north, in the hole, and one in Oregon.
+    String shell = "-2000000 -2000000, 2000000 -2000000, 2000000 2000000, -2000000 2000000";
+    String[] hole = {"-500000 -500000", "500000 -500000", "500000 500000", "-500000 500000"};
+    Coordinate at78 = moved(15, 78, 4326, 32633);
+    Coordinate at88 = moved(15, 88, 4326, 32633);
+    GridCoverage2D inThePolygon = rasterOfOnes(8, 8, at78.x - 400, at78.y + 400, 100, 32633);
+    GridCoverage2D inTheHole = rasterOfOnes(8, 8, at88.x - 400, at88.y + 400, 100, 32633);
+    GridCoverage2D inOregon = rasterOfOnes(8, 8, 500000, 5000000, 100, 32610);
+    for (int start = 0; start < hole.length; start++) {
+      StringBuilder ring = new StringBuilder();
+      for (int i = 0; i <= hole.length; i++) {
+        ring.append(i == 0 ? "" : ", ").append(hole[(start + i) % hole.length]);
+      }
+      Geometry polygon =
+          Constructors.geomFromWKT(
+              "POLYGON ((" + shell + ", -2000000 -2000000), (" + ring + "))", 3413);
+      assertEquals(
+          ring.toString(),
+          64,
+          selected(RasterBandEditors.clip(inThePolygon, 1, polygon, false, -9999, false)));
+      assertNull(
+          ring.toString(),
+          RasterBandEditors.clip(inTheHole, 1, polygon, false, -9999, false, true));
+      assertNull(
+          ring.toString(), RasterBandEditors.clip(inOregon, 1, polygon, false, -9999, false, true));
+    }
+  }
+
+  @Test
   public void testClipOfARasterInACrsWithoutAnEpsgCode()
       throws FactoryException, TransformException, ParseException {
     // A tile in a transverse Mercator projection that is given as a PROJ string and has no EPSG
