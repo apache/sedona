@@ -24,7 +24,8 @@ import org.apache.spark.sql.catalyst.expressions.{Expression, Literal}
 import org.apache.spark.sql.execution.aggregate.ScalaUDAF
 import org.apache.spark.sql.expressions.UserDefinedAggregateFunction
 import org.apache.spark.sql.types.StructType
-import org.apache.spark.sql.{Column, DataFrame, SparkSession}
+import org.apache.spark.sql.catalyst.plans.logical.LogicalPlan
+import org.apache.spark.sql.{Column, DataFrame, Dataset, SparkSession}
 
 import scala.reflect.ClassTag
 
@@ -70,4 +71,7 @@ private[sql] object DataFrameShims {
       schema: StructType): DataFrame = {
     sparkSession.internalCreateDataFrame(rdd, schema)
   }
+
+  def ofRows(sparkSession: SparkSession, plan: LogicalPlan): DataFrame =
+    Dataset.ofRows(sparkSession, plan)
 }

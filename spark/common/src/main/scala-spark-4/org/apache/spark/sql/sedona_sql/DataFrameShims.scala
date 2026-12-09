@@ -25,7 +25,8 @@ import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.{Column, DataFrame, SparkSession}
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{Expression, Literal}
-import org.apache.spark.sql.classic.{SparkSession => ClassicSparkSession}
+import org.apache.spark.sql.catalyst.plans.logical.LogicalPlan
+import org.apache.spark.sql.classic.{Dataset => ClassicDataset, SparkSession => ClassicSparkSession}
 import org.apache.spark.sql.functions.lit
 import org.apache.spark.sql.expressions.UserDefinedAggregateFunction
 import org.apache.spark.sql.execution.aggregate.ScalaUDAF
@@ -66,4 +67,7 @@ object DataFrameShims {
       schema: StructType): DataFrame = {
     sparkSession.asInstanceOf[ClassicSparkSession].internalCreateDataFrame(rdd, schema)
   }
+
+  private[sedona_sql] def ofRows(sparkSession: SparkSession, plan: LogicalPlan): DataFrame =
+    ClassicDataset.ofRows(sparkSession.asInstanceOf[ClassicSparkSession], plan)
 }

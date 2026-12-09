@@ -23,6 +23,7 @@ import org.apache.sedona.sql.UDF.SedonaFunctionNames
 import org.apache.spark.sql.{SparkSession, SparkSessionExtensions}
 import org.apache.spark.sql.parser.ParserFactory
 import org.apache.spark.sql.sedona_sql.optimization.{Box2DCastResolutionRule, Box3DCastResolutionRule}
+import org.apache.spark.sql.sedona_sql.stats.{ResolveSedonaStatsHint, SedonaStatsStrategy}
 import org.slf4j.{Logger, LoggerFactory}
 
 class SedonaSqlExtensions extends (SparkSessionExtensions => Unit) {
@@ -57,6 +58,11 @@ class SedonaSqlExtensions extends (SparkSessionExtensions => Unit) {
     // the inverse cast (`CAST(box3d AS geometry)`) is deferred until Box3D has an
     // `ST_GeomFromBox3D` counterpart driven by a concrete consumer.
     e.injectResolutionRule(_ => new Box3DCastResolutionRule)
+
+    // The Python stats API calls a statistics function on Spark Connect with a `sedona_stats`
+    // hint, because it cannot call the JVM there.
+    e.injectResolutionRule(session => new ResolveSedonaStatsHint(session))
+    e.injectPlannerStrategy(_ => SedonaStatsStrategy)
 
     // Inject Sedona SQL parser. Spark calls this builder when it builds the state of a session,
     // and the application's config decides then whether the parser is used.
