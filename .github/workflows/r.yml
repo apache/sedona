@@ -155,7 +155,7 @@ jobs:
       - name: Build Sedona libraries
         run: |
           SPARK_COMPAT_VERSION="${SPARK_VERSION:0:3}"
-          mvn -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dgeotools
+          ./.github/workflows/scripts/mvn_with_download_retry.sh -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dgeotools
       - name: Copy Sedona JARs to PySpark
         run: |
           find spark-shaded/target -name 'sedona-*.jar' -exec cp {} "${PYSPARK_PATH}/jars/" \;
