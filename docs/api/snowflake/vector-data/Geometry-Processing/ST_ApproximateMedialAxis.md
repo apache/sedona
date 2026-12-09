@@ -29,6 +29,12 @@ Outlines traced from raster pixels, or pieces cut by `ST_SubDivide`, often conta
 
 Format: `ST_ApproximateMedialAxis(geom: geometry)`
 
+Format: `ST_ApproximateMedialAxis(geom: geometry, maxVertices: int)`
+
+Optional parameters:
+
+`maxVertices` : Maximum number of vertices kept in each ring (the exterior ring and each hole) before the skeleton is computed. A ring with more vertices is simplified by repeatedly merging its shortest edge until it has `maxVertices` vertices (at least 3). The default, `0`, disables the simplification.
+
 Return type: `Geometry`
 
 SQL example:
