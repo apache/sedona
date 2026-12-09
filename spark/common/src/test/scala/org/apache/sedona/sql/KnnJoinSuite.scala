@@ -448,6 +448,31 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       }
     }
 
+    it("KNN Join returns a neighbor once when objects lie across partition cells") {
+      // Squares around the points of a grid. The join splits the objects into cells, and the
+      // squares in the middle of the grid lie across them.
+      val side = 21
+      val x = s"CAST(id % $side AS DOUBLE)"
+      val y = s"CAST(FLOOR(id / $side) AS DOUBLE)"
+      assertKnnJoinMatchesRanking(
+        s"SELECT CAST(id AS INT) AS id, ST_Point($x, $y) AS g FROM range(${side * side})",
+        s"SELECT CAST(id AS INT) AS id, ST_PolygonFromEnvelope($x - 0.25D, $y - 0.25D, " +
+          s"$x + 0.25D, $y + 0.25D) AS g FROM range(${side * side})")
+    }
+
+    it("KNN Join returns a neighbor once when points lie on the edges of partition cells") {
+      // The points of a grid from 0 to 19, and one more point that takes the bounds to 19.99.
+      // The join adds 0.01 to the largest x and y before it splits the bounds into cells, so
+      // the cells meet at x = 10 and y = 10, where points of the grid lie.
+      val side = 20
+      val points =
+        s"SELECT CAST(id AS INT) AS id, ST_Point(CAST(id % $side AS DOUBLE), " +
+          s"CAST(FLOOR(id / $side) AS DOUBLE)) AS g FROM range(${side * side})"
+      assertKnnJoinMatchesRanking(
+        points,
+        s"$points UNION ALL SELECT 9999 AS id, ST_Point(19.99D, 19.99D) AS g")
+    }
+
     it("KNN Join with exact algorithms should not fail with null geometries") {
       val queries = sparkSession
         .createDataFrame(sc.parallelize(Seq(Tuple1("POINT (0.0 0.0)"), Tuple1(null: String))))
@@ -772,6 +797,53 @@ class KnnJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       } finally {
         sparkSession.catalog.dropTempView("knn_pred_queries")
         sparkSession.catalog.dropTempView("knn_pred_objects")
+      }
+    }
+  }
+
+  /**
+   * Joins the queries and objects, two SQL queries that return an id and a geometry g, on
+   * ST_KNN(q.g, o.g, 3) with the partitioned plan. Checks the result against a ranking of all
+   * pairs by ST_Distance, with tie breakers and without.
+   */
+  private def assertKnnJoinMatchesRanking(queries: String, objects: String): Unit = {
+    withConf(
+      Map(
+        "spark.sql.adaptive.enabled" -> "false",
+        "spark.sql.autoBroadcastJoinThreshold" -> "-1",
+        "spark.sedona.join.autoBroadcastJoinThreshold" -> "-1")) {
+      try {
+        sparkSession.sql(queries).repartition(4).createOrReplaceTempView("knn_cell_queries")
+        sparkSession.sql(objects).repartition(4).createOrReplaceTempView("knn_cell_objects")
+        // Every object that is as near as the third nearest one, from a ranking of all pairs
+        val ranked = sparkSession
+          .sql("""SELECT qid, oid FROM (
+                 |  SELECT q.id AS qid, o.id AS oid,
+                 |    RANK() OVER (PARTITION BY q.id ORDER BY ST_Distance(q.g, o.g)) AS position
+                 |  FROM knn_cell_queries q CROSS JOIN knn_cell_objects o)
+                 |WHERE position <= 3""".stripMargin)
+          .collect()
+          .map(row => (row.getInt(0), row.getInt(1)))
+          .sorted
+          .toSeq
+        def pairs(includeTieBreakers: Boolean): Seq[(Int, Int)] =
+          withConf(
+            Map("spark.sedona.join.knn.includeTieBreakers" -> includeTieBreakers.toString)) {
+            val joined = sparkSession.sql(
+              "SELECT q.id, o.id FROM knn_cell_queries q JOIN knn_cell_objects o " +
+                "ON ST_KNN(q.g, o.g, 3)")
+            val plan = joined.queryExecution.executedPlan
+            assert(plan.find(_.getClass == classOf[KNNJoinExec]).isDefined, plan.toString)
+            joined.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+          }
+        pairs(includeTieBreakers = true) should be(ranked)
+        val withoutTies = pairs(includeTieBreakers = false)
+        withoutTies.size should be(sparkSession.table("knn_cell_queries").count().toInt * 3)
+        // A pair that the join returns twice is left over here
+        withoutTies.diff(ranked) should be(Seq.empty)
+      } finally {
+        sparkSession.catalog.dropTempView("knn_cell_queries")
+        sparkSession.catalog.dropTempView("knn_cell_objects")
       }
     }
   }

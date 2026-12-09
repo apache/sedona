@@ -164,8 +164,12 @@ public class ExtendedQuadTree<T> extends PartitioningUtils implements Serializab
       List<Tuple2<Integer, Geometry>> result = new ArrayList<>();
       Envelope objectEnvelope = geometry.getEnvelopeInternal();
 
-      // Query the spatial index for intersecting envelopes
-      List<Integer> intersectingIds = spatialExpandedBoundaryIndex.query(objectEnvelope);
+      // Query the spatial index for intersecting envelopes. The index has an entry for each cell
+      // of a partition's expanded boundary, so an object that meets several cells of a partition
+      // is found several times. Place it in the partition once: a second copy would be returned
+      // as a second neighbor.
+      Set<Integer> intersectingIds =
+          new LinkedHashSet<Integer>(spatialExpandedBoundaryIndex.query(objectEnvelope));
 
       for (Integer partitionId : intersectingIds) {
         result.add(new Tuple2<>(partitionId, geometry));
