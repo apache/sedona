@@ -136,6 +136,19 @@ class LocalOutlierFactorTest extends TestBaseScala {
       assert(exception.getMessage.contains("Multiple"), exception.getMessage)
     }
 
+    it("takes a geography next to a column named geometry") {
+      // The usual way to a geography: keep the geometry, and add its geography next to it
+      val data = geography_points()
+        .withColumn("geometry", f.expr("ST_MakePoint(lon, lat)"))
+        .withColumn("geog", f.expr(geographyOfPoint))
+        .drop("lon", "lat")
+      val result = LocalOutlierFactor.localOutlierFactor(data, 4, geometry = "geog")
+      assert(result.columns.toSeq == data.columns.toSeq :+ "lof")
+      assert(
+        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-9).count() == 12,
+        lofById(result))
+    }
+
     it("leaves out a NULL geography as it leaves out a NULL geometry") {
       val withNull =
         geography_points().union(sparkSession.createDataFrame(Seq(GeoPoint(12, None, None, 0.0))))

@@ -200,10 +200,10 @@ class GeoStatsSuite extends TestBaseScala {
   }
 
   it("test lof on a geography column") {
+    // The geometry column stays next to its geography
     val geographies = getData
       .withColumn("geog", expr("ST_GeomToGeography(ST_SetSRID(geometry, 4326))"))
-      .drop("geometry")
-    val expected = localOutlierFactor(geographies, 4)
+    val expected = localOutlierFactor(geographies, 4, geometry = "geog")
       .select("id", "lof")
       .collect()
       .map(row => row.get(0) -> row.getDouble(1))

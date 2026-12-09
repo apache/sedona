@@ -108,7 +108,8 @@ object LocalOutlierFactor {
       .withColumn(
         ID_COLUMN_NAME,
         SpatialRowHash.hash(f.col(CONTENTS_COLUMN_NAME), dataframe.schema))
-      .withColumnRenamed(geometryColumn, "geometry")
+      // Under a name that no column has, so that a column named geometry can stay next to it
+      .withColumnRenamed(geometryColumn, probeName)
 
     // A KNN join on geographies runs only as a broadcast join
     val objects =
@@ -120,13 +121,13 @@ object LocalOutlierFactor {
       .join(
         objects,
         // k + 1 because we are not counting the row matching to itself
-        ST_KNN(f.col("l.geometry"), f.col("r.geometry"), f.lit(k + 1)) && f
+        ST_KNN(f.col(s"l.$probeName"), f.col(s"r.$probeName"), f.lit(k + 1)) && f
           .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
       .groupBy(f"l.$ID_COLUMN_NAME")
       .agg(
-        f.first("l.geometry").alias("geometry"),
+        f.first(s"l.$probeName").alias("geometry"),
         f.first(f"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
-        f.max(ST_Distance(f.col("l.geometry"), f.col("r.geometry"))).alias("k_distance"),
+        f.max(ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName"))).alias("k_distance"),
         f.collect_list(f"r.$ID_COLUMN_NAME").alias("neighbors"))
       .checkpoint()
 
