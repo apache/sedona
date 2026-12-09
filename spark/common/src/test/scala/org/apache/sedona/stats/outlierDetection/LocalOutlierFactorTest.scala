@@ -47,6 +47,46 @@ class LocalOutlierFactorTest extends TestBaseScala {
       .drop("x", "y")
   }
 
+  case class GeoPoint(id: Int, lon: Option[Double], lat: Option[Double], expected_lof: Double)
+
+  /**
+   * Points between 70 and 72 degrees north, where a degree of longitude is about a third as long
+   * as a degree of latitude.
+   */
+  def geography_points(): DataFrame = {
+    // expected pulled from sklearn.neighbors.LocalOutlierFactor with n_neighbors=4 and
+    // metric="haversine", on the latitudes and longitudes in radians
+    sparkSession.createDataFrame(
+      Seq(
+        GeoPoint(0, Some(1.6), Some(70.889), 1.0660878184129703),
+        GeoPoint(1, Some(3.826), Some(71.585), 1.1299336929554236),
+        GeoPoint(2, Some(3.879), Some(70.074), 1.3027911378746695),
+        GeoPoint(3, Some(2.907), Some(70.466), 1.177341219525584),
+        GeoPoint(4, Some(1.1), Some(71.986), 1.0859940441192304),
+        GeoPoint(5, Some(0.302), Some(70.611), 0.956384087122055),
+        GeoPoint(6, Some(3.952), Some(71.929), 1.0552297390686864),
+        GeoPoint(7, Some(0.057), Some(71.764), 1.0050190023549246),
+        GeoPoint(8, Some(0.852), Some(71.918), 1.043119185233421),
+        GeoPoint(9, Some(0.292), Some(71.229), 0.9445050875771731),
+        GeoPoint(10, Some(0.088), Some(71.072), 0.9136688199463177),
+        GeoPoint(11, Some(6.0), Some(71.0), 1.095941930662117)))
+  }
+
+  private val geographyOfPoint = "ST_GeomToGeography(ST_SetSRID(ST_MakePoint(lon, lat), 4326))"
+
+  def get_geography_data(points: DataFrame = geography_points()): DataFrame =
+    points.withColumn("geog", f.expr(geographyOfPoint)).drop("lon", "lat")
+
+  def get_planar_data(points: DataFrame = geography_points()): DataFrame =
+    points.withColumn("geometry", f.expr("ST_MakePoint(lon, lat)")).drop("lon", "lat")
+
+  private def lofById(result: DataFrame): Seq[(Int, Double)] =
+    result
+      .select("id", "lof")
+      .collect()
+      .map(row => (row.getInt(0), row.getDouble(1)))
+      .sortBy(_._1)
+
   describe("LocalOutlierFactor") {
     it("returns correct results") {
       val resultDf = LocalOutlierFactor.localOutlierFactor(get_data(), 4)
@@ -57,28 +97,62 @@ class LocalOutlierFactorTest extends TestBaseScala {
           .count() == 11)
     }
 
-    it("does not rank neighbors by a distance on the sphere") {
-      val exception = intercept[IllegalArgumentException] {
-        LocalOutlierFactor.localOutlierFactor(get_data(), 4, useSphere = true)
-      }
-      assert(exception.getMessage.contains("useSphere"), exception.getMessage)
+    it("ranks and measures geographies on the sphere") {
+      val result =
+        LocalOutlierFactor.localOutlierFactor(get_geography_data(), 4, geometry = "geog")
+      assert(result.count() == 12)
+      assert(
+        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-8).count() == 12,
+        lofById(result))
+      // In the plane, in degrees, the same coordinates give other neighbors
+      val planar = lofById(LocalOutlierFactor.localOutlierFactor(get_planar_data(), 4))
+      val pointTwo = planar.find(_._1 == 2).get._2
+      assert(math.abs(pointTwo - 1.3027911378746695) > 0.1, planar)
     }
 
-    it("rejects a geography column and leaves the tie setting as it was") {
-      // ST_KNN takes geographies as well, and would rank these on the sphere
-      val geographies = get_data()
-        .withColumn("geog", f.expr("ST_GeomToGeography(ST_SetSRID(geometry, 4326))"))
-        .drop("geometry")
+    it("finds a geography column by default") {
+      val result = LocalOutlierFactor.localOutlierFactor(get_geography_data(), 4)
+      assert(
+        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-8).count() == 12,
+        lofById(result))
+      // With a geometry and a geography column, the one named geometry is used
+      val withBoth = geography_points()
+        .withColumn("geometry", f.expr("ST_MakePoint(lon, lat)"))
+        .withColumn("geog", f.expr(geographyOfPoint))
+        .drop("lon", "lat")
+      val byDefault = lofById(LocalOutlierFactor.localOutlierFactor(withBoth, 4))
+      val byName =
+        lofById(LocalOutlierFactor.localOutlierFactor(withBoth, 4, geometry = "geometry"))
+      // Spark may sum in another order, so compare to the last few bits
+      assert(byDefault.map(_._1) == byName.map(_._1))
+      assert(
+        byDefault.zip(byName).forall { case ((_, a), (_, b)) => math.abs(a - b) < 1e-9 },
+        (byDefault, byName))
+      val exception = intercept[IllegalArgumentException] {
+        LocalOutlierFactor.localOutlierFactor(withBoth.withColumnRenamed("geometry", "shape"), 4)
+      }
+      assert(exception.getMessage.contains("Multiple"), exception.getMessage)
+    }
+
+    it("leaves out a NULL geography as it leaves out a NULL geometry") {
+      val withNull =
+        geography_points().union(sparkSession.createDataFrame(Seq(GeoPoint(12, None, None, 0.0))))
+      val geographyIds =
+        lofById(LocalOutlierFactor.localOutlierFactor(get_geography_data(withNull), 4)).map(_._1)
+      val geometryIds =
+        lofById(LocalOutlierFactor.localOutlierFactor(get_planar_data(withNull), 4)).map(_._1)
+      assert(geographyIds == geometryIds)
+    }
+
+    it(
+      "rejects a column that is neither a geometry nor a geography and leaves the tie setting as it was") {
+      val data = get_data().withColumn("label", f.lit("a"))
       val tieSetting = "spark.sedona.join.knn.includeTieBreakers"
       withConf(Map(tieSetting -> "false")) {
         val exception = intercept[IllegalArgumentException] {
-          LocalOutlierFactor.localOutlierFactor(
-            geographies,
-            4,
-            geometry = "geog",
-            handleTies = true)
+          LocalOutlierFactor.localOutlierFactor(data, 4, geometry = "label", handleTies = true)
         }
-        assert(exception.getMessage.contains("geog"), exception.getMessage)
+        assert(exception.getMessage.contains("label"), exception.getMessage)
         assert(sparkSession.conf.get(tieSetting) == "false")
       }
     }

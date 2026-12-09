@@ -87,7 +87,6 @@ private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
       getScalarValue[Int](1, "k"),
       geometryColumnName,
       SedonaConf.fromActiveSession().isIncludeTieBreakersInKNNJoins,
-      getScalarValue[Boolean](2, "useSphere"),
       getResultName(resultAttrs))
   }
 }

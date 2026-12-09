@@ -32,23 +32,24 @@ object LocalOutlierFactor {
 
   /**
    * Annotates a dataframe with a column containing the local outlier factor for each data record.
-   * The dataframe should contain at least one GeometryType column. Rows must be unique. If one
-   * geometry column is present it will be used automatically. If two are present, the one named
-   * 'geometry' will be used. If more than one are present and neither is named 'geometry', the
-   * column name must be provided.
+   * The dataframe should contain at least one geometry or geography column. Rows must be unique.
+   * If one such column is present it will be used automatically. If two are present, the one
+   * named 'geometry' will be used. If more than one are present and neither is named 'geometry',
+   * the column name must be provided.
+   *
+   * Geometries are ranked and measured by their distance in the plane, in the units of the
+   * coordinates. Geographies are ranked and measured by their distance on the sphere, in meters.
+   * The nearest geographies are found by a broadcast join of the dataframe with itself, so the
+   * whole dataframe has to fit in memory.
    *
    * @param dataframe
-   *   dataframe containing the point geometries
+   *   dataframe containing the point geometries or geographies
    * @param k
    *   number of nearest neighbors that will be considered for the LOF calculation
    * @param geometry
-   *   name of the geometry column
+   *   name of the geometry or geography column
    * @param handleTies
    *   whether to handle ties in the k-distance calculation. Default is false
-   * @param useSphere
-   *   must be false, the default. Neighbors are ranked by their distance in the plane, so true is
-   *   rejected. Transform geometries in longitude and latitude to a projected coordinate
-   *   reference system first
    * @param resultColumnName
    *   the name of the column containing the lof for each row. Default is "lof"
    *
@@ -60,25 +61,18 @@ object LocalOutlierFactor {
       k: Int = 20,
       geometry: String = null,
       handleTies: Boolean = false,
-      useSphere: Boolean = false,
       resultColumnName: String = "lof"): DataFrame = {
 
     if (k < 1)
       throw new IllegalArgumentException("k must be a positive integer")
 
-    if (useSphere)
-      throw new IllegalArgumentException(
-        "useSphere is not supported: the neighbors of a geometry are ranked by their distance " +
-          "in the plane. Transform the geometries to a projected coordinate reference system " +
-          "with ST_Transform first.")
-
     val geometryColumn =
-      if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
+      if (geometry == null) getGeometryColumnName(dataframe.schema, includeGeography = true)
+      else geometry
 
     // withColumnRenamed below decides which column the name stands for, and it renames none
     // where the name matches no column. Ask it here, so that the column that is checked is the
-    // column that is used. ST_KNN takes geographies as well, and would rank them on the sphere.
-    // All of this is checked before the tie setting of the session is changed below.
+    // column that is used. All of this is checked before the tie setting of the session is changed below.
     val probeName = Iterator
       .from(0)
       .map(i => s"__geometry$i")
@@ -94,10 +88,11 @@ object LocalOutlierFactor {
     if (named.length > 1)
       throw new IllegalArgumentException(
         s"The name $geometryColumn matches more than one column of the dataframe.")
-    if (!SpatialTypeSupport.isGeometry(named.head.dataType))
+    val isGeography = SpatialTypeSupport.isGeography(named.head.dataType)
+    if (!isGeography && !SpatialTypeSupport.isGeometry(named.head.dataType))
       throw new IllegalArgumentException(
         s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
-          "outlier factor takes a geometry column.")
+          "outlier factor takes a geometry or a geography column.")
 
     val prior: String = if (handleTies) {
       val prior =
@@ -115,10 +110,15 @@ object LocalOutlierFactor {
         SpatialRowHash.hash(f.col(CONTENTS_COLUMN_NAME), dataframe.schema))
       .withColumnRenamed(geometryColumn, "geometry")
 
+    // A KNN join on geographies runs only as a broadcast join
+    val objects =
+      if (isGeography) f.broadcast(formattedDataframe).alias("r")
+      else formattedDataframe.alias("r")
+
     val kDistanceDf = formattedDataframe
       .alias("l")
       .join(
-        formattedDataframe.alias("r"),
+        objects,
         // k + 1 because we are not counting the row matching to itself
         ST_KNN(f.col("l.geometry"), f.col("r.geometry"), f.lit(k + 1)) && f
           .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
