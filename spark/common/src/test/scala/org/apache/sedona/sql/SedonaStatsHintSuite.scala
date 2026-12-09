@@ -27,8 +27,10 @@ import org.apache.spark.sql.{DataFrame, Row, SparkSession}
 import org.apache.spark.sql.catalyst.analysis.UnresolvedAttribute
 import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.catalyst.plans.logical.Filter
+import org.apache.spark.sql.catalyst.optimizer.BuildRight
+import org.apache.spark.sql.execution.joins.BroadcastHashJoinExec
 import org.apache.spark.sql.functions.{col, expr, lit, size, struct, transform}
-import org.apache.spark.sql.sedona_sql.stats.{SedonaStats, SedonaStatsCall}
+import org.apache.spark.sql.sedona_sql.stats.{SedonaStats, SedonaStatsCall, SedonaStatsExec}
 import org.apache.spark.unsafe.types.UTF8String
 
 class SedonaStatsHintSuite extends TestBaseScala {
@@ -430,6 +432,50 @@ class SedonaStatsHintSuite extends TestBaseScala {
       assertClose(rows(0).getDouble(0), direct.getI, 1e-12)
       assertClose(rows(0).getDouble(1), direct.getPNorm, 1e-12)
       assertClose(rows(0).getDouble(2), direct.getZNorm, 1e-12)
+    }
+
+    it("a hinted result joins with itself") {
+      val h = hinted(points, "dbscan", dbscanArgs(1.0, 4))
+      assert(h.alias("a").join(h.alias("b"), col("a.id") === col("b.id")).count() == 9)
+    }
+
+    it("a distance band takes a hinted result as its input") {
+      val clustered = hinted(points, "dbscan", dbscanArgs(1.0, 4))
+      val args = Map[String, Any](
+        "threshold" -> 1.0,
+        "binary" -> true,
+        "alpha" -> -1.0,
+        "includeZeroDistanceNeighbors" -> false,
+        "includeSelf" -> false,
+        "selfWeight" -> 1.0,
+        "geometry" -> null,
+        "useSpheroid" -> false,
+        "savedAttributes" -> Seq("id", "cluster"),
+        "resultName" -> "weights")
+      val weighted = hinted(clustered, "distance_band", args)
+      assert(weighted.count() == 9)
+      assert(weighted.columns.toSeq.takeRight(3) == Seq("isCore", "cluster", "weights"))
+    }
+
+    it("is not broadcast into a join") {
+      // The range is larger than the broadcast threshold, so only the hinted side could be broadcast.
+      val large = ext.range(10000000L).toDF("id")
+      val joined = large.join(hinted(points, "dbscan", dbscanArgs(1.0, 4)), "id")
+      val broadcastStats = joined.queryExecution.sparkPlan
+        .collect {
+          case j: BroadcastHashJoinExec if j.buildSide == BuildRight => j.right
+          case j: BroadcastHashJoinExec => j.left
+        }
+        .filter(_.find(_.isInstanceOf[SedonaStatsExec]).isDefined)
+      assert(broadcastStats.isEmpty)
+    }
+
+    it("dbscan gives the columns of the direct call for an input column named ID") {
+      val df = points.withColumnRenamed("id", "ID")
+      val viaHint = hinted(df, "dbscan", dbscanArgs(1.0, 4))
+      val direct = DBSCAN.dbscan(df, 1.0, 4)
+      assert(viaHint.columns.toSeq == direct.columns.toSeq)
+      assert(viaHint.count() == direct.count())
     }
   }
 }

@@ -28,7 +28,7 @@ from pyspark.sql import functions as f
 from shapely.geometry import Point
 
 from sedona.spark.sql.types import GeometryType
-from sedona.spark.stats import add_binary_distance_band_column, dbscan
+from sedona.spark.stats import add_binary_distance_band_column, dbscan, g_local
 from sedona.spark.stats.autocorrelation.moran import Moran
 from tests.test_base import TestBase
 
@@ -145,3 +145,47 @@ class TestStatsPlanCases(TestBase):
         assert result.i == pytest.approx(plain.i, rel=1e-12)
         assert result.p_norm == pytest.approx(plain.p_norm, rel=1e-12)
         assert result.z_norm == pytest.approx(plain.z_norm, rel=1e-12)
+
+    def grid(self):
+        """The points of the Getis-Ord tests: every point has a neighbor and a point that is not one."""
+        data = [
+            (0, 2.0, 2.0, 0.9),
+            (1, 2.0, 3.0, 1.2),
+            (2, 3.0, 3.0, 1.2),
+            (3, 3.0, 2.0, 1.2),
+            (4, 3.0, 1.0, 1.2),
+            (5, 2.0, 1.0, 2.2),
+            (6, 1.0, 1.0, 1.2),
+            (7, 1.0, 2.0, 0.2),
+            (8, 1.0, 3.0, 1.2),
+            (9, 0.0, 2.0, 1.0),
+            (10, 4.0, 2.0, 1.2),
+        ]
+        return self.spark.createDataFrame(data, ["id", "x", "y", "value"]).selectExpr(
+            "id", "ST_MakePoint(x, y) AS geometry", "value"
+        )
+
+    def hot_spots(self):
+        weights = add_binary_distance_band_column(
+            self.grid(), 1.0, saved_attributes=["id", "value"]
+        )
+        return g_local(weights, "value")
+
+    def test_distance_band_column_by_dataframe_index(self):
+        weights = add_binary_distance_band_column(self.grid(), 1.0)
+        assert weights.select(weights["weights"]).count() == 11
+
+    def test_distance_band_over_g_local_result(self):
+        weights = add_binary_distance_band_column(
+            self.hot_spots().drop("weights"), 1.0, saved_attributes=["id", "G"]
+        )
+        assert weights.count() == 11
+        assert weights.columns[-1] == "weights"
+
+    def test_temp_view_of_g_local_result_joins_with_itself(self):
+        self.hot_spots().createOrReplaceTempView("sedona_stats_hot_spots")
+        joined = self.spark.sql(
+            "SELECT a.id, b.G FROM sedona_stats_hot_spots a "
+            "JOIN sedona_stats_hot_spots b ON a.id = b.id"
+        )
+        assert joined.count() == 11

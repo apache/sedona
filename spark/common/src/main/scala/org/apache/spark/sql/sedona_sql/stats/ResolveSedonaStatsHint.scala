@@ -19,8 +19,8 @@
 package org.apache.spark.sql.sedona_sql.stats
 
 import org.apache.spark.sql.SparkSession
-import org.apache.spark.sql.catalyst.expressions.AttributeReference
-import org.apache.spark.sql.catalyst.plans.logical.{LocalRelation, LogicalPlan, UnresolvedHint}
+import org.apache.spark.sql.catalyst.expressions.{Alias, AttributeReference}
+import org.apache.spark.sql.catalyst.plans.logical.{LocalRelation, LogicalPlan, Project, UnresolvedHint}
 import org.apache.spark.sql.catalyst.rules.Rule
 import org.apache.spark.sql.internal.SQLConf
 import org.apache.spark.sql.sedona_sql.DataFrameShims
@@ -47,8 +47,19 @@ class ResolveSedonaStatsHint(session: SparkSession) extends Rule[LogicalPlan] {
         case "probe" =>
           LocalRelation(AttributeReference(SedonaStatsCall.ProbeColumn, StringType)())
         case "distance_band" =>
-          SedonaStats.run(call, DataFrameShims.ofRows(session, child)).queryExecution.analyzed
-        case _ => SedonaStats(call, SedonaStats.output(call, child, SQLConf.get.resolver), child)
+          val plan =
+            SedonaStats.run(call, DataFrameShims.ofRows(session, child)).queryExecution.analyzed
+          // A new node, so that the rule copies the tags of the hint, such as the plan id with
+          // which a Spark Connect client refers to the columns of its DataFrame. The root of an
+          // analyzed plan has tags of its own, and tags are only copied to a node without any.
+          Project(plan.output, plan)
+        case _ =>
+          val output = SedonaStats.output(call, child, SQLConf.get.resolver)
+          // Alias the columns that the node adds: the analyzer gives an alias a new id when the
+          // same analyzed plan is on both sides of a join, but it cannot do so for the node.
+          Project(
+            output.map(a => if (child.outputSet.contains(a)) a else Alias(a, a.name)()),
+            SedonaStats(call, output, child))
       }
   }
 }

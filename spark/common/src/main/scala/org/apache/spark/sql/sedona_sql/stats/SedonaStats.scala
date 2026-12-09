@@ -26,7 +26,7 @@ import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.catalyst.analysis.Resolver
 import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeReference, AttributeSet}
-import org.apache.spark.sql.catalyst.plans.logical.{LogicalPlan, UnaryNode}
+import org.apache.spark.sql.catalyst.plans.logical.{LogicalPlan, Statistics, UnaryNode}
 import org.apache.spark.sql.types.{BooleanType, DoubleType, LongType}
 
 /**
@@ -46,6 +46,13 @@ case class SedonaStats(call: SedonaStatsCall, output: Seq[Attribute], child: Log
 
   override def producedAttributes: AttributeSet = AttributeSet(output) -- child.outputSet
 
+  /**
+   * The size of the result is not known before the function runs. With the size of its input, a
+   * small input would be broadcast into a join, and the function would run in a broadcast, under
+   * its timeout.
+   */
+  override def stats: Statistics = Statistics(sizeInBytes = conf.defaultSizeInBytes)
+
   override protected def withNewChildInternal(newChild: LogicalPlan): LogicalPlan =
     copy(child = newChild)
 }
@@ -61,7 +68,12 @@ object SedonaStats {
   def output(call: SedonaStatsCall, child: LogicalPlan, resolver: Resolver): Seq[Attribute] =
     call.function match {
       case "dbscan" =>
-        child.output :+
+        // DBSCAN keeps a column named exactly `id`. Otherwise it adds a column `id`, which
+        // replaces the columns of that name under the resolver, such as `ID`, and drops it.
+        val input =
+          if (child.output.exists(_.name == "id")) child.output
+          else child.output.filterNot(a => resolver(a.name, "id"))
+        input :+
           AttributeReference(call.string("isCoreColumnName"), BooleanType)() :+
           AttributeReference(call.string("clusterColumnName"), LongType)()
       case "local_outlier_factor" =>
