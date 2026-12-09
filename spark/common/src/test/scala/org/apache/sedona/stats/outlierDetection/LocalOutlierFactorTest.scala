@@ -54,22 +54,24 @@ class LocalOutlierFactorTest extends TestBaseScala {
    * as a degree of latitude.
    */
   def geography_points(): DataFrame = {
-    // expected pulled from sklearn.neighbors.LocalOutlierFactor with n_neighbors=4 and
-    // metric="haversine", on the latitudes and longitudes in radians
+    // expected pulled from sklearn.neighbors.LocalOutlierFactor with n_neighbors=4, on great-circle
+    // distances in meters (haversine_distances of the latitudes and longitudes in radians, times
+    // 6371008). Distances in radians would not do: the 1e-10 that the factor adds to the mean
+    // reachability distance shifts it by about 1e-9 at that scale.
     sparkSession.createDataFrame(
       Seq(
-        GeoPoint(0, Some(1.6), Some(70.889), 1.0660878184129703),
-        GeoPoint(1, Some(3.826), Some(71.585), 1.1299336929554236),
-        GeoPoint(2, Some(3.879), Some(70.074), 1.3027911378746695),
-        GeoPoint(3, Some(2.907), Some(70.466), 1.177341219525584),
-        GeoPoint(4, Some(1.1), Some(71.986), 1.0859940441192304),
-        GeoPoint(5, Some(0.302), Some(70.611), 0.956384087122055),
-        GeoPoint(6, Some(3.952), Some(71.929), 1.0552297390686864),
-        GeoPoint(7, Some(0.057), Some(71.764), 1.0050190023549246),
-        GeoPoint(8, Some(0.852), Some(71.918), 1.043119185233421),
-        GeoPoint(9, Some(0.292), Some(71.229), 0.9445050875771731),
-        GeoPoint(10, Some(0.088), Some(71.072), 0.9136688199463177),
-        GeoPoint(11, Some(6.0), Some(71.0), 1.095941930662117)))
+        GeoPoint(0, Some(1.6), Some(70.889), 1.0660878190244523),
+        GeoPoint(1, Some(3.826), Some(71.585), 1.1299336938821118),
+        GeoPoint(2, Some(3.879), Some(70.074), 1.302791139998935),
+        GeoPoint(3, Some(2.907), Some(70.466), 1.1773412210168606),
+        GeoPoint(4, Some(1.1), Some(71.986), 1.0859940448373513),
+        GeoPoint(5, Some(0.302), Some(70.611), 0.9563840869203484),
+        GeoPoint(6, Some(3.952), Some(71.929), 1.0552297395404129),
+        GeoPoint(7, Some(0.057), Some(71.764), 1.0050190024503565),
+        GeoPoint(8, Some(0.852), Some(71.918), 1.0431191856156956),
+        GeoPoint(9, Some(0.292), Some(71.229), 0.9445050871833489),
+        GeoPoint(10, Some(0.088), Some(71.072), 0.9136688193163266),
+        GeoPoint(11, Some(6.0), Some(71.0), 1.0959419312160101)))
   }
 
   private val geographyOfPoint = "ST_GeomToGeography(ST_SetSRID(ST_MakePoint(lon, lat), 4326))"
@@ -102,18 +104,18 @@ class LocalOutlierFactorTest extends TestBaseScala {
         LocalOutlierFactor.localOutlierFactor(get_geography_data(), 4, geometry = "geog")
       assert(result.count() == 12)
       assert(
-        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-8).count() == 12,
+        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-9).count() == 12,
         lofById(result))
       // In the plane, in degrees, the same coordinates give other neighbors
       val planar = lofById(LocalOutlierFactor.localOutlierFactor(get_planar_data(), 4))
       val pointTwo = planar.find(_._1 == 2).get._2
-      assert(math.abs(pointTwo - 1.3027911378746695) > 0.1, planar)
+      assert(math.abs(pointTwo - 1.302791139998935) > 0.1, planar)
     }
 
     it("finds a geography column by default") {
       val result = LocalOutlierFactor.localOutlierFactor(get_geography_data(), 4)
       assert(
-        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-8).count() == 12,
+        result.filter(f.abs(f.col("expected_lof") - f.col("lof")) < 1e-9).count() == 12,
         lofById(result))
       // With a geometry and a geography column, the one named geometry is used
       val withBoth = geography_points()
