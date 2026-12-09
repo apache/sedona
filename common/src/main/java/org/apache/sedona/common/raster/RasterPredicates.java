@@ -480,7 +480,8 @@ public class RasterPredicates {
    * takes 123 degrees west, and in WGS84, where a raster is compared with what its CRS cannot take
    * and where a join looks for it, the two are 360 degrees apart. Such a vertex is compared there.
    */
-  static boolean isSamePlace(Coordinate start, Coordinate returned, boolean isLongitudeLatitude) {
+  private static boolean isSamePlace(
+      Coordinate start, Coordinate returned, boolean isLongitudeLatitude) {
     double dx = Math.abs(returned.x - start.x);
     if (isLongitudeLatitude) {
       if (Math.abs(start.x) > 180 || Math.abs(start.y) > 90) {

@@ -43,6 +43,7 @@ import org.geotools.referencing.CRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.projection.MapProjection;
 import org.junit.Test;
+import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.ParseException;
 
@@ -1050,6 +1051,20 @@ public class RasterBandEditorsTest extends RasterTestBase {
     assertNull(RasterBandEditors.clip(inOregon, 1, wide, false, -9999, false, true));
     assertEquals(
         100 * 100, selected(RasterBandEditors.clip(inFrance, 1, wide, false, -9999, false)));
+
+    // One from 180 degrees west to 180 degrees east, whose south and north sides start and end on
+    // the same meridian: it selects every pixel of both tiles.
+    Geometry aroundTheWorld =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT("POLYGON ((-180 40, 180 40, 180 50, -180 50, -180 40))", 4326),
+            "EPSG:4326",
+            "EPSG:3857");
+    aroundTheWorld.setSRID(3857);
+    for (GridCoverage2D tile : new GridCoverage2D[] {inOregon, inFrance}) {
+      assertEquals(
+          100 * 100,
+          selected(RasterBandEditors.clip(tile, 1, aroundTheWorld, false, -9999, false)));
+    }
   }
 
   @Test
@@ -1149,6 +1164,240 @@ public class RasterBandEditorsTest extends RasterTestBase {
       assertSame(geometry, Rasterization.inRasterCRS(inWGS84, geometry));
       assertSame(geometry, Rasterization.inRasterCRS(withoutACrs, geometry));
     }
+  }
+
+  /** A point of one CRS in another. */
+  private static Coordinate moved(double x, double y, int from, int to)
+      throws FactoryException, TransformException, ParseException {
+    return FunctionsGeoTools.transform(
+            Constructors.geomFromWKT("POINT (" + x + " " + y + ")", from),
+            "EPSG:" + from,
+            "EPSG:" + to)
+        .getCoordinate();
+  }
+
+  @Test
+  public void testClipWithAStraightPolarTrackAndSwath()
+      throws FactoryException, TransformException, ParseException {
+    // A straight track of 3,000 km in NSIDC's polar stereographic projection, across the parallel
+    // of 77.36 degrees north at 15 degrees east, and a swath of 200 km along it. Their ends are
+    // far from UTM zone 33, and they are cut to where the zone has places along their sides as
+    // they are in their own CRS: the track selects pixels of tiles around its middle and 200 km
+    // from it either way, and none of a raster south of it; the swath selects every pixel of those
+    // tiles, and none of a tile 300 km towards the pole.
+    Coordinate middle = moved(15, 77.36, 4326, 3413);
+    double distance = Math.hypot(middle.x, middle.y);
+    double alongX = -middle.y / distance;
+    double alongY = middle.x / distance;
+    double acrossX = middle.x / distance;
+    double acrossY = middle.y / distance;
+    double half = 1500000;
+    double width = 100000;
+    Geometry track =
+        Constructors.geomFromWKT(
+            String.format(
+                "LINESTRING (%f %f, %f %f)",
+                middle.x - half * alongX,
+                middle.y - half * alongY,
+                middle.x + half * alongX,
+                middle.y + half * alongY),
+            3413);
+    StringBuilder corners = new StringBuilder();
+    double[][] signs = {{-1, -1}, {1, -1}, {1, 1}, {-1, 1}, {-1, -1}};
+    for (double[] sign : signs) {
+      corners.append(corners.length() == 0 ? "" : ", ");
+      corners.append(
+          String.format(
+              "%f %f",
+              middle.x + sign[0] * half * alongX + sign[1] * width * acrossX,
+              middle.y + sign[0] * half * alongY + sign[1] * width * acrossY));
+    }
+    Geometry swath = Constructors.geomFromWKT("POLYGON ((" + corners + "))", 3413);
+    Coordinate inTheZone = moved(15, 77.36, 4326, 32633);
+    GridCoverage2D south =
+        rasterOfOnes(100, 100, inTheZone.x - 50000, inTheZone.y - 1000000, 1000, 32633);
+    GridCoverage2D towardsThePole =
+        rasterOfOnes(100, 100, inTheZone.x - 5000, inTheZone.y + 305000, 100, 32633);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        // Tiles around the middle and 200 km from it either way along the track.
+        for (double along : new double[] {-200000, 0, 200000}) {
+          Coordinate onTheTrack =
+              moved(middle.x + along * alongX, middle.y + along * alongY, 3413, 32633);
+          GridCoverage2D tile =
+              rasterOfOnes(100, 100, onTheTrack.x - 5000, onTheTrack.y + 5000, 100, 32633);
+          assertTrue(
+              "track " + along,
+              selected(RasterBandEditors.clip(tile, 1, track, false, -9999, false)) > 0);
+          assertEquals(
+              "swath " + along,
+              100 * 100,
+              selected(RasterBandEditors.clip(tile, 1, swath, false, -9999, false)));
+        }
+        assertNull(RasterBandEditors.clip(south, 1, track, false, -9999, false, true));
+        assertNull(RasterBandEditors.clip(towardsThePole, 1, swath, false, -9999, false, true));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipWithAGeometryInLongitudeLatitudeAndHeight()
+      throws FactoryException, TransformException, ParseException {
+    // GPS coordinates in EPSG:4979, with a height. GeoTools moves them into a raster's CRS, and
+    // has no way back from longitude and latitude alone: they select what the same coordinates
+    // in EPSG:4326 select.
+    GridCoverage2D tile = rasterOfOnes(256, 256, 500000, 4060000, 10, 32610);
+    GridCoverage2D far = rasterOfOnes(256, 256, 500000, 5060000, 10, 32610);
+    Coordinate p = moved(500500, 4059500, 32610, 4326);
+    Coordinate q = moved(501500, 4059000, 32610, 4326);
+    Coordinate s = moved(501000, 4058500, 32610, 4326);
+    String[] wkts = {
+      String.format("POINT Z (%s %s 120)", p.x, p.y),
+      String.format("LINESTRING Z (%s %s 120, %s %s 130)", p.x, p.y, q.x, q.y),
+      String.format(
+          "POLYGON Z ((%s %s 120, %s %s 130, %s %s 125, %s %s 120))",
+          p.x, p.y, q.x, q.y, s.x, s.y, p.x, p.y)
+    };
+    for (String wkt : wkts) {
+      Geometry gps = Constructors.geomFromWKT(wkt, 4979);
+      for (boolean allTouched : new boolean[] {false, true}) {
+        double[] inLonLat =
+            MapAlgebra.bandAsArray(
+                RasterBandEditors.clip(
+                    tile, 1, Constructors.geomFromWKT(wkt, 4326), allTouched, -9999, false),
+                1);
+        assertTrue(wkt, Arrays.stream(inLonLat).filter(v -> v == 1).count() > 0);
+        assertArrayEquals(
+            wkt,
+            inLonLat,
+            MapAlgebra.bandAsArray(
+                RasterBandEditors.clip(tile, 1, gps, allTouched, -9999, false), 1),
+            0);
+      }
+      assertNull(wkt, RasterBandEditors.clip(far, 1, gps, false, -9999, false, true));
+    }
+  }
+
+  @Test
+  public void testClipOfATrackThatCrossesItselfAndGoesOnFarAway()
+      throws FactoryException, TransformException, ParseException {
+    // A track that crosses itself in a tile of UTM zone 10 and leaves it to the east, and the same
+    // track going on to Carolina, which the zone has no place for. Only the side to Carolina is
+    // cut: the track keeps its vertices in the zone, is not split where it crosses itself, and
+    // selects the same pixels of the tile.
+    GridCoverage2D tile = rasterOfOnes(32, 32, 500000, 4060000, 10, 32610);
+    double[][] vertices = {
+      {500050, 4059700},
+      {500250, 4059950},
+      {500250, 4059700},
+      {500050, 4059950},
+      {500120, 4059760},
+      {501000, 4059840}
+    };
+    StringBuilder track = new StringBuilder();
+    for (double[] vertex : vertices) {
+      Coordinate c = moved(vertex[0], vertex[1], 32610, 4326);
+      track.append(track.length() == 0 ? "" : ", ").append(c.x).append(' ').append(c.y);
+    }
+    Geometry alone = Constructors.geomFromWKT("LINESTRING (" + track + ")", 4326);
+    Geometry onToCarolina = Constructors.geomFromWKT("LINESTRING (" + track + ", -80 35)", 4326);
+    assertFalse(alone.isSimple());
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        for (boolean allTouched : new boolean[] {false, true}) {
+          double[] ofTheTrack =
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, alone, allTouched, -9999, false), 1);
+          assertArrayEquals(
+              ofTheTrack,
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, onToCarolina, allTouched, -9999, false), 1),
+              0);
+        }
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipNearTheHorizonOfAProjection()
+      throws FactoryException, ParseException, TransformException {
+    // A tile of an orthographic projection centred at 0.5 degrees east, next to its horizon at
+    // 90.5 degrees east. A point at 90.2 degrees east and a line from there to 90.4 are places of
+    // the projection, in a cell of one degree that is not all of them: they select pixels.
+    GridCoverage2D tile =
+        RasterEditors.setCrs(
+            rasterOfOnes(100, 100, 6370000, 5000, 100, 32610),
+            "+proj=ortho +lat_0=0 +lon_0=0.5 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    Geometry point = Constructors.geomFromWKT("POINT (90.2 0.01)", 4326);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (90.2 0.01, 90.4 0.02)", 4326);
+    assertEquals(1, selected(RasterBandEditors.clip(tile, 1, point, false, -9999, false)));
+    assertTrue(selected(RasterBandEditors.clip(tile, 1, line, false, -9999, false)) > 1);
+  }
+
+  @Test
+  public void testClipWithAProjectedPolygonWithAHoleAcrossTheAntimeridian()
+      throws FactoryException, TransformException, ParseException {
+    // A polygon of NSIDC's polar stereographic projection from 170 degrees east to 170 degrees
+    // west with a hole across the antimeridian, written from each vertex of the hole, and tiles
+    // of UTM zone 1 in the polygon and in the hole. The hole is where it is, whichever vertex it
+    // starts from.
+    String shell = "170 66, 180 66, -170 66, -170 74, 180 74, 170 74, 170 66";
+    String[] hole = {"175 69", "-175 69", "-175 71", "175 71"};
+    Coordinate inThePolygon = moved(180, 67.5, 4326, 32601);
+    Coordinate inTheHole = moved(180, 70, 4326, 32601);
+    GridCoverage2D polygonTile =
+        rasterOfOnes(100, 100, inThePolygon.x - 5000, inThePolygon.y + 5000, 100, 32601);
+    GridCoverage2D holeTile =
+        rasterOfOnes(100, 100, inTheHole.x - 5000, inTheHole.y + 5000, 100, 32601);
+    for (int start = 0; start < hole.length; start++) {
+      StringBuilder ring = new StringBuilder();
+      for (int i = 0; i <= hole.length; i++) {
+        ring.append(i == 0 ? "" : ", ").append(hole[(start + i) % hole.length]);
+      }
+      Geometry polar =
+          FunctionsGeoTools.transform(
+              Constructors.geomFromWKT("POLYGON ((" + shell + "), (" + ring + "))", 4326),
+              "EPSG:4326",
+              "EPSG:3413");
+      polar.setSRID(3413);
+      for (boolean allTouched : new boolean[] {false, true}) {
+        assertEquals(
+            ring.toString(),
+            100 * 100,
+            selected(RasterBandEditors.clip(polygonTile, 1, polar, allTouched, -9999, false)));
+        assertNull(
+            ring.toString(),
+            RasterBandEditors.clip(holeTile, 1, polar, allTouched, -9999, false, true));
+      }
+    }
+  }
+
+  @Test
+  public void testClipWithPointsAroundTheWorld()
+      throws FactoryException, TransformException, ParseException {
+    // Points all over the world and one in a tile of UTM zone 10: the one selects its pixel, and
+    // the others, which the zone mostly has no place for, nothing.
+    GridCoverage2D tile = rasterOfOnes(256, 256, 500000, 4060000, 10, 32610);
+    Coordinate inTheTile = moved(500505, 4059505, 32610, 4326);
+    java.util.Random random = new java.util.Random(256);
+    StringBuilder points = new StringBuilder(inTheTile.x + " " + inTheTile.y);
+    for (int i = 0; i < 255; i++) {
+      points
+          .append(", ")
+          .append(random.nextDouble() * 360 - 180)
+          .append(' ')
+          .append(random.nextDouble() * 160 - 80);
+    }
+    Geometry observations = Constructors.geomFromWKT("MULTIPOINT (" + points + ")", 4326);
+    assertEquals(1, selected(RasterBandEditors.clip(tile, 1, observations, false, -9999, false)));
   }
 
   @Test
