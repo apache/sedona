@@ -23,6 +23,7 @@ import java.awt.image.Raster;
 import java.awt.image.RenderedImage;
 import java.awt.image.WritableRaster;
 import java.util.Collections;
+import java.util.List;
 import javax.media.jai.RasterFactory;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.sedona.common.utils.RasterUtils;
@@ -341,28 +342,18 @@ public class RasterBandEditors {
       boolean lenient)
       throws FactoryException, TransformException {
 
-    // What the rasterizer burns is the geometry as it is in the raster's CRS: its vertices there,
-    // and straight sides between them. So that is what is tested as well, on the footprint the
-    // rasterizer decides it on. A tile of a raster is clipped where the raster is, then, and a
-    // geometry that passes the test is not rejected below by an exception that the lenient mode is
-    // there to avoid.
-    //
-    // The coordinates that a vertex gets in the raster's CRS mean nothing if that CRS has no place
-    // for it: a triangle between three other continents can get a tile of a UTM zone inside them.
-    // A geometry with such a vertex is cut first to where the CRS has places, whatever the extent
-    // of the raster, see Rasterization.partWithPlaces. A geometry that cannot be moved into the
+    // What is burned is the geometry in the raster's CRS: its vertices there, and straight sides
+    // between them. The part of it that the CRS has no place for is cut away first, whatever the
+    // extent of the raster, see Rasterization.inRasterCRS. That geometry is what is tested, on the
+    // footprint the rasterizer decides it on, and what is burned. A tile of a raster is clipped
+    // where the raster is, then, and a geometry that passes the test is not rejected below by an
+    // exception that the lenient mode is there to avoid. A geometry that cannot be moved into the
     // raster's CRS at all is compared with the raster in WGS84, and selects nothing if that fails.
     // The whole test is RS_Clip's own, see Rasterization.reaches: RS_Intersects has no part in it.
-    Geometry moved = null;
     Geometry burned = null;
     RuntimeException notMoved = null;
     try {
-      moved =
-          RasterUtils.setDefaultCRSAndTransform(
-                  raster, Rasterization.partWithPlaces(raster, geometry))
-              .getRight();
-      // The rasterizer moves a geometry into a CRS that has no EPSG code itself, in this way.
-      burned = RasterUtils.transformToRasterCRS(raster, moved);
+      burned = Rasterization.inRasterCRS(raster, geometry);
     } catch (RuntimeException e) {
       if (!(e.getCause() instanceof TransformException)) {
         throw e;
@@ -381,7 +372,6 @@ public class RasterBandEditors {
     }
     // Selecting the band from original raster
     RasterUtils.ensureBand(raster, band);
-    geometry = moved;
 
     double[] rasterMetadata = RasterAccessors.metadata(raster);
     int rasterWidth = (int) rasterMetadata[2], rasterHeight = (int) rasterMetadata[3];
@@ -409,12 +399,11 @@ public class RasterBandEditors {
 
     // rasterize the geometry to iterate over the clipped raster. The mask is read as a
     // 0-background mask below (a pixel value of 0 marks "outside the geometry"), so pass an
-    // explicit null noDataValue to keep that zero background. The noDataValue-less overloads would
-    // instead inherit the reference band's nodata value and fill the background with it, which the
-    // mask logic would then misread as covered pixels.
-    GridCoverage2D maskRaster =
-        RasterConstructors.asRaster(geometry, raster, bandType, allTouched, 150, null);
-    if (maskRaster == null) {
+    // explicit null noDataValue to keep that zero background. The geometry is burned as it was
+    // tested, in the raster's CRS, without being moved again.
+    List<Object> mask =
+        Rasterization.rasterizeInRasterCRS(burned, raster, bandType, 150, true, allTouched, null);
+    if (mask == null) {
       // The geometry only touches the raster's boundary and burns none of its pixels, so every
       // pixel is outside it: the clipped raster is all nodata, and there is nothing to crop it to.
       if (crop) {
@@ -431,6 +420,7 @@ public class RasterBandEditors {
           noDataValue,
           true);
     }
+    GridCoverage2D maskRaster = (GridCoverage2D) mask.get(1);
     Raster maskData = RasterUtils.getRaster(maskRaster.getRenderedImage());
     double[] maskMetadata = RasterAccessors.metadata(maskRaster);
     int maskWidth = (int) maskMetadata[2], maskHeight = (int) maskMetadata[3];

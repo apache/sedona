@@ -979,9 +979,10 @@ public class RasterBandEditorsTest extends RasterTestBase {
   public void testClipWithAPolygonPastTheAntimeridian()
       throws FactoryException, TransformException, ParseException {
     // A polygon from 175 degrees east to 185, and a raster of UTM zone 1 across the antimeridian.
-    // A longitude past 180 is a place of no CRS, and the polygon is cut to where UTM zone 1 has
-    // places, which are where they are around the globe: it selects what it selects when its
-    // vertices are given in UTM zone 1.
+    // A longitude past 180 is the place a turn of longitude away, which UTM zone 1 has: the polygon
+    // selects what it selects when its vertices are given in UTM zone 1. With a vertex at 130
+    // degrees east as well, which the zone has no place for, the polygon is cut to where the zone
+    // has places, around the globe as they are, and keeps its part past 180 degrees.
     GridCoverage2D raster = rasterOfOnes(200, 200, 200000, 6200000, 1000, 32601);
     Geometry polygon =
         Constructors.geomFromWKT("POLYGON ((175 54, 185 54, 185 56.5, 175 56.5, 175 54))", 4326);
@@ -991,10 +992,163 @@ public class RasterBandEditorsTest extends RasterTestBase {
         MapAlgebra.bandAsArray(
             RasterBandEditors.clip(raster, 1, inTheZone, false, -9999, false), 1);
     assertTrue(Arrays.stream(ofTheZone).filter(v -> v == 1).count() > 0);
+    Geometry withAFarVertex =
+        Constructors.geomFromWKT(
+            "POLYGON ((175 54, 185 54, 185 56.5, 175 56.5, 130 55, 175 54))", 4326);
+    for (Geometry geometry : new Geometry[] {polygon, withAFarVertex}) {
+      assertArrayEquals(
+          geometry.toText(),
+          ofTheZone,
+          MapAlgebra.bandAsArray(
+              RasterBandEditors.clip(raster, 1, geometry, false, -9999, false), 1),
+          0);
+    }
+  }
+
+  @Test
+  public void testClipWithAProjectedGeometryAcrossTheAntimeridian()
+      throws FactoryException, TransformException, ParseException {
+    // A track of 80 km in UTM zone 60 from 179.5 degrees east to 179.5 degrees west. Its side is
+    // short, and in longitude and latitude it crosses the antimeridian: it selects nothing in
+    // Oregon or France, and in UTM zone 1 it selects what it selects when it is given there.
+    Geometry track =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT("LINESTRING (179.5 44, -179.5 44)", 4326),
+            "EPSG:4326",
+            "EPSG:32660");
+    track.setSRID(32660);
+    for (int zone : new int[] {32610, 32631}) {
+      // Where the straight line from 179.5 degrees east to 179.5 degrees west the other way
+      // round would select pixels.
+      GridCoverage2D tile = rasterOfOnes(100, 100, 499500, 4931565, 10, zone);
+      assertNull(RasterBandEditors.clip(tile, 1, track, false, -9999, false, true));
+    }
+    GridCoverage2D acrossTheAntimeridian = rasterOfOnes(200, 40, 150000, 4900000, 1000, 32601);
+    Geometry inZoneOne = FunctionsGeoTools.transform(track, "EPSG:32660", "EPSG:32601");
+    inZoneOne.setSRID(32601);
+    double[] ofZoneOne =
+        MapAlgebra.bandAsArray(
+            RasterBandEditors.clip(acrossTheAntimeridian, 1, inZoneOne, false, -9999, false), 1);
+    assertTrue(Arrays.stream(ofZoneOne).filter(v -> v == 1).count() > 0);
     assertArrayEquals(
-        ofTheZone,
-        MapAlgebra.bandAsArray(RasterBandEditors.clip(raster, 1, polygon, false, -9999, false), 1),
+        ofZoneOne,
+        MapAlgebra.bandAsArray(
+            RasterBandEditors.clip(acrossTheAntimeridian, 1, track, false, -9999, false), 1),
         0);
+
+    // A Web Mercator polygon from 100 degrees west to 100 degrees east, with sides wider than
+    // half of all longitudes. It does not cross the antimeridian: it selects nothing in Oregon
+    // and every pixel of a tile in France.
+    Geometry wide =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT("POLYGON ((-100 40, 100 40, 100 50, -100 50, -100 40))", 4326),
+            "EPSG:4326",
+            "EPSG:3857");
+    wide.setSRID(3857);
+    GridCoverage2D inOregon = rasterOfOnes(100, 100, 500000, 5000000, 10, 32610);
+    GridCoverage2D inFrance = rasterOfOnes(100, 100, 500000, 5000000, 10, 32631);
+    assertNull(RasterBandEditors.clip(inOregon, 1, wide, false, -9999, false, true));
+    assertEquals(
+        100 * 100, selected(RasterBandEditors.clip(inFrance, 1, wide, false, -9999, false)));
+  }
+
+  @Test
+  public void testClipWithAProjectedPolygonAroundThePole()
+      throws FactoryException, TransformException, ParseException {
+    // A polygon of NSIDC's polar stereographic projection around the north pole, with vertices
+    // on the latitude of 75 degrees, and two tiles of UTM zone 33 at 15 degrees east. Most of the
+    // vertices are far from the zone, and the polygon is cut to where the zone has places, around
+    // the pole as it is: it selects every pixel of the tile at 78.5 degrees north, inside it, and
+    // nothing of the tile at 70 degrees north, outside it.
+    StringBuilder ring = new StringBuilder("POLYGON ((");
+    for (int longitude = 0; longitude <= 360; longitude += 15) {
+      ring.append(longitude == 360 ? 0 : longitude > 180 ? longitude - 360 : longitude)
+          .append(" 75")
+          .append(longitude == 360 ? "))" : ", ");
+    }
+    Geometry aroundThePole =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT(ring.toString(), 4326), "EPSG:4326", "EPSG:3413");
+    aroundThePole.setSRID(3413);
+    double north =
+        FunctionsGeoTools.transform(
+                Constructors.geomFromWKT("POINT (15 78.5)", 4326), "EPSG:4326", "EPSG:32633")
+            .getCoordinate()
+            .y;
+    double south =
+        FunctionsGeoTools.transform(
+                Constructors.geomFromWKT("POINT (15 70)", 4326), "EPSG:4326", "EPSG:32633")
+            .getCoordinate()
+            .y;
+    GridCoverage2D inside = rasterOfOnes(100, 100, 495000, north + 5000, 100, 32633);
+    GridCoverage2D outside = rasterOfOnes(100, 100, 495000, south + 5000, 100, 32633);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        assertEquals(
+            100 * 100,
+            selected(RasterBandEditors.clip(inside, 1, aroundThePole, false, -9999, false)));
+        assertNull(RasterBandEditors.clip(outside, 1, aroundThePole, false, -9999, false, true));
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipOfCrossingLinesWithAPartTheRastersCrsHasNoPlaceFor()
+      throws FactoryException, TransformException, ParseException {
+    // Two crossing lines in a tile of UTM zone 10, and the same lines with a segment in Carolina,
+    // which the zone has no place for. Only the segment is cut away: the two lines keep their
+    // vertices and select the same pixels. Cut with them, they were split where they cross.
+    GridCoverage2D tile = rasterOfOnes(32, 32, 500000, 4060000, 10, 32610);
+    Geometry lines =
+        FunctionsGeoTools.transform(
+            Constructors.geomFromWKT(
+                "MULTILINESTRING ((500181 4059712, 500190 4059970), (500032 4059694, 500225 4059997))",
+                32610),
+            "EPSG:32610",
+            "EPSG:4326");
+    lines.setSRID(4326);
+    String text = lines.toText();
+    Geometry withCarolina =
+        Constructors.geomFromWKT(
+            text.substring(0, text.length() - 1) + ", (-80 35, -79 35.5))", 4326);
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    for (boolean skip : new boolean[] {true, skipped}) {
+      MapProjection.SKIP_SANITY_CHECKS = skip;
+      try {
+        for (boolean allTouched : new boolean[] {false, true}) {
+          double[] ofTheLines =
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, lines, allTouched, -9999, false), 1);
+          assertArrayEquals(
+              ofTheLines,
+              MapAlgebra.bandAsArray(
+                  RasterBandEditors.clip(tile, 1, withCarolina, allTouched, -9999, false), 1),
+              0);
+        }
+      } finally {
+        MapProjection.SKIP_SANITY_CHECKS = skipped;
+      }
+    }
+  }
+
+  @Test
+  public void testClipBurnsAGeometryInTheRastersCrsAsItIs()
+      throws FactoryException, ParseException {
+    // A geometry without an SRID is in longitude and latitude, as is a raster without a CRS. Such
+    // a geometry is burned on a raster in WGS84 as it is, without a copy.
+    GridCoverage2D inWGS84 = rasterOfOnes(256, 256, -100, 40, 0.001, 4326);
+    GridCoverage2D withoutACrs = rasterOfOnes(256, 256, -100, 40, 0.001, 0);
+    for (int srid : new int[] {0, 4326}) {
+      Geometry geometry =
+          Constructors.geomFromWKT(
+              "POLYGON ((-99.9 39.9, -99.8 39.9, -99.8 39.8, -99.9 39.9))", srid);
+      assertSame(geometry, Rasterization.inRasterCRS(inWGS84, geometry));
+      assertSame(geometry, Rasterization.inRasterCRS(withoutACrs, geometry));
+    }
   }
 
   @Test

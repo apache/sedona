@@ -479,17 +479,14 @@ public class RasterPredicates {
    * <p>A longitude outside -180 to 180 has not: a projection takes 237 degrees east to where it
    * takes 123 degrees west, and in WGS84, where a raster is compared with what its CRS cannot take
    * and where a join looks for it, the two are 360 degrees apart. Such a vertex is compared there.
-   *
-   * @param turn a turn of longitude in the unit of the vertex, 360 for degrees, or 0 for a vertex
-   *     that is not in longitude and latitude
    */
-  static boolean isSamePlace(Coordinate start, Coordinate returned, double turn) {
+  static boolean isSamePlace(Coordinate start, Coordinate returned, boolean isLongitudeLatitude) {
     double dx = Math.abs(returned.x - start.x);
-    if (turn > 0) {
-      if (Math.abs(start.x) > turn / 2 || Math.abs(start.y) > turn / 4) {
+    if (isLongitudeLatitude) {
+      if (Math.abs(start.x) > 180 || Math.abs(start.y) > 90) {
         return false;
       }
-      dx = Math.min(dx, Math.abs(turn - dx)) * Math.cos(Math.toRadians(start.y * 360 / turn));
+      dx = Math.min(dx, Math.abs(360 - dx)) * Math.cos(Math.toRadians(start.y));
     }
     double dy = Math.abs(returned.y - start.y);
     // False for a coordinate that is not a number as well.
@@ -654,8 +651,7 @@ public class RasterPredicates {
         // the warning it logs about a coordinate that is out of range.
         return null;
       }
-      return isSamePlace(
-              vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude ? 360 : 0)
+      return isSamePlace(vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude)
           ? new Coordinate(target[0], target[1])
           : null;
     }
