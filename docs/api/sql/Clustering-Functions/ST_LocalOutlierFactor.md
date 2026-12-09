@@ -31,7 +31,7 @@ The function takes a geometry or a geography column:
 - Geometries are ranked and measured by their distance in the plane, in the units of the coordinates.
 - Geographies are ranked and measured by their distance on the sphere, in meters. Each row is matched with its nearest rows by a broadcast `ST_KNN` join of the table with itself, so the whole table has to fit in memory.
 
-The argument has to be a column of the table, or of a cached view. A geometry or geography computed in the same query raises an error. To rank geometries in longitude and latitude on the sphere, add their geography as a column first, as in the second example.
+The argument has to be a column. When the query computes the geometry or geography and uses it nowhere but in this function, Spark replaces the column with the expression that computes it, and the call raises an error. Select the column as well, or add it to a cached view as in the second example. To rank geometries in longitude and latitude on the sphere, add their geography as a column.
 
 ![ST_LocalOutlierFactor](../../../image/ST_LocalOutlierFactor/ST_LocalOutlierFactor.svg "ST_LocalOutlierFactor")
 
