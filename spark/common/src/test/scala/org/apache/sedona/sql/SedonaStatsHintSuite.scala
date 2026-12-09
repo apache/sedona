@@ -19,12 +19,15 @@
 package org.apache.sedona.sql
 
 import org.apache.sedona.stats.Weighting
+import org.apache.sedona.stats.autocorrelation.Moran
 import org.apache.sedona.stats.clustering.DBSCAN
+import org.apache.sedona.stats.hotspotDetection.GetisOrd
+import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor
 import org.apache.spark.sql.{DataFrame, Row, SparkSession}
 import org.apache.spark.sql.catalyst.analysis.UnresolvedAttribute
 import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.catalyst.plans.logical.Filter
-import org.apache.spark.sql.functions.{col, expr}
+import org.apache.spark.sql.functions.{col, expr, lit, size, struct, transform}
 import org.apache.spark.sql.sedona_sql.stats.{SedonaStats, SedonaStatsCall}
 import org.apache.spark.unsafe.types.UTF8String
 
@@ -49,6 +52,14 @@ class SedonaStatsHintSuite extends TestBaseScala {
     // The first query registers Sedona's functions in the session.
     session.sql("SELECT 1").collect()
     session
+  }
+
+  /** Runs `body` with `session` as the active session of this thread. */
+  private def asActive[T](session: SparkSession)(body: => T): T = {
+    val previous = SparkSession.getActiveSession
+    SparkSession.setActiveSession(session)
+    try body
+    finally previous.fold(SparkSession.clearActiveSession())(SparkSession.setActiveSession)
   }
 
   /**
@@ -280,6 +291,145 @@ class SedonaStatsHintSuite extends TestBaseScala {
         assert(viaHint.schema == direct.schema)
         assert(weights(viaHint) == weights(direct))
       }
+    }
+
+    /** Asserts that two doubles are equal within `tolerance`, or both NaN. */
+    def assertClose(actual: Double, expected: Double, tolerance: Double): Unit =
+      assert(
+        (actual.isNaN && expected.isNaN) || math.abs(actual - expected) <= tolerance,
+        s"$actual is not within $tolerance of $expected")
+
+    it("lof matches the direct call") {
+      // Without equal distances, so that the k nearest neighbors of every point are fixed.
+      val scattered = records((1 to 30).map { i =>
+        (i, (i * 37 % 101) / 7.3 + i * 0.0131, (i * 53 % 89) / 5.1 + i * 0.0077)
+      }).withColumn("geometry", expr("ST_Point(x, y)"))
+      for (k <- Seq(2, 4); handleTies <- Seq(false, true)) {
+        val args = Map[String, Any](
+          "k" -> k,
+          "geometry" -> null,
+          "handleTies" -> handleTies,
+          "useSphere" -> false,
+          "resultColumnName" -> "lof")
+        val viaHint = hinted(scattered, "local_outlier_factor", args)
+        // LocalOutlierFactor switches ties on in the active session, so the session of the data
+        // must be active, as it is in an application with one session.
+        val direct = asActive(ext) {
+          LocalOutlierFactor.localOutlierFactor(scattered, k, null, handleTies, false, "lof")
+        }
+        assert(viaHint.columns.toSeq == direct.columns.toSeq)
+        val expected = asActive(ext) {
+          direct.select("id", "lof").collect().map(r => r.getInt(0) -> r.getDouble(1)).toMap
+        }
+        val actual =
+          viaHint.select("id", "lof").collect().map(r => r.getInt(0) -> r.getDouble(1)).toMap
+        assert(actual.keySet == expected.keySet)
+        actual.foreach { case (id, lof) => assertClose(lof, expected(id), 1e-9) }
+      }
+    }
+
+    it("g_local matches the direct call") {
+      // The points of GetisOrdTest: every point has a neighbor and a point that is not one.
+      val session = ext
+      import session.implicits._
+      val grid = Seq(
+        (0, 2.0, 2.0, 0.9),
+        (1, 2.0, 3.0, 1.2),
+        (2, 3.0, 3.0, 1.2),
+        (3, 3.0, 2.0, 1.2),
+        (4, 3.0, 1.0, 1.2),
+        (5, 2.0, 1.0, 2.2),
+        (6, 1.0, 1.0, 1.2),
+        (7, 1.0, 2.0, 0.2),
+        (8, 1.0, 3.0, 1.2),
+        (9, 0.0, 2.0, 1.0),
+        (10, 4.0, 2.0, 1.2))
+        .toDF("id", "x", "y", "value")
+        .withColumn("geometry", expr("ST_Point(x, y)"))
+      for (star <- Seq(false, true); extraW <- Seq(false, true)) {
+        val weighted = Weighting.addBinaryDistanceBandColumn(
+          grid,
+          1.0,
+          includeSelf = star,
+          savedAttributes = Seq("id", "value"))
+        val input = if (extraW) weighted.withColumn("W", lit(7.0)) else weighted
+        val args = Map[String, Any](
+          "x" -> "value",
+          "weights" -> "weights",
+          "permutations" -> 0,
+          "star" -> star,
+          "islandWeight" -> 0.0)
+        val viaHint = hinted(input, "g_local", args)
+        val direct = GetisOrd.gLocal(input, "value", "weights", 0, star, 0.0)
+        assert(viaHint.columns.toSeq == direct.columns.toSeq)
+        assert(!viaHint.columns.contains("W"))
+        val names = Seq("G", "EG", "VG", "Z", "P")
+        def byId(df: DataFrame): Map[Int, Seq[Double]] =
+          df.select((col("id") +: names.map(col)): _*)
+            .collect()
+            .map(r => r.getInt(0) -> names.indices.map(i => r.getDouble(i + 1)))
+            .toMap
+        val expected = byId(direct)
+        val actual = byId(viaHint)
+        assert(actual.keySet == expected.keySet)
+        actual.foreach { case (id, values) =>
+          values.zip(expected(id)).foreach { case (a, e) => assertClose(a, e, 1e-9) }
+        }
+      }
+    }
+
+    it("moran matches the direct call, with dotted column names") {
+      val session = ext
+      import session.implicits._
+      val frame = Seq(
+        (1, 1.0, 1.0, 8.5),
+        (2, 1.5, 1.2, 8.2),
+        (3, 1.3, 1.8, 8.7),
+        (4, 1.7, 1.6, 7.9),
+        (5, 4.0, 1.5, 6.2),
+        (6, 4.2, 1.7, 6.5),
+        (7, 4.5, 1.3, 5.9),
+        (8, 4.7, 1.8, 6.0),
+        (9, 1.8, 4.3, 3.1),
+        (10, 1.5, 4.5, 3.4),
+        (11, 1.2, 4.7, 3.0),
+        (12, 1.6, 4.2, 3.3),
+        (13, 1.9, 4.8, 2.8),
+        (14, 4.3, 4.2, 1.2),
+        (15, 4.5, 4.5, 1.5),
+        (16, 4.7, 4.8, 1.0),
+        (17, 4.1, 4.6, 1.3),
+        (18, 4.8, 4.3, 1.1),
+        (19, 4.2, 4.9, 1.4),
+        (20, 4.6, 4.1, 1.6))
+        .toDF("id", "x", "y", "value")
+        .selectExpr("id", "ST_MakePoint(x, y) AS geometry", "value")
+      val weights = Weighting
+        .addDistanceBandColumn(frame, 1.0, savedAttributes = Seq("id", "value"))
+        .select(
+          col("id").alias("a.id"),
+          col("geometry"),
+          col("value").alias("b.value"),
+          transform(
+            col("weights"),
+            weight =>
+              struct(
+                struct(
+                  weight.getField("neighbor").getField("id").alias("a.id"),
+                  weight.getField("neighbor").getField("value").alias("b.value"))
+                  .alias("neighbor"),
+                (weight.getField("value") / size(col("weights"))).alias("value")))
+            .alias("weights"))
+      val args =
+        Map[String, Any]("twoTailed" -> true, "idColumn" -> "a.id", "valueColumn" -> "b.value")
+      val viaHint = hinted(weights, "moran", args)
+      assert(viaHint.columns.toSeq == Seq("i", "p_norm", "z_norm"))
+      val rows = viaHint.collect()
+      assert(rows.length == 1)
+      val direct = Moran.getGlobal(weights, true, "a.id", "b.value")
+      assertClose(rows(0).getDouble(0), direct.getI, 1e-12)
+      assertClose(rows(0).getDouble(1), direct.getPNorm, 1e-12)
+      assertClose(rows(0).getDouble(2), direct.getZNorm, 1e-12)
     }
   }
 }

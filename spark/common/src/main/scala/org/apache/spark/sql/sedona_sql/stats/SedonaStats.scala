@@ -19,12 +19,15 @@
 package org.apache.spark.sql.sedona_sql.stats
 
 import org.apache.sedona.stats.Weighting
+import org.apache.sedona.stats.autocorrelation.Moran
 import org.apache.sedona.stats.clustering.DBSCAN
+import org.apache.sedona.stats.hotspotDetection.GetisOrd
+import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.catalyst.analysis.Resolver
 import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeReference, AttributeSet}
 import org.apache.spark.sql.catalyst.plans.logical.{LogicalPlan, UnaryNode}
-import org.apache.spark.sql.types.{BooleanType, LongType}
+import org.apache.spark.sql.types.{BooleanType, DoubleType, LongType}
 
 /**
  * A Sedona statistics function that runs Spark jobs of its own, such as DBSCAN, applied to the
@@ -61,8 +64,32 @@ object SedonaStats {
         child.output :+
           AttributeReference(call.string("isCoreColumnName"), BooleanType)() :+
           AttributeReference(call.string("clusterColumnName"), LongType)()
+      case "local_outlier_factor" =>
+        child.output :+ AttributeReference(call.string("resultColumnName"), DoubleType)()
+      case "g_local" => gLocalOutput(child.output, resolver)
+      case "moran" =>
+        Seq("i", "p_norm", "z_norm").map(name => AttributeReference(name, DoubleType)())
       case other => throw unknown(other)
     }
+
+  /**
+   * The columns of `GetisOrd.gLocal`: it calls `withColumn` for each of these names in this
+   * order, which replaces every column of the same name or adds one at the end, and then drops
+   * the helper columns W, Y1 and Y2, also those of the input. All of them are doubles.
+   */
+  private def gLocalOutput(input: Seq[Attribute], resolver: Resolver): Seq[Attribute] = {
+    val added = Seq("G", "W", "EG", "Y1", "Y2", "VG", "Z", "P")
+    val dropped = Seq("W", "Y1", "Y2")
+    val withColumns = added.foldLeft(input) { (columns, name) =>
+      def column = AttributeReference(name, DoubleType)()
+      if (columns.exists(c => resolver(c.name, name))) {
+        columns.map(c => if (resolver(c.name, name)) column else c)
+      } else {
+        columns :+ column
+      }
+    }
+    withColumns.filterNot(c => dropped.exists(name => resolver(c.name, name)))
+  }
 
   /** Runs the Scala method of a function, as the Python stats API calls it on Spark Classic. */
   def run(call: SedonaStatsCall, input: DataFrame): DataFrame = call.function match {
@@ -76,6 +103,32 @@ object SedonaStats {
         call.bool("useSpheroid"),
         call.string("isCoreColumnName"),
         call.string("clusterColumnName"))
+    case "local_outlier_factor" =>
+      LocalOutlierFactor.localOutlierFactor(
+        input,
+        call.int("k"),
+        call.stringOrNull("geometry"),
+        call.bool("handleTies"),
+        call.bool("useSphere"),
+        call.string("resultColumnName"))
+    case "g_local" =>
+      GetisOrd.gLocal(
+        input,
+        call.string("x"),
+        call.string("weights"),
+        call.int("permutations"),
+        call.bool("star"),
+        call.double("islandWeight"))
+    case "moran" =>
+      val result =
+        Moran.getGlobal(
+          input,
+          call.bool("twoTailed"),
+          call.string("idColumn"),
+          call.string("valueColumn"))
+      input.sparkSession
+        .createDataFrame(Seq((result.getI, result.getPNorm, result.getZNorm)))
+        .toDF("i", "p_norm", "z_norm")
     case "distance_band" =>
       Weighting.addDistanceBandColumn(
         input,
