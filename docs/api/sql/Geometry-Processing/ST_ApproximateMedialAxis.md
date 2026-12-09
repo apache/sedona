@@ -27,7 +27,15 @@ This function may have significant performance limitations when processing polyg
 
 Outlines traced from raster pixels, or pieces cut by `ST_SubDivide`, often contain many short, near-collinear edges. These trigger degenerate events in the skeleton algorithm: the call still returns a result, but the skeleton can be degraded around such edges. Simplifying the input first, for example with `ST_SimplifyPreserveTopology`, avoids this and also reduces computation time.
 
-Format: `ST_ApproximateMedialAxis(geom: Geometry)`
+Format:
+
+`ST_ApproximateMedialAxis(geom: Geometry)`
+
+`ST_ApproximateMedialAxis(geom: Geometry, maxVertices: Integer)`
+
+Optional parameters:
+
+`maxVertices` : Maximum number of vertices kept in each ring (the exterior ring and each hole) before the skeleton is computed. A ring with more vertices is simplified by repeatedly merging its shortest edge until it has `maxVertices` vertices (at least 3). The default, `0`, disables the simplification.
 
 Return type: `Geometry`
 
