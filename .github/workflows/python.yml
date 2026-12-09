@@ -106,7 +106,7 @@ jobs:
           SCALA_VERSION: ${{ matrix.scala }}
         run: |
           SPARK_COMPAT_VERSION="${SPARK_VERSION:0:3}"
-          mvn -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dspark.version="${SPARK_VERSION}" -Dgeotools
+          ./.github/workflows/scripts/mvn_with_download_retry.sh -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dspark.version="${SPARK_VERSION}" -Dgeotools
       - name: Setup Python build environment
         env:
           SPARK_VERSION: ${{ matrix.spark }}

@@ -166,10 +166,10 @@ jobs:
           fi
           if [[ "${SPARK_VERSION}" == 4.2.* ]]; then
               # Installation tests need the packaged artifact before the full reactor test run.
-              mvn "${mvn_args[@]}" -DskipTests
-              mvn -q install "-Dspark=${SPARK_COMPAT_VERSION}" "-Dscala=${SCALA_VERSION:0:4}" "-Dspark.version=${SPARK_VERSION}"
+              ./.github/workflows/scripts/mvn_with_download_retry.sh "${mvn_args[@]}" -DskipTests
+              ./.github/workflows/scripts/mvn_with_download_retry.sh -q install "-Dspark=${SPARK_COMPAT_VERSION}" "-Dscala=${SCALA_VERSION:0:4}" "-Dspark.version=${SPARK_VERSION}"
           else
-              mvn "${mvn_args[@]}"
+              ./.github/workflows/scripts/mvn_with_download_retry.sh "${mvn_args[@]}"
           fi
       - run: mkdir staging
       - run: cp spark-shaded/target/sedona-*.jar staging
