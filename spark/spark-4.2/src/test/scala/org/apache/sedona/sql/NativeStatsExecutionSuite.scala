@@ -112,9 +112,21 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     val result = LocalOutlierFactor.localOutlierFactor(points, k = 1, geometry = "geometry")
     assert(
       result.select("id", "lof").collect().forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9))
-    val sql = points.selectExpr("id", "ST_LocalOutlierFactor(geometry, 1, false) AS lof")
+    val sql = points.selectExpr("id", "ST_LocalOutlierFactor(geometry, 1) AS lof")
     val rows = sql.collect()
     assert(rows.length == 4)
     assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9))
+  }
+
+  test("LOF and its SQL physical function take a native geography") {
+    // Automatic broadcasts are off in this suite: a geography KNN join runs only as one
+    val geographies = points.selectExpr("id", "ST_GeomToGeography(geometry) AS geog", "payload")
+    val result = LocalOutlierFactor.localOutlierFactor(geographies, k = 1, geometry = "geog")
+    val lofs = result.select("lof").collect().map(_.getDouble(0))
+    assert(lofs.length == 4)
+    assert(lofs.forall(lof => math.abs(lof - 1d) < 1e-9), lofs.mkString(", "))
+    val rows = geographies.selectExpr("id", "ST_LocalOutlierFactor(geog, 1) AS lof").collect()
+    assert(rows.length == 4)
+    assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9), rows.mkString(", "))
   }
 }

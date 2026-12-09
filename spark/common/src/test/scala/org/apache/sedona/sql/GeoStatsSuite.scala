@@ -183,7 +183,7 @@ class GeoStatsSuite extends TestBaseScala {
   it("test lof") {
     assert(
       localOutlierFactor(
-        getData.withColumn("sql_result", expr("ST_LocalOutlierFactor(geometry, 4, false)")),
+        getData.withColumn("sql_result", expr("ST_LocalOutlierFactor(geometry, 4)")),
         4)
         .where("abs(sql_result - lof) < .000000001")
         .count() == getData.count())
@@ -193,15 +193,48 @@ class GeoStatsSuite extends TestBaseScala {
     assert(
       localOutlierFactor(
         getData
-          .withColumn("sql_result", ST_LocalOutlierFactor(col("geometry"), lit(4), lit(false))),
+          .withColumn("sql_result", ST_LocalOutlierFactor(col("geometry"), lit(4))),
         4)
         .where("abs(sql_result - lof) < .000000001")
         .count() == getData.count())
   }
 
+  it("test lof on a geography column") {
+    val geographies = getData
+      .withColumn("geog", expr("ST_GeomToGeography(ST_SetSRID(geometry, 4326))"))
+      .drop("geometry")
+    val expected = localOutlierFactor(geographies, 4)
+      .select("id", "lof")
+      .collect()
+      .map(row => row.get(0) -> row.getDouble(1))
+      .toMap
+    for (withLof <- Seq(
+        geographies.withColumn("sql_result", expr("ST_LocalOutlierFactor(geog, 4)")),
+        geographies.withColumn("sql_result", ST_LocalOutlierFactor(col("geog"), lit(4))))) {
+      val rows = withLof.select("id", "sql_result").collect()
+      assert(rows.length == expected.size)
+      rows.foreach { row =>
+        assert(math.abs(row.getDouble(1) - expected(row.get(0))) < 1e-9, row)
+      }
+    }
+  }
+
+  it("test lof does not take a third argument") {
+    val exception = intercept[Exception] {
+      getData
+        .withColumn("sql_result", expr("ST_LocalOutlierFactor(geometry, 4, false)"))
+        .collect()
+    }
+    val messages = Iterator.iterate[Throwable](exception)(_.getCause).takeWhile(_ != null)
+    assert(
+      messages.exists(e =>
+        e.getMessage != null && e.getMessage.contains("takes at most 2 argument(s)")),
+      exception)
+  }
+
   it("test geostats function in another function") {
     val result = getData
-      .withColumn("sql_result", expr("SQRT(ST_LocalOutlierFactor(geometry, 4, false))"))
+      .withColumn("sql_result", expr("SQRT(ST_LocalOutlierFactor(geometry, 4))"))
       .collect()
     assert(result.length > 0)
   }

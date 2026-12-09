@@ -26,7 +26,7 @@ import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierF
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.catalyst.expressions.{Attribute, Expression}
 import org.apache.spark.sql.functions.{col, struct}
-import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
 
 private[apache] case class ST_DBSCAN(children: Seq[Expression])
@@ -74,7 +74,7 @@ private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
   override def dataType: DataType = DoubleType
 
   override def inputTypes: Seq[AbstractDataType] =
-    Seq(GeometryUDT(), IntegerType, BooleanType)
+    Seq(TypeCollection(GeometryUDT(), GeographyUDT()), IntegerType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
