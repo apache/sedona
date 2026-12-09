@@ -53,20 +53,22 @@ dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一
 LOF 函数在 scala/java 中位于 `org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor`，在 python 中位于 `sedona.stats.outlier_detection.local_outlier_factor.local_outlier_factor`。
 
 该函数为 dataframe 的每一条记录新增一列，记录其局部离群因子。
-dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
 必须显式提供列名。
+
+几何对象按平面距离排序和度量，单位与坐标相同。地理对象按球面距离排序和度量，单位为米。
+地理对象的最近邻通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。
 
 ### 参数
 
 括号中的名字是 python 中的变量名
 
-- dataframe —— 包含点几何对象的 dataframe
+- dataframe —— 包含点几何对象或地理对象的 dataframe
 - k —— 计算 LOF 时考虑的最近邻居的数量
-- geometry —— 几何列的列名
+- geometry —— 几何列或地理列的列名
 - handleTies (handle_ties) —— 是否在 k 距离计算中处理并列情形。默认为 false
-- useSphere (use_spheroid) —— 必须为 false（默认值）。邻居按平面距离排序，因此自 v2.0.0 起传入 true 会报错。请先把经纬度几何对象转换到投影坐标参考系
 
 输出是输入 DataFrame，每一行新增了 lof 值。
 
