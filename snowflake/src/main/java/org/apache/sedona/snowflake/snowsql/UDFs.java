@@ -526,6 +526,11 @@ public class UDFs {
     return GeometrySerde.serialize(Constructors.geomFromWKT(wkt, 0));
   }
 
+  @UDFAnnotations.ParamMeta(argNames = {"ewkt"})
+  public static byte[] ST_GeomFromEWKT(String ewkt) throws ParseException {
+    return GeometrySerde.serialize(Constructors.geomFromEWKT(ewkt));
+  }
+
   @UDFAnnotations.ParamMeta(argNames = {"geometry", "n"})
   public static byte[] ST_GeometryN(byte[] geometry, int n) {
     return GeometrySerde.serialize(Functions.geometryN(GeometrySerde.deserialize(geometry), n));
@@ -1085,6 +1090,12 @@ public class UDFs {
   @UDFAnnotations.ParamMeta(argNames = {"geometry", "srid"})
   public static byte[] ST_SetSRID(byte[] geometry, int srid) {
     return GeometrySerde.serialize(Functions.setSRID(GeometrySerde.deserialize(geometry), srid));
+  }
+
+  @UDFAnnotations.ParamMeta(argNames = {"geom1", "geom2"})
+  public static byte[] ST_ShortestLine(byte[] geom1, byte[] geom2) {
+    return GeometrySerde.serialize(
+        Functions.shortestLine(GeometrySerde.deserialize(geom1), GeometrySerde.deserialize(geom2)));
   }
 
   @UDFAnnotations.ParamMeta(argNames = {"geometry", "distanceTolerance"})

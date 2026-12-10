@@ -1272,6 +1272,16 @@ public class UDFsV2 {
   }
 
   @UDFAnnotations.ParamMeta(
+      argNames = {"geom1", "geom2"},
+      argTypes = {"Geometry", "Geometry"},
+      returnTypes = "Geometry")
+  public static String ST_ShortestLine(String geom1, String geom2) {
+    return GeometrySerde.serGeoJson(
+        Functions.shortestLine(
+            GeometrySerde.deserGeoJson(geom1), GeometrySerde.deserGeoJson(geom2)));
+  }
+
+  @UDFAnnotations.ParamMeta(
       argNames = {"geometry", "distanceTolerance"},
       argTypes = {"Geometry", "double"},
       returnTypes = "Geometry")
