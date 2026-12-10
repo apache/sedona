@@ -23,6 +23,7 @@ import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.rules.Rule
 import org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction
 import org.apache.spark.sql.sedona_sql.plans.logical.EvalPhysicalFunction
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
 import scala.collection.mutable
 
@@ -32,6 +33,7 @@ import scala.collection.mutable
  */
 object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
   private var physicalFunctionResultCount = 0
+  private var physicalFunctionInputCount = 0
 
   private def collectPhysicalFunctionsFromExpressions(
       expressions: Seq[Expression]): Seq[PhysicalFunction] = {
@@ -62,6 +64,35 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
   }
 
   /**
+   * Physical functions read their column arguments by name. An argument computed from other
+   * columns, for instance one that CollapseProject inlined, is evaluated into a column of its own
+   * below the function.
+   */
+  private def projectComputedInputs(eval: EvalPhysicalFunction): LogicalPlan = {
+    val aliases = mutable.ArrayBuffer[Alias]()
+    val newInputs = eval.function.children.map { input =>
+      if (input.references.nonEmpty && !SpatialTypeSupport
+          .unwrapGeometryInput(input)
+          .isInstanceOf[Attribute]) {
+        physicalFunctionInputCount += 1
+        val alias = Alias(input, f"physicalFunctionInput$physicalFunctionInputCount")()
+        aliases += alias
+        alias.toAttribute
+      } else {
+        input
+      }
+    }
+
+    if (aliases.isEmpty) {
+      eval
+    } else {
+      eval.copy(
+        function = eval.function.withNewChildren(newInputs),
+        child = Project(eval.child.output ++ aliases, eval.child))
+    }
+  }
+
+  /**
    * Extract all the physical functions from the current operator and evaluate them before the
    * operator.
    */
@@ -81,7 +112,10 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
 
     if (physicalFunctions.isEmpty) {
       // If there aren't any, we are done.
-      plan
+      plan match {
+        case e: EvalPhysicalFunction => projectComputedInputs(e)
+        case _ => plan
+      }
     } else {
       // Transform the first physical function we have found. We'll call extract recursively later
       // to transform the rest.

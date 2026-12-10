@@ -199,6 +199,34 @@ class GeoStatsSuite extends TestBaseScala {
         .count() == getData.count())
   }
 
+  it("test geostats functions on a geometry computed in the same query") {
+    spark
+      .range(20)
+      .selectExpr("id", "CAST(id % 5 AS DOUBLE) AS x", "CAST(id DIV 5 AS DOUBLE) AS y")
+      .createOrReplaceTempView("computed_geometry_places")
+    val places = spark.table("computed_geometry_places")
+
+    val lofDf = spark.sql(
+      "SELECT id, ST_LocalOutlierFactor(geom, 4, false) AS sql_result FROM (SELECT id, ST_Point(x, y) AS geom FROM computed_geometry_places)")
+    val expectedLof = localOutlierFactor(places.withColumn("geometry", expr("ST_Point(x, y)")), 4)
+    assert(
+      lofDf
+        .join(expectedLof, "id")
+        .where("abs(sql_result - lof) < .000000001")
+        .count() == 20)
+
+    val expectedDbscan =
+      dbscan(places.withColumn("geometry", expr("ST_Point(x, y)")), 1.0, 2).select("id")
+    val dbscanDf = places
+      .withColumn("geom", expr("ST_Point(x, y)"))
+      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.0), lit(2), lit(false)).as("sql_results"))
+    assert(dbscanDf.join(expectedDbscan, "id").count() == 20)
+
+    val inlineDbscanDf = spark.sql(
+      "SELECT id, ST_DBSCAN(ST_Point(x, y), 1.0, 2, false) AS sql_results FROM computed_geometry_places")
+    assert(inlineDbscanDf.join(expectedDbscan, "id").count() == 20)
+  }
+
   it("test geostats function in another function") {
     val result = getData
       .withColumn("sql_result", expr("SQRT(ST_LocalOutlierFactor(geometry, 4, false))"))
