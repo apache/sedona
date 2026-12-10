@@ -23,14 +23,14 @@ import org.apache.sedona.stats.autocorrelation.Moran
 import org.apache.sedona.stats.clustering.DBSCAN
 import org.apache.sedona.stats.hotspotDetection.GetisOrd
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor
-import org.apache.spark.sql.{DataFrame, Row, SparkSession}
+import org.apache.spark.sql.{Column, DataFrame, Row, SparkSession}
 import org.apache.spark.sql.catalyst.analysis.UnresolvedAttribute
 import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.catalyst.plans.logical.Filter
 import org.apache.spark.sql.catalyst.optimizer.BuildRight
 import org.apache.spark.sql.execution.joins.BroadcastHashJoinExec
-import org.apache.spark.sql.functions.{col, expr, lit, size, struct, transform}
-import org.apache.spark.sql.sedona_sql.stats.{SedonaStats, SedonaStatsCall, SedonaStatsExec}
+import org.apache.spark.sql.functions.{col, expr, lit, raise_error, size, struct, transform}
+import org.apache.spark.sql.sedona_sql.stats.{ConnectCall, SedonaStats, SedonaStatsCall, SedonaStatsExec}
 import org.apache.spark.unsafe.types.UTF8String
 
 class SedonaStatsHintSuite extends TestBaseScala {
@@ -64,13 +64,9 @@ class SedonaStatsHintSuite extends TestBaseScala {
     finally previous.fold(SparkSession.clearActiveSession())(SparkSession.setActiveSession)
   }
 
-  /**
-   * Applies the hint as a Spark Connect server does: the server builds a new DataFrame from the
-   * plan. `Dataset.hint` keeps the row encoder of its input, so `toDF` gives the encoder of the
-   * resolved columns.
-   */
+  /** Calls a function as the Python stats API does on Spark Connect. */
   private def hinted(df: DataFrame, function: String, args: Map[String, Any]): DataFrame =
-    df.hint(SedonaStatsCall.HintName, SedonaStatsCall.encode(function, args)).toDF()
+    ConnectCall(df, function, args)
 
   private def records(rows: Seq[(Int, Double, Double)]): DataFrame = {
     val session = ext
@@ -127,6 +123,88 @@ class SedonaStatsHintSuite extends TestBaseScala {
     rows.map { case (id, core, c) => (id, core, if (c == -1) -1L else names(c)) }.toSet
   }
 
+  private def assertClose(actual: Double, expected: Double, tolerance: Double): Unit =
+    assert(
+      (actual.isNaN && expected.isNaN) || math.abs(actual - expected) <= tolerance,
+      s"$actual is not within $tolerance of $expected")
+
+  /** The points of GetisOrdTest: every point has a neighbor and a point that is not one. */
+  private def grid: DataFrame = {
+    val session = ext
+    import session.implicits._
+    Seq(
+      (0, 2.0, 2.0, 0.9),
+      (1, 2.0, 3.0, 1.2),
+      (2, 3.0, 3.0, 1.2),
+      (3, 3.0, 2.0, 1.2),
+      (4, 3.0, 1.0, 1.2),
+      (5, 2.0, 1.0, 2.2),
+      (6, 1.0, 1.0, 1.2),
+      (7, 1.0, 2.0, 0.2),
+      (8, 1.0, 3.0, 1.2),
+      (9, 0.0, 2.0, 1.0),
+      (10, 4.0, 2.0, 1.2))
+      .toDF("id", "x", "y", "value")
+      .withColumn("geometry", expr("ST_Point(x, y)"))
+  }
+
+  private def gLocalArgs(x: String, weights: String, star: Boolean): Map[String, Any] =
+    Map(
+      "x" -> x,
+      "weights" -> weights,
+      "permutations" -> 0,
+      "star" -> star,
+      "islandWeight" -> 0.0)
+
+  /** Checks that two results of `g_local` have the same statistics for each value of `id`. */
+  private def assertSameHotSpots(actual: DataFrame, expected: DataFrame, id: Column): Unit = {
+    val names = Seq("G", "EG", "VG", "Z", "P")
+    def byId(df: DataFrame): Map[Int, Seq[Double]] =
+      df.select((id +: names.map(col)): _*)
+        .collect()
+        .map(r => r.getInt(0) -> names.indices.map(i => r.getDouble(i + 1)))
+        .toMap
+    val expectedById = byId(expected)
+    val actualById = byId(actual)
+    assert(actualById.keySet == expectedById.keySet)
+    actualById.foreach { case (key, values) =>
+      values.zip(expectedById(key)).foreach { case (a, e) => assertClose(a, e, 1e-9) }
+    }
+  }
+
+  /** Points with a value, and the weights of their neighbors within a distance of 1. */
+  private def moranWeights: DataFrame = {
+    val session = ext
+    import session.implicits._
+    val frame = Seq(
+      (1, 1.0, 1.0, 8.5),
+      (2, 1.5, 1.2, 8.2),
+      (3, 1.3, 1.8, 8.7),
+      (4, 1.7, 1.6, 7.9),
+      (5, 4.0, 1.5, 6.2),
+      (6, 4.2, 1.7, 6.5),
+      (7, 4.5, 1.3, 5.9),
+      (8, 4.7, 1.8, 6.0),
+      (9, 1.8, 4.3, 3.1),
+      (10, 1.5, 4.5, 3.4),
+      (11, 1.2, 4.7, 3.0),
+      (12, 1.6, 4.2, 3.3),
+      (13, 1.9, 4.8, 2.8),
+      (14, 4.3, 4.2, 1.2),
+      (15, 4.5, 4.5, 1.5),
+      (16, 4.7, 4.8, 1.0),
+      (17, 4.1, 4.6, 1.3),
+      (18, 4.8, 4.3, 1.1),
+      (19, 4.2, 4.9, 1.4),
+      (20, 4.6, 4.1, 1.6))
+      .toDF("id", "x", "y", "value")
+      .selectExpr("id", "ST_MakePoint(x, y) AS geometry", "value")
+    Weighting.addDistanceBandColumn(frame, 1.0, savedAttributes = Seq("id", "value"))
+  }
+
+  private def moranArgs(id: String, value: String): Map[String, Any] =
+    Map("twoTailed" -> true, "idColumn" -> id, "valueColumn" -> value)
+
   describe("payload") {
     it("decodes all three parameter forms") {
       val hex = SedonaStatsCall.encode(
@@ -159,6 +237,16 @@ class SedonaStatsHintSuite extends TestBaseScala {
       assert(call.stringsOrNull("savedAttributes") == Seq("id", "geometry"))
     }
 
+    it("reads the name of the marker column") {
+      def marker(hex: String) = SedonaStatsCall.decode(Seq(hex)).marker
+      assert(marker(SedonaStatsCall.encode("dbscan", Map(), Some("m_1"))) == "m_1")
+      assert(marker(SedonaStatsCall.encode("dbscan", Map())) == SedonaStatsCall.MarkerColumn)
+      val json = """{"function": "dbscan", "args": {}, "marker": 1}"""
+      val notText = json.getBytes("UTF-8").map(b => f"${b & 0xff}%02x").mkString
+      val error = intercept[IllegalArgumentException](marker(notText))
+      assert(error.getMessage == "sedona_stats parameter is not a hex-encoded JSON object")
+    }
+
     it("rejects bad parameters") {
       val noParameter = intercept[IllegalArgumentException](SedonaStatsCall.decode(Seq.empty))
       assert(noParameter.getMessage == "sedona_stats takes one string parameter")
@@ -179,7 +267,11 @@ class SedonaStatsHintSuite extends TestBaseScala {
   describe("hint") {
     it("resolves the probe") {
       val probe =
-        hinted(ext.range(0).toDF(), "probe", Map())
+        ext
+          .range(0)
+          .toDF()
+          .hint(SedonaStatsCall.HintName, SedonaStatsCall.encode("probe", Map()))
+          .toDF()
       assert(probe.columns.toSeq == Seq(SedonaStatsCall.ProbeColumn))
     }
 
@@ -296,11 +388,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
     }
 
     /** Asserts that two doubles are equal within `tolerance`, or both NaN. */
-    def assertClose(actual: Double, expected: Double, tolerance: Double): Unit =
-      assert(
-        (actual.isNaN && expected.isNaN) || math.abs(actual - expected) <= tolerance,
-        s"$actual is not within $tolerance of $expected")
-
     it("lof matches the direct call") {
       // Without equal distances, so that the k nearest neighbors of every point are fixed.
       val scattered = records((1 to 30).map { i =>
@@ -331,23 +418,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
     }
 
     it("g_local matches the direct call") {
-      // The points of GetisOrdTest: every point has a neighbor and a point that is not one.
-      val session = ext
-      import session.implicits._
-      val grid = Seq(
-        (0, 2.0, 2.0, 0.9),
-        (1, 2.0, 3.0, 1.2),
-        (2, 3.0, 3.0, 1.2),
-        (3, 3.0, 2.0, 1.2),
-        (4, 3.0, 1.0, 1.2),
-        (5, 2.0, 1.0, 2.2),
-        (6, 1.0, 1.0, 1.2),
-        (7, 1.0, 2.0, 0.2),
-        (8, 1.0, 3.0, 1.2),
-        (9, 0.0, 2.0, 1.0),
-        (10, 4.0, 2.0, 1.2))
-        .toDF("id", "x", "y", "value")
-        .withColumn("geometry", expr("ST_Point(x, y)"))
       for (star <- Seq(false, true); extraW <- Seq(false, true)) {
         val weighted = Weighting.addBinaryDistanceBandColumn(
           grid,
@@ -355,59 +425,64 @@ class SedonaStatsHintSuite extends TestBaseScala {
           includeSelf = star,
           savedAttributes = Seq("id", "value"))
         val input = if (extraW) weighted.withColumn("W", lit(7.0)) else weighted
-        val args = Map[String, Any](
-          "x" -> "value",
-          "weights" -> "weights",
-          "permutations" -> 0,
-          "star" -> star,
-          "islandWeight" -> 0.0)
-        val viaHint = hinted(input, "g_local", args)
+        val viaHint = hinted(input, "g_local", gLocalArgs("value", "weights", star))
         val direct = GetisOrd.gLocal(input, "value", "weights", 0, star, 0.0)
         assert(viaHint.columns.toSeq == direct.columns.toSeq)
         assert(!viaHint.columns.contains("W"))
-        val names = Seq("G", "EG", "VG", "Z", "P")
-        def byId(df: DataFrame): Map[Int, Seq[Double]] =
-          df.select((col("id") +: names.map(col)): _*)
-            .collect()
-            .map(r => r.getInt(0) -> names.indices.map(i => r.getDouble(i + 1)))
-            .toMap
-        val expected = byId(direct)
-        val actual = byId(viaHint)
-        assert(actual.keySet == expected.keySet)
-        actual.foreach { case (id, values) =>
-          values.zip(expected(id)).foreach { case (a, e) => assertClose(a, e, 1e-9) }
-        }
+        assertSameHotSpots(viaHint, direct, col("id"))
       }
     }
 
+    it("g_local takes a hinted distance band as its input") {
+      val bandArgs = Map[String, Any](
+        "threshold" -> 1.0,
+        "binary" -> true,
+        "alpha" -> -1.0,
+        "includeZeroDistanceNeighbors" -> false,
+        "includeSelf" -> false,
+        "selfWeight" -> 1.0,
+        "geometry" -> null,
+        "useSpheroid" -> false,
+        "savedAttributes" -> Seq("id", "value"),
+        "resultName" -> "weights")
+      val viaHint =
+        hinted(
+          hinted(grid, "distance_band", bandArgs),
+          "g_local",
+          gLocalArgs("value", "weights", false))
+      val direct = GetisOrd.gLocal(
+        Weighting.addBinaryDistanceBandColumn(grid, 1.0, savedAttributes = Seq("id", "value")),
+        "value",
+        "weights",
+        0,
+        false,
+        0.0)
+      assert(viaHint.columns.toSeq == direct.columns.toSeq)
+      assertSameHotSpots(viaHint, direct, col("id"))
+    }
+
+    it("g_local resolves qualified column names") {
+      val weighted =
+        Weighting.addBinaryDistanceBandColumn(grid, 1.0, savedAttributes = Seq("id", "value"))
+      val aliased = weighted.alias("s")
+      assertSameHotSpots(
+        hinted(aliased, "g_local", gLocalArgs("value", "s.weights", star = false)),
+        GetisOrd.gLocal(aliased, "value", "s.weights", 0, false, 0.0),
+        col("id"))
+      // Both sides of the join have a column named weights.
+      val joined = weighted
+        .alias("a")
+        .join(
+          weighted.select(col("id").alias("bid"), col("weights")).alias("b"),
+          col("a.id") === col("b.bid"))
+      val viaHint = hinted(joined, "g_local", gLocalArgs("value", "a.weights", star = false))
+      val direct = GetisOrd.gLocal(joined, "value", "a.weights", 0, false, 0.0)
+      assert(viaHint.columns.toSeq == direct.columns.toSeq)
+      assertSameHotSpots(viaHint, direct, col("a.id"))
+    }
+
     it("moran matches the direct call, with dotted column names") {
-      val session = ext
-      import session.implicits._
-      val frame = Seq(
-        (1, 1.0, 1.0, 8.5),
-        (2, 1.5, 1.2, 8.2),
-        (3, 1.3, 1.8, 8.7),
-        (4, 1.7, 1.6, 7.9),
-        (5, 4.0, 1.5, 6.2),
-        (6, 4.2, 1.7, 6.5),
-        (7, 4.5, 1.3, 5.9),
-        (8, 4.7, 1.8, 6.0),
-        (9, 1.8, 4.3, 3.1),
-        (10, 1.5, 4.5, 3.4),
-        (11, 1.2, 4.7, 3.0),
-        (12, 1.6, 4.2, 3.3),
-        (13, 1.9, 4.8, 2.8),
-        (14, 4.3, 4.2, 1.2),
-        (15, 4.5, 4.5, 1.5),
-        (16, 4.7, 4.8, 1.0),
-        (17, 4.1, 4.6, 1.3),
-        (18, 4.8, 4.3, 1.1),
-        (19, 4.2, 4.9, 1.4),
-        (20, 4.6, 4.1, 1.6))
-        .toDF("id", "x", "y", "value")
-        .selectExpr("id", "ST_MakePoint(x, y) AS geometry", "value")
-      val weights = Weighting
-        .addDistanceBandColumn(frame, 1.0, savedAttributes = Seq("id", "value"))
+      val weights = moranWeights
         .select(
           col("id").alias("a.id"),
           col("geometry"),
@@ -422,9 +497,7 @@ class SedonaStatsHintSuite extends TestBaseScala {
                   .alias("neighbor"),
                 (weight.getField("value") / size(col("weights"))).alias("value")))
             .alias("weights"))
-      val args =
-        Map[String, Any]("twoTailed" -> true, "idColumn" -> "a.id", "valueColumn" -> "b.value")
-      val viaHint = hinted(weights, "moran", args)
+      val viaHint = hinted(weights, "moran", moranArgs("a.id", "b.value"))
       assert(viaHint.columns.toSeq == Seq("i", "p_norm", "z_norm"))
       val rows = viaHint.collect()
       assert(rows.length == 1)
@@ -476,6 +549,47 @@ class SedonaStatsHintSuite extends TestBaseScala {
       val direct = DBSCAN.dbscan(df, 1.0, 4)
       assert(viaHint.columns.toSeq == direct.columns.toSeq)
       assert(viaHint.count() == direct.count())
+    }
+
+    it("moran reads only the id, value and weights columns") {
+      val input =
+        moranWeights.withColumn("unused", raise_error(lit("the unused column was read")))
+      val rows = hinted(input, "moran", moranArgs("id", "value")).collect()
+      val direct = Moran.getGlobal(input, true, "id", "value")
+      assertClose(rows(0).getDouble(0), direct.getI, 1e-12)
+    }
+
+    it("dbscan gives the columns of the direct call for a cluster named like a column it drops") {
+      for (input <- Seq(points, points.withColumnRenamed("id", "pid"));
+        cluster <- Seq("id", "neighbors")) {
+        val viaHint = hinted(input, "dbscan", dbscanArgs(1.0, 4, cluster = cluster))
+        val direct = DBSCAN.dbscan(input, 1.0, 4, null, true, false, "isCore", cluster)
+        assert(viaHint.columns.toSeq == direct.columns.toSeq)
+        val key = input.columns.head
+        def cores(df: DataFrame) =
+          df.select(key, "isCore").collect().map(r => r.getInt(0) -> r.getBoolean(1)).toSet
+        assert(cores(viaHint) == cores(direct))
+      }
+    }
+
+    it("dbscan leaves nothing cached") {
+      def cached = ext.sparkContext.getPersistentRDDs.keySet
+      val before = cached
+      assert(DBSCAN.dbscan(points, 1.0, 4).count() == 9)
+      assert((cached -- before).isEmpty)
+      val result = hinted(points, "dbscan", dbscanArgs(1.0, 4))
+      (1 to 3).foreach { _ =>
+        assert(result.count() == 9)
+        assert((cached -- before).isEmpty)
+      }
+    }
+
+    it("fails when hints are disabled") {
+      ext.conf.set("spark.sql.optimizer.disableHints", "true")
+      try {
+        val error = intercept[Exception](hinted(points, "dbscan", dbscanArgs(1.0, 4)).collect())
+        assert(error.getMessage.contains(SedonaStatsCall.MarkerColumn))
+      } finally ext.conf.unset("spark.sql.optimizer.disableHints")
     }
   }
 }

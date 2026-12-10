@@ -23,21 +23,16 @@ same Scala function as on Spark Classic.
 """
 
 import json
-from typing import Any, Dict
+import sys
+import uuid
+from typing import Any, Dict, Optional
 
 from pyspark.sql import DataFrame
 
-try:
-    from pyspark.sql.utils import is_remote
-except ImportError:
-    # pyspark.sql.connect requires pandas and pyarrow, which are not Sedona
-    # dependencies; fall back to the non-Connect path when they are absent.
-    def is_remote():
-        return False
-
-
 HINT_NAME = "sedona_stats"
 PROBE_COLUMN = "sedona_stats_probe"
+# Start of the name of the marker column of a call, see call_stats.
+MARKER_PREFIX = "sedona_stats_hint_resolved"
 
 _SERVER_ERROR = (
     "Sedona statistics on Spark Connect need the Spark Connect server to run the Sedona jar of this "
@@ -46,13 +41,29 @@ _SERVER_ERROR = (
 )
 
 
-def encode_payload(function: str, args: Dict[str, Any]) -> str:
-    """Encodes a call as the hexadecimal UTF-8 bytes of a JSON object.
+def is_connect(dataframe: DataFrame) -> bool:
+    """Whether ``dataframe`` belongs to a Spark Connect session.
+
+    A process that is not in Spark Connect mode can still create a Spark Connect session, so this looks at the
+    DataFrame rather than at the mode of the process. A Spark Connect DataFrame exists only once its module is
+    imported, so the check imports nothing.
+    """
+    module = sys.modules.get("pyspark.sql.connect.dataframe")
+    return module is not None and isinstance(dataframe, module.DataFrame)
+
+
+def encode_payload(
+    function: str, args: Dict[str, Any], marker: Optional[str] = None
+) -> str:
+    """Encodes a call, and the name of its marker column if given, as hexadecimal UTF-8 JSON bytes.
 
     Spark 3.5 Connect reads a string hint parameter as a column name and splits it at dots, so the
     payload only holds hexadecimal digits.
     """
-    return json.dumps({"function": function, "args": args}).encode("utf-8").hex()
+    call = {"function": function, "args": args}
+    if marker is not None:
+        call["marker"] = marker
+    return json.dumps(call).encode("utf-8").hex()
 
 
 def check_server(spark) -> None:
@@ -66,6 +77,21 @@ def check_server(spark) -> None:
 
 
 def call_stats(dataframe: DataFrame, function: str, args: Dict[str, Any]) -> DataFrame:
-    """Calls a stats function on the rows of ``dataframe`` on a Spark Connect server."""
+    """Calls a stats function on the rows of ``dataframe`` on a Spark Connect server.
+
+    The server adds a marker column to the result of the call, which is true in every row. Keeping the rows where
+    it is true and then dropping it makes the query fail if the server drops the hint, for example because
+    ``spark.sql.optimizer.disableHints`` was set after the call, instead of returning the input. The drop also
+    gives a DataFrame that asks the server for its schema, whereas a hinted DataFrame keeps the schema that its
+    input cached.
+
+    Each call names its marker column with a suffix of its own: the server analyzes a call on the result of
+    another call in one pass, and there a filter on a shared name would find the marker column of the other call.
+    """
     check_server(dataframe.sparkSession)
-    return dataframe.hint(HINT_NAME, encode_payload(function, args))
+    marker = f"{MARKER_PREFIX}_{uuid.uuid4().hex}"
+    return (
+        dataframe.hint(HINT_NAME, encode_payload(function, args, marker))
+        .filter(marker)
+        .drop(marker)
+    )

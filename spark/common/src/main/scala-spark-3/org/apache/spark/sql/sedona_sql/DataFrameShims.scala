@@ -74,4 +74,8 @@ private[sql] object DataFrameShims {
 
   def ofRows(sparkSession: SparkSession, plan: LogicalPlan): DataFrame =
     Dataset.ofRows(sparkSession, plan)
+
+  /** Removes every cached query that reads `df` from the cache. */
+  def uncacheQueriesReading(df: DataFrame): Unit =
+    df.sparkSession.sharedState.cacheManager.uncacheQuery(df, cascade = true)
 }

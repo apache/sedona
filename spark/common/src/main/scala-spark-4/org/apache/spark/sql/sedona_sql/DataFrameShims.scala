@@ -70,4 +70,10 @@ object DataFrameShims {
 
   private[sedona_sql] def ofRows(sparkSession: SparkSession, plan: LogicalPlan): DataFrame =
     ClassicDataset.ofRows(sparkSession.asInstanceOf[ClassicSparkSession], plan)
+
+  /** Removes every cached query that reads `df` from the cache. */
+  private[sedona_sql] def uncacheQueriesReading(df: DataFrame): Unit = {
+    val dataset = df.asInstanceOf[ClassicDataset[_]]
+    dataset.sparkSession.sharedState.cacheManager.uncacheQuery(dataset, cascade = true)
+  }
 }

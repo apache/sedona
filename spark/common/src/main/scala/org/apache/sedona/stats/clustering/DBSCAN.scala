@@ -20,6 +20,7 @@ package org.apache.sedona.stats.clustering
 
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.spark.sql.functions._
+import org.apache.spark.sql.sedona_sql.stats.CachedQueries
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSpheroid}
@@ -110,9 +111,14 @@ object DBSCAN {
     // of its internal cache, then restore them in their original order.
     val vertices =
       if (SpatialTypeSupport.usesNativeTypes) corePointsDF.select("id") else corePointsDF
+    // GraphFrames returns the components cached, and also caches an index of the vertices. Keep
+    // the components in the checkpoint directory instead, as the core points, and remove both
+    // from the cache, so that DBSCAN leaves nothing cached. Both read the core points.
     val components = GraphFrame(vertices, coreEdgesDf).connectedComponents
       .setUseLabelsAsComponents(false)
       .run
+      .checkpoint()
+    CachedQueries.uncacheQueriesReading(isCorePointsDF)
     val connectedComponentsDF = if (SpatialTypeSupport.usesNativeTypes) {
       corePointsDF
         .join(components, Seq("id"))

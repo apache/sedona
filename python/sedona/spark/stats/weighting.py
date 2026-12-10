@@ -21,7 +21,7 @@ from typing import Optional, List
 
 from pyspark.sql import DataFrame, SparkSession
 
-from sedona.spark.stats._connect import call_stats, is_remote
+from sedona.spark.stats._connect import call_stats, is_connect
 
 
 def _distance_band_on_connect(
@@ -93,7 +93,7 @@ def add_distance_band_column(
         The input DataFrame with a weight column added containing neighbors and their weights added to each row.
 
     """
-    if is_remote():
+    if is_connect(dataframe):
         return _distance_band_on_connect(
             dataframe,
             float(threshold),
@@ -159,7 +159,7 @@ def add_binary_distance_band_column(
         row.
 
     """
-    if is_remote():
+    if is_connect(dataframe):
         return _distance_band_on_connect(
             dataframe,
             float(threshold),
@@ -232,7 +232,7 @@ def add_weighted_distance_band_column(
         each row.
 
     """
-    if is_remote():
+    if is_connect(dataframe):
         return _distance_band_on_connect(
             dataframe,
             float(threshold),

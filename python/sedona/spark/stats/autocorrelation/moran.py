@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from pyspark.sql import DataFrame
 from pyspark.sql import SparkSession
 
-from sedona.spark.stats._connect import call_stats, is_remote
+from sedona.spark.stats._connect import call_stats, is_connect
 
 
 @dataclass
@@ -66,7 +66,7 @@ class Moran:
         Returns:
             A MoranResult with Moran's I and its z-score and p-value under the normality assumption.
         """
-        if is_remote():
+        if is_connect(df):
             row = call_stats(
                 df,
                 "moran",

@@ -27,7 +27,7 @@ import pytest
 from pyspark.sql import functions as f
 from shapely.geometry import Point
 
-from sedona.spark.sql.types import GeometryType
+from sedona.spark.sql.types import geometry_type, to_spark_geometry
 from sedona.spark.stats import add_binary_distance_band_column, dbscan, g_local
 from sedona.spark.stats.autocorrelation.moran import Moran
 from tests.test_base import TestBase
@@ -76,9 +76,9 @@ class TestStatsPlanCases(TestBase):
 
     @needs_checkpoint_directory
     def test_dbscan_udf_source_column(self):
-        @f.udf(GeometryType())
+        @f.udf(geometry_type())
         def make_point(x):
-            return Point(x, 0)
+            return to_spark_geometry(Point(x, 0))
 
         df = self.spark.createDataFrame(
             [(1, 0.0), (2, 0.5), (3, 10.0)], ["id", "neighbors"]
@@ -170,6 +170,26 @@ class TestStatsPlanCases(TestBase):
             self.grid(), 1.0, saved_attributes=["id", "value"]
         )
         return g_local(weights, "value")
+
+    def test_columns_read_before_the_call(self):
+        df = self.grid()
+        assert df.columns == ["id", "geometry", "value"]
+        result = add_binary_distance_band_column(df, 1.0)
+        assert result.columns == ["id", "geometry", "value", "weights"]
+        assert result.select(result[-1]).columns == ["weights"]
+
+    def test_result_fails_when_hints_are_disabled_after_the_call(self):
+        result = add_binary_distance_band_column(self.grid(), 1.0)
+        on_connect = type(result).__module__.startswith("pyspark.sql.connect")
+        self.spark.conf.set("spark.sql.optimizer.disableHints", "true")
+        try:
+            if on_connect:
+                with pytest.raises(Exception, match="sedona_stats_hint_resolved"):
+                    result.take(1)
+            else:
+                assert "weights" in result.take(1)[0].asDict()
+        finally:
+            self.spark.conf.unset("spark.sql.optimizer.disableHints")
 
     def test_distance_band_column_by_dataframe_index(self):
         weights = add_binary_distance_band_column(self.grid(), 1.0)

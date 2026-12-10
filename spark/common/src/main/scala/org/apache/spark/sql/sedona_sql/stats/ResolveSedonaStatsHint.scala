@@ -19,7 +19,7 @@
 package org.apache.spark.sql.sedona_sql.stats
 
 import org.apache.spark.sql.SparkSession
-import org.apache.spark.sql.catalyst.expressions.{Alias, AttributeReference}
+import org.apache.spark.sql.catalyst.expressions.{Alias, AttributeReference, Literal}
 import org.apache.spark.sql.catalyst.plans.logical.{LocalRelation, LogicalPlan, Project, UnresolvedHint}
 import org.apache.spark.sql.catalyst.rules.Rule
 import org.apache.spark.sql.internal.SQLConf
@@ -32,6 +32,9 @@ import org.apache.spark.sql.types.StringType
  *
  *   - `probe` becomes an empty relation with one column, so that a client can check that the
  *     server resolves the hint.
+ *   - The plan of every other function has one more column, the marker column of the call (see
+ *     [[SedonaStatsCall.MarkerColumn]]), which the client drops, so that its query fails if the
+ *     hint is not resolved.
  *   - `distance_band` builds a plan without running a Spark job, so the hint becomes the plan of
  *     its Scala method, the same plan as on Spark Classic.
  *   - Every other function runs Spark jobs of its own and becomes a [[SedonaStats]] node, which
@@ -43,6 +46,7 @@ class ResolveSedonaStatsHint(session: SparkSession) extends Rule[LogicalPlan] {
     case UnresolvedHint(name, parameters, child)
         if name.equalsIgnoreCase(SedonaStatsCall.HintName) && child.resolved =>
       val call = SedonaStatsCall.decode(parameters)
+      val marker = Alias(Literal(true), call.marker)()
       call.function match {
         case "probe" =>
           LocalRelation(AttributeReference(SedonaStatsCall.ProbeColumn, StringType)())
@@ -52,14 +56,16 @@ class ResolveSedonaStatsHint(session: SparkSession) extends Rule[LogicalPlan] {
           // A new node, so that the rule copies the tags of the hint, such as the plan id with
           // which a Spark Connect client refers to the columns of its DataFrame. The root of an
           // analyzed plan has tags of its own, and tags are only copied to a node without any.
-          Project(plan.output, plan)
+          Project(plan.output :+ marker, plan)
         case _ =>
-          val output = SedonaStats.output(call, child, SQLConf.get.resolver)
+          val resolver = SQLConf.get.resolver
+          val input = SedonaStats.input(call, child, resolver)
+          val output = SedonaStats.output(call, input, resolver)
           // Alias the columns that the node adds: the analyzer gives an alias a new id when the
           // same analyzed plan is on both sides of a join, but it cannot do so for the node.
           Project(
-            output.map(a => if (child.outputSet.contains(a)) a else Alias(a, a.name)()),
-            SedonaStats(call, output, child))
+            output.map(a => if (input.outputSet.contains(a)) a else Alias(a, a.name)()) :+ marker,
+            SedonaStats(call, output, input, input.output.map(_.qualifier)))
       }
   }
 }

@@ -35,8 +35,13 @@ import scala.collection.JavaConverters._
  *   name of the function, such as `dbscan`
  * @param arguments
  *   the arguments of the function, as the text of a JSON object
+ * @param marker
+ *   name of the marker column of the call, see [[SedonaStatsCall.MarkerColumn]]
  */
-case class SedonaStatsCall(function: String, arguments: String) {
+case class SedonaStatsCall(
+    function: String,
+    arguments: String,
+    marker: String = SedonaStatsCall.MarkerColumn) {
 
   @transient private lazy val args: Map[String, Any] =
     SedonaStatsCall.mapper
@@ -97,6 +102,18 @@ object SedonaStatsCall {
   /** Name of the only column of the relation that the `probe` function resolves to. */
   val ProbeColumn = "sedona_stats_probe"
 
+  /**
+   * Start of the name of a column that is true in every row of a resolved call. The Python stats
+   * API keeps the rows where it is true and drops it. If the hint is dropped, for example because
+   * `spark.sql.optimizer.disableHints` was set after the call, the column does not exist and the
+   * query fails instead of returning its input.
+   *
+   * The Python stats API sends a name of its own for each call, which starts with this. A Spark
+   * Connect server analyzes a call on the result of another call in one pass, and there the
+   * filter on a shared name would find the column of the other call.
+   */
+  val MarkerColumn = "sedona_stats_hint_resolved"
+
   private val mapper = new ObjectMapper()
 
   private def notPayload =
@@ -110,11 +127,13 @@ object SedonaStatsCall {
 
   /**
    * Encodes a call the way the Python stats API does: the hexadecimal UTF-8 bytes of the JSON
-   * object `{"function": ..., "args": {...}}`. Hexadecimal digits pass through Spark 3.5 Connect,
-   * which reads a string hint parameter as a column name and splits it at dots.
+   * object `{"function": ..., "args": {...}, "marker": ...}`, where `marker` is optional.
+   * Hexadecimal digits pass through Spark 3.5 Connect, which reads a string hint parameter as a
+   * column name and splits it at dots.
    */
-  def encode(function: String, args: Map[String, Any]): String = {
-    val json = mapper.writeValueAsString(toJava(Map("function" -> function, "args" -> args)))
+  def encode(function: String, args: Map[String, Any], marker: Option[String] = None): String = {
+    val call = Map("function" -> function, "args" -> args) ++ marker.map("marker" -> _)
+    val json = mapper.writeValueAsString(toJava(call))
     json.getBytes(StandardCharsets.UTF_8).map(b => f"${b & 0xff}%02x").mkString
   }
 
@@ -139,9 +158,14 @@ object SedonaStatsCall {
     if (root == null || !root.isObject) throw notPayload
     val function = root.get("function")
     val args = root.get("args")
-    if (function == null || !function.isTextual || args == null || !args.isObject) {
+    val marker = root.get("marker")
+    if (function == null || !function.isTextual || args == null || !args.isObject ||
+      (marker != null && !marker.isTextual)) {
       throw notPayload
     }
-    SedonaStatsCall(function.asText(), mapper.writeValueAsString(args))
+    SedonaStatsCall(
+      function.asText(),
+      mapper.writeValueAsString(args),
+      if (marker == null) MarkerColumn else marker.asText())
   }
 }

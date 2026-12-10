@@ -19,6 +19,14 @@ import json
 
 import pytest
 
+from sedona.spark.stats import (
+    add_binary_distance_band_column,
+    add_distance_band_column,
+    add_weighted_distance_band_column,
+    dbscan,
+    g_local,
+    local_outlier_factor,
+)
 from sedona.spark.stats._connect import (
     HINT_NAME,
     PROBE_COLUMN,
@@ -56,6 +64,12 @@ def test_encode_payload_is_lowercase_hex_json():
         "function": "dbscan",
         "args": args,
     }
+    with_marker = encode_payload("dbscan", args, "marker_1")
+    assert json.loads(bytes.fromhex(with_marker).decode("utf-8")) == {
+        "function": "dbscan",
+        "args": args,
+        "marker": "marker_1",
+    }
 
 
 def test_check_server_raises_when_hint_ignored():
@@ -67,3 +81,29 @@ def test_check_server_raises_when_hint_ignored():
 
 def test_check_server_accepts_probe_column():
     check_server(_FakeSession([PROBE_COLUMN]))
+
+
+@pytest.mark.parametrize(
+    "call",
+    [
+        lambda df: dbscan(df, 1.0, 2),
+        lambda df: local_outlier_factor(df, 2),
+        lambda df: g_local(df, "value"),
+        lambda df: add_distance_band_column(df, 1.0),
+        lambda df: add_binary_distance_band_column(df, 1.0),
+        lambda df: add_weighted_distance_band_column(df, 1.0, -1.0),
+    ],
+)
+def test_connect_dataframe_takes_the_connect_path(call):
+    """A Spark Connect DataFrame, also one of a session that the process did not start in remote mode."""
+    connect_dataframe = pytest.importorskip("pyspark.sql.connect.dataframe")
+    connect_plan = pytest.importorskip("pyspark.sql.connect.plan")
+    session = _FakeSession([PROBE_COLUMN])
+    plan = connect_plan.Range(0, 3, 1)
+    if hasattr(connect_dataframe.DataFrame, "withPlan"):  # PySpark 3.5
+        df = connect_dataframe.DataFrame.withPlan(plan, session=session)
+    else:
+        df = connect_dataframe.DataFrame(plan, session=session)
+    result = call(df)
+    assert isinstance(result, connect_dataframe.DataFrame)
+    assert session.frame.hints == [(HINT_NAME, (encode_payload("probe", {}),))]
