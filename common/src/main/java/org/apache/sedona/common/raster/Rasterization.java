@@ -53,6 +53,7 @@ import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.geom.util.AffineTransformation;
+import org.locationtech.jts.geom.util.GeometryFixer;
 import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.operation.overlayng.CoverageUnion;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
@@ -652,10 +653,8 @@ public class Rasterization {
         }
         region = factory.createPolygon(ring(polygon.getExteriorRing()), holes);
       } else {
-        region = factory.createPolygon(ring(polygon.getExteriorRing()));
+        region = valid(factory.createPolygon(ring(polygon.getExteriorRing())));
         Envelope ofShell = region.getEnvelopeInternal();
-        // Holes do not overlap, nor do the copies of one: those of a hole around a pole meet along
-        // the meridian it is closed on, and are taken together.
         List<Polygon> holes = new ArrayList<>();
         for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
           Polygon hole = factory.createPolygon(ring(polygon.getInteriorRingN(i)));
@@ -672,7 +671,7 @@ public class Rasterization {
               arealComponents(
                   OverlayNGRobust.overlay(
                       region,
-                      factory.createMultiPolygon(holes.toArray(new Polygon[0])),
+                      valid(factory.createMultiPolygon(holes.toArray(new Polygon[0]))),
                       OverlayNG.DIFFERENCE));
         }
       }
@@ -681,6 +680,15 @@ public class Rasterization {
         return factory.createPolygon();
       }
       return area.cut(region, factory);
+    }
+
+    /**
+     * Polygons of rings moved into longitude and latitude, valid. A side between two vertices in
+     * the area is straight there, where its path is a curve, so two rings, or two sides of one, can
+     * cross there where they do not in the CRS of the polygon.
+     */
+    private static Geometry valid(Geometry polygonal) {
+      return polygonal.isValid() ? polygonal : GeometryFixer.fix(polygonal);
     }
 
     /**
