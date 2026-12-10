@@ -21,11 +21,10 @@ package org.apache.sedona.stats.outlierDetection
 import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.sedona.stats.SpatialRowHash
-import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
-import org.apache.spark.sql.{DataFrame, SparkSession, functions => f}
+import org.apache.spark.sql.{DataFrame, functions => f}
 
 object LocalOutlierFactor {
 
@@ -74,7 +73,7 @@ object LocalOutlierFactor {
 
     // withColumnRenamed below decides which column the name stands for, and it renames none
     // where the name matches no column. Ask it here, so that the column that is checked is the
-    // column that is used. All of this is checked before the tie setting of the session is changed below.
+    // column that is used.
     val probeName = Iterator
       .from(0)
       .map(i => s"__geometry$i")
@@ -96,15 +95,10 @@ object LocalOutlierFactor {
         s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
           "outlier factor takes a geometry or a geography column.")
 
-    // The join finds ties where handleTies or the session asks for them
-    val includesTies = handleTies || SedonaConf.fromActiveSession.isIncludeTieBreakersInKNNJoins
-    val prior: String = if (handleTies) {
-      val prior =
-        SparkSession.getActiveSession.get.conf
-          .get("spark.sedona.join.knn.includeTieBreakers", "false")
-      SparkSession.getActiveSession.get.conf.set("spark.sedona.join.knn.includeTieBreakers", true)
-      prior
-    } else "false" // else case to make compiler happy
+    // Without handleTies, the tie setting of the session of the dataframe decides. The answer is
+    // passed to the join, so that the join and the trimming below follow the same one.
+    val includesTies =
+      handleTies || new SedonaConf(dataframe.sparkSession.conf).isIncludeTieBreakersInKNNJoins
 
     // Store original contents, prep necessary columns
     val formattedDataframe = dataframe
@@ -120,40 +114,42 @@ object LocalOutlierFactor {
       if (isGeography) f.broadcast(formattedDataframe).alias("r")
       else formattedDataframe.alias("r")
 
-    val neighborPairs = formattedDataframe
+    // Without ties the join finds k + 1 rows, and the row itself should be one of them. Where
+    // more than k + 1 rows are at distance zero, as with shapes that overlap, the join can leave
+    // the row itself out, and k + 1 other rows remain. Keep the k nearest of them.
+    val found = f.col("found")
+    val nearest =
+      if (includesTies) found
+      else f.when(f.size(found) > k, f.slice(f.array_sort(found), 1, k)).otherwise(found)
+
+    val kDistanceDf = formattedDataframe
       .alias("l")
       .join(
         objects,
         // k + 1 because we are not counting the row matching to itself
-        ST_KNN(f.col(s"l.$probeName"), f.col(s"r.$probeName"), f.lit(k + 1)) && f
+        ST_KNN(
+          f.col(s"l.$probeName"),
+          f.col(s"r.$probeName"),
+          f.lit(k + 1),
+          f.lit(includesTies)) && f
           .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
-      .select(
-        f.col(s"l.$ID_COLUMN_NAME").alias(ID_COLUMN_NAME),
-        f.col(s"l.$probeName").alias("geometry"),
-        f.col(s"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
-        f.col(s"r.$ID_COLUMN_NAME").alias("neighbor"),
-        ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName")).alias("distance"))
-
-    // Without ties the join finds k + 1 rows, and the row itself should be one of them. Where
-    // more than k + 1 rows are at distance zero, as with shapes that overlap, the join can leave
-    // the row itself out, and k + 1 other rows remain. Keep the k nearest of them.
-    val nearest =
-      if (includesTies) neighborPairs
-      else
-        neighborPairs
-          .withColumn(
-            "rank",
-            f.row_number()
-              .over(Window.partitionBy(ID_COLUMN_NAME).orderBy("distance", "neighbor")))
-          .filter(f.col("rank") <= k)
-
-    val kDistanceDf = nearest
-      .groupBy(ID_COLUMN_NAME)
+      .groupBy(f"l.$ID_COLUMN_NAME")
       .agg(
-        f.first("geometry").alias("geometry"),
-        f.first(CONTENTS_COLUMN_NAME).alias(CONTENTS_COLUMN_NAME),
-        f.max("distance").alias("k_distance"),
-        f.collect_list("neighbor").alias("neighbors"))
+        f.first(s"l.$probeName").alias("geometry"),
+        f.first(f"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
+        // Distance first, so that the sort above orders by distance and then by row
+        f.collect_list(
+          f.struct(
+            ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName")).alias("distance"),
+            f.col(f"r.$ID_COLUMN_NAME").alias("id")))
+          .alias("found"))
+      .withColumn("found", nearest)
+      .select(
+        f.col(ID_COLUMN_NAME),
+        f.col("geometry"),
+        f.col(CONTENTS_COLUMN_NAME),
+        f.array_max(f.col("found.distance")).alias("k_distance"),
+        f.col("found.id").alias("neighbors"))
       .checkpoint()
 
     val lrdDf = kDistanceDf
@@ -198,9 +194,6 @@ object LocalOutlierFactor {
         (f.sum("b_lrd") / (f.count("b_lrd") * f.first("a_lrd"))).alias(resultColumnName))
       .select(f.col(f"$CONTENTS_COLUMN_NAME.*"), f.col(resultColumnName))
 
-    if (handleTies)
-      SparkSession.getActiveSession.get.conf
-        .set("spark.sedona.join.knn.includeTieBreakers", prior)
     ret
   }
 

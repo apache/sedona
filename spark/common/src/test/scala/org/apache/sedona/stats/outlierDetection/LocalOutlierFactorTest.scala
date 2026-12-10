@@ -192,6 +192,28 @@ class LocalOutlierFactorTest extends TestBaseScala {
       }
     }
 
+    it("follows the tie setting of the session of the dataframe") {
+      // The session that the caller has active asks for no ties, and that of the dataframe does
+      val withTies = sparkSession.newSession()
+      withTies.conf.set("spark.sedona.join.knn.includeTieBreakers", "true")
+      SedonaContext.create(withTies)
+      try {
+        val data = get_data(withTies)
+        SparkSession.setActiveSession(sparkSession)
+        val result = lofById(LocalOutlierFactor.localOutlierFactor(data, 4))
+        val expected =
+          lofById(LocalOutlierFactor.localOutlierFactor(get_data(), 4, handleTies = true))
+        val withoutTies = lofById(LocalOutlierFactor.localOutlierFactor(get_data(), 4))
+        assert(expected != withoutTies)
+        assert(result.map(_._1) == expected.map(_._1))
+        assert(
+          result.zip(expected).forall { case ((_, a), (_, b)) => math.abs(a - b) < 1e-9 },
+          (result, expected))
+      } finally {
+        SparkSession.setActiveSession(sparkSession)
+      }
+    }
+
     it("leaves out a NULL geography as it leaves out a NULL geometry") {
       val withNull =
         geography_points().union(sparkSession.createDataFrame(Seq(GeoPoint(12, None, None, 0.0))))
