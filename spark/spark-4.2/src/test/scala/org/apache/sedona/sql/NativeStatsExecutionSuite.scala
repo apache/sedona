@@ -153,4 +153,35 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     assert(rows.length == 4)
     assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9), rows.mkString(", "))
   }
+
+  test(
+    "LOF keeps the native rows that share a location when the query selects only the location") {
+    // Spark hands the function only the columns the query uses, so without id the three rows at
+    // POINT (0 0) reach it alike
+    spark
+      .range(6)
+      .selectExpr(
+        "id",
+        "CASE WHEN id < 3 THEN 0D ELSE CAST(id AS DOUBLE) END AS x",
+        "CASE WHEN id < 3 THEN 0D ELSE id * 2D END AS y")
+      .createOrReplaceTempView("native_observations")
+    for (shape <- Seq(
+        "ST_SetSRID(ST_Point(x, y), 4326)",
+        "ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))")) {
+      val located = s"(SELECT id, $shape AS shape FROM native_observations)"
+      val withoutId = spark
+        .sql(s"SELECT shape, ST_LocalOutlierFactor(shape, 2) AS lof FROM $located")
+        .collect()
+        .map(_.getAs[Double]("lof"))
+        .sorted
+      val withId = spark
+        .sql(s"SELECT id, shape, ST_LocalOutlierFactor(shape, 2) AS lof FROM $located")
+        .collect()
+        .map(_.getAs[Double]("lof"))
+        .sorted
+      assert(withoutId.length == 6, shape)
+      assert(withId.length == 6, shape)
+      withoutId.zip(withId).foreach { case (a, b) => assert(math.abs(a - b) < 1e-9, shape) }
+    }
+  }
 }
