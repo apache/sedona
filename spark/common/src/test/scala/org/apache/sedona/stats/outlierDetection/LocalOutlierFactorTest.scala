@@ -149,6 +149,49 @@ class LocalOutlierFactorTest extends TestBaseScala {
         lofById(result))
     }
 
+    it("takes k neighbors when more than k + 1 rows are at distance zero") {
+      // The polygon contains the five points, so with itself six rows are at distance zero from
+      // it, more than the k + 1 that the join asks for. Whichever two points it takes, its factor
+      // is one of these, computed from the distances by the definition of the factor.
+      val shapes = sparkSession
+        .createDataFrame(
+          Seq(
+            (0, "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))"),
+            (1, "POINT (1 1)"),
+            (2, "POINT (2 5)"),
+            (3, "POINT (8 8)"),
+            (4, "POINT (9 2)"),
+            (5, "POINT (4 9.5)")))
+        .toDF("id", "wkt")
+      // With ties, the polygon takes all five points, and its factor is the last value
+      val cases = Seq(
+        (
+          "ST_GeomFromWKT(wkt)",
+          Seq(1.9999999999514928, 1.9999999999531834, 2.000629334556228, 2.063089895438711,
+            2.0765605007720906),
+          2.0450909009150133),
+        // Great-circle distances in meters
+        (
+          "ST_GeomToGeography(ST_SetSRID(ST_GeomFromWKT(wkt), 4326))",
+          Seq(1.9999999999999996, 2.0003197850749856, 2.066811882486897, 2.076551480935106),
+          2.046080938743032))
+      cases.foreach { case (shape, factors, withTies) =>
+        val data = shapes.withColumn("shape", f.expr(shape)).drop("wkt")
+        def factorOfPolygon(): (Double, Seq[(Int, Double)]) = {
+          val result = lofById(LocalOutlierFactor.localOutlierFactor(data, 2, geometry = "shape"))
+          assert(result.length == 6, result)
+          (result.find(_._1 == 0).get._2, result)
+        }
+        val (polygon, result) = factorOfPolygon()
+        assert(factors.exists(factor => math.abs(factor - polygon) < 1e-9), (shape, result))
+        // The join also finds ties where the session asks for them, and all of them are kept
+        withConf(Map("spark.sedona.join.knn.includeTieBreakers" -> "true")) {
+          val (polygon, result) = factorOfPolygon()
+          assert(math.abs(withTies - polygon) < 1e-9, (shape, result))
+        }
+      }
+    }
+
     it("leaves out a NULL geography as it leaves out a NULL geometry") {
       val withNull =
         geography_points().union(sparkSession.createDataFrame(Seq(GeoPoint(12, None, None, 0.0))))

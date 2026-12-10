@@ -18,8 +18,10 @@
  */
 package org.apache.sedona.stats.outlierDetection
 
+import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.sedona.stats.SpatialRowHash
+import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
@@ -94,6 +96,8 @@ object LocalOutlierFactor {
         s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
           "outlier factor takes a geometry or a geography column.")
 
+    // The join finds ties where handleTies or the session asks for them
+    val includesTies = handleTies || SedonaConf.fromActiveSession.isIncludeTieBreakersInKNNJoins
     val prior: String = if (handleTies) {
       val prior =
         SparkSession.getActiveSession.get.conf
@@ -116,19 +120,40 @@ object LocalOutlierFactor {
       if (isGeography) f.broadcast(formattedDataframe).alias("r")
       else formattedDataframe.alias("r")
 
-    val kDistanceDf = formattedDataframe
+    val neighborPairs = formattedDataframe
       .alias("l")
       .join(
         objects,
         // k + 1 because we are not counting the row matching to itself
         ST_KNN(f.col(s"l.$probeName"), f.col(s"r.$probeName"), f.lit(k + 1)) && f
           .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
-      .groupBy(f"l.$ID_COLUMN_NAME")
+      .select(
+        f.col(s"l.$ID_COLUMN_NAME").alias(ID_COLUMN_NAME),
+        f.col(s"l.$probeName").alias("geometry"),
+        f.col(s"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
+        f.col(s"r.$ID_COLUMN_NAME").alias("neighbor"),
+        ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName")).alias("distance"))
+
+    // Without ties the join finds k + 1 rows, and the row itself should be one of them. Where
+    // more than k + 1 rows are at distance zero, as with shapes that overlap, the join can leave
+    // the row itself out, and k + 1 other rows remain. Keep the k nearest of them.
+    val nearest =
+      if (includesTies) neighborPairs
+      else
+        neighborPairs
+          .withColumn(
+            "rank",
+            f.row_number()
+              .over(Window.partitionBy(ID_COLUMN_NAME).orderBy("distance", "neighbor")))
+          .filter(f.col("rank") <= k)
+
+    val kDistanceDf = nearest
+      .groupBy(ID_COLUMN_NAME)
       .agg(
-        f.first(s"l.$probeName").alias("geometry"),
-        f.first(f"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
-        f.max(ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName"))).alias("k_distance"),
-        f.collect_list(f"r.$ID_COLUMN_NAME").alias("neighbors"))
+        f.first("geometry").alias("geometry"),
+        f.first(CONTENTS_COLUMN_NAME).alias(CONTENTS_COLUMN_NAME),
+        f.max("distance").alias("k_distance"),
+        f.collect_list("neighbor").alias("neighbors"))
       .checkpoint()
 
     val lrdDf = kDistanceDf
