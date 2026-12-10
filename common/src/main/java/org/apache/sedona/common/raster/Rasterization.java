@@ -54,6 +54,7 @@ import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.PolygonExtracter;
+import org.locationtech.jts.operation.overlayng.CoverageUnion;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
 import org.locationtech.jts.operation.union.UnaryUnionOp;
@@ -652,13 +653,27 @@ public class Rasterization {
         region = factory.createPolygon(ring(polygon.getExteriorRing()), holes);
       } else {
         region = factory.createPolygon(ring(polygon.getExteriorRing()));
+        Envelope ofShell = region.getEnvelopeInternal();
+        // Holes do not overlap, nor do the copies of one: those of a hole around a pole meet along
+        // the meridian it is closed on, and are taken together.
+        List<Polygon> holes = new ArrayList<>();
         for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
           Polygon hole = factory.createPolygon(ring(polygon.getInteriorRingN(i)));
-          List<Geometry> turns = new ArrayList<>();
           for (int turn = -360; turn <= 360; turn += 360) {
-            turns.add(AffineTransformation.translationInstance(turn, 0).transform(hole));
+            Polygon copy =
+                (Polygon) AffineTransformation.translationInstance(turn, 0).transform(hole);
+            if (copy.getEnvelopeInternal().intersects(ofShell)) {
+              holes.add(copy);
+            }
           }
-          region = region.difference(UnaryUnionOp.union(turns, factory));
+        }
+        if (!holes.isEmpty()) {
+          region =
+              arealComponents(
+                  OverlayNGRobust.overlay(
+                      region,
+                      factory.createMultiPolygon(holes.toArray(new Polygon[0])),
+                      OverlayNG.DIFFERENCE));
         }
       }
       Envelope envelope = region.getEnvelopeInternal();
@@ -743,18 +758,19 @@ public class Rasterization {
     private void follow(
         Side side, Sample from, Sample to, Purpose purpose, boolean halve, List<Sample> samples)
         throws TransformException {
-      Sample middle = side.between(from, to);
-      if (middle != null && (halve || apart(from, middle, to, purpose))) {
-        follow(side, from, middle, purpose, false, samples);
-        follow(side, middle, to, purpose, false, samples);
-      } else {
-        samples.add(to);
+      if (halve || apart(from, to, purpose)) {
+        Sample between = side.between(from, to);
+        if (between != null) {
+          follow(side, from, between, purpose, false, samples);
+          follow(side, between, to, purpose, false, samples);
+          return;
+        }
       }
+      samples.add(to);
     }
 
-    /** Whether two points of a side, with one between them, are too far apart for a purpose. */
-    private boolean apart(Sample from, Sample middle, Sample to, Purpose purpose)
-        throws TransformException {
+    /** Whether two points of a side are too far apart for a purpose. */
+    private boolean apart(Sample from, Sample to, Purpose purpose) throws TransformException {
       double step = step(from.lonLat, to.lonLat);
       if (step > STEP) {
         return true;
@@ -763,9 +779,18 @@ public class Rasterization {
         return false;
       }
       if (from.in && to.in) {
-        // How far the straight side between the two in the raster's CRS is from the path.
-        return Distance.pointToSegment(middle.inRaster(), from.inRaster(), to.inRaster())
-            > tolerance;
+        // How far the straight side between the two in the raster's CRS is from the path, at the
+        // point of the path halfway between them, where the path of a short piece is farthest
+        // from it, whichever point of the grid the piece is split at.
+        Coordinate halfway =
+            new Coordinate(
+                (from.point.x + to.point.x) / 2,
+                (from.point.y + to.point.y) / 2,
+                (from.point.getZ() + to.point.getZ()) / 2);
+        Sample middle = new Sample(halfway);
+        return !middle.in
+            || Distance.pointToSegment(middle.inRaster(), from.inRaster(), to.inRaster())
+                > tolerance;
       }
       return purpose == Purpose.POLYGON && toWGS84 != null && from.in != to.in && step > EDGE;
     }
@@ -854,14 +879,28 @@ public class Rasterization {
    * return is in the area, a cell none of whose corners return is not, and a cell with some corners
    * that return, such as one on the horizon of a projection, is on its edge. There a point is in
    * the area if it returns itself, and a polygon is cut to the part of the cell found on a finer
-   * grid, see {@link #refine}. A longitude is the same a turn away.
+   * grid a little inside the edge, see {@link #refine}. A longitude is the same a turn away.
    */
   private static final class AreaOfPlaces {
     /** The cells across a cell on the edge of the area that is refined, in each direction. */
-    private static final int REFINEMENT = 16;
+    private static final int REFINEMENT = 8;
 
-    /** The rows of cells in a band of the area that a polygon is cut to at once. */
-    private static final int BAND = 10;
+    /**
+     * How far, in degrees of a great circle, the points around a point of a refined cell have to
+     * return for the point to be in its part of the area, see {@link #deep}: about 30 m. The edge
+     * of that part is at least two thirds of that inside the edge of the area, more than its
+     * simplification moves it.
+     */
+    private static final double INSET = 3e-4;
+
+    /** How far, in degrees, the edge of the part of a refined cell in the area is simplified. */
+    private static final double SIMPLIFICATION = 1e-4;
+
+    /** The cells across a block of the area, which is found when a polygon needs it. */
+    private static final int BLOCK = 20;
+
+    /** The blocks across the area, from 180 degrees west. */
+    private static final int BLOCKS = 360 / BLOCK;
 
     private static final GeometryFactory FACTORY = new GeometryFactory();
 
@@ -876,8 +915,8 @@ public class Rasterization {
 
     private final MathTransform back;
 
-    /** The bands of rows of the area, found when they are needed. */
-    private final Map<Integer, Geometry> bands = new ConcurrentHashMap<>();
+    /** The blocks of the area, by row of blocks from 90 degrees south and then by column. */
+    private final Map<Integer, Geometry> blocks = new ConcurrentHashMap<>();
 
     private AreaOfPlaces(
         boolean[][] corners, boolean[][] cells, MathTransform there, MathTransform back) {
@@ -970,29 +1009,38 @@ public class Rasterization {
     }
 
     /**
-     * The part of a region in longitude and latitude in the area: its intersection with the bands
-     * of {@link #BAND} rows of the area it is in, as many turns of longitude apart as it spans,
-     * joined first, so that a side of the region in the area is not split where two bands meet.
+     * The part of a region in longitude and latitude in the area: its intersection with the blocks
+     * of the area under it, as many turns of longitude apart as it spans, each taken a degree
+     * around the region and joined first, so that a side of the region in the area is not split
+     * where two blocks meet. Of each overlay, the polygons are kept: where two polygons only touch,
+     * or a sliver collapses, it leaves a line or a point as well.
      */
     Geometry cut(Geometry region, GeometryFactory factory) {
-      Envelope envelope = region.getEnvelopeInternal();
-      int south = (int) Math.max(0, Math.ceil(envelope.getMinY() + 90) - 1) / BAND;
-      int north = (int) Math.min(179, Math.floor(envelope.getMaxY() + 90)) / BAND;
-      long west = (long) Math.floor((envelope.getMinX() + 180) / 360);
-      long east = (long) Math.floor((envelope.getMaxX() + 180) / 360);
-      // Each band is taken around the region only, a degree wider than it, before they are joined.
-      Envelope around = new Envelope(envelope);
+      Envelope around = new Envelope(region.getEnvelopeInternal());
       around.expandBy(1);
       Geometry window = factory.toGeometry(around);
+      int south = (int) Math.max(0, Math.floor((around.getMinY() + 90) / BLOCK));
+      int north = (int) Math.min(180 / BLOCK - 1, Math.floor((around.getMaxY() + 90) / BLOCK));
+      long west = (long) Math.floor((around.getMinX() + 180) / BLOCK);
+      long east = (long) Math.floor((around.getMaxX() + 180) / BLOCK);
       List<Geometry> pieces = new ArrayList<>();
-      for (int band = south; band <= north; band++) {
-        Geometry rows = bands.computeIfAbsent(band, this::band);
-        for (long turn = west; turn <= east && !rows.isEmpty(); turn++) {
+      for (int row = south; row <= north; row++) {
+        for (long column = west; column <= east; column++) {
+          Geometry block =
+              blocks.computeIfAbsent(
+                  row * BLOCKS + (int) Math.floorMod(column, (long) BLOCKS), this::block);
+          if (block.isEmpty()) {
+            continue;
+          }
+          double turn = 360.0 * Math.floorDiv(column, (long) BLOCKS);
+          Geometry moved =
+              turn == 0
+                  ? block
+                  : AffineTransformation.translationInstance(turn, 0).transform(block);
           Geometry piece =
-              OverlayNGRobust.overlay(
-                  AffineTransformation.translationInstance(360.0 * turn, 0).transform(rows),
-                  window,
-                  OverlayNG.INTERSECTION);
+              around.contains(moved.getEnvelopeInternal())
+                  ? moved
+                  : arealComponents(OverlayNGRobust.overlay(moved, window, OverlayNG.INTERSECTION));
           if (!piece.isEmpty()) {
             pieces.add(piece);
           }
@@ -1002,19 +1050,22 @@ public class Rasterization {
         return factory.createPolygon();
       }
       Geometry area = pieces.size() == 1 ? pieces.get(0) : UnaryUnionOp.union(pieces, factory);
-      return OverlayNGRobust.overlay(region, area, OverlayNG.INTERSECTION);
+      return arealComponents(OverlayNGRobust.overlay(region, area, OverlayNG.INTERSECTION));
     }
 
     /**
-     * A band of {@link #BAND} rows of the area, from 180 degrees west to 180 degrees east: its
-     * cells there, and the parts of its cells on the edge that are in it.
+     * A block of {@link #BLOCK} by {@link #BLOCK} cells of the area: its cells in the area, and the
+     * parts of its cells on the edge that are in it.
      */
-    private Geometry band(int band) {
+    private Geometry block(int key) {
+      int firstRow = key / BLOCKS * BLOCK;
+      int firstColumn = key % BLOCKS * BLOCK;
+      int lastColumn = firstColumn + BLOCK;
       List<Geometry> pieces = new ArrayList<>();
-      for (int row = band * BAND; row < Math.min(180, (band + 1) * BAND); row++) {
+      for (int row = firstRow; row < firstRow + BLOCK; row++) {
         int first = -1;
-        for (int column = 0; column <= 360; column++) {
-          if (column < 360 && cells[row][column]) {
+        for (int column = firstColumn; column <= lastColumn; column++) {
+          if (column < lastColumn && cells[row][column]) {
             if (first < 0) {
               first = column;
             }
@@ -1025,53 +1076,96 @@ public class Rasterization {
                 FACTORY.toGeometry(new Envelope(first - 180, column - 180, row - 90, row - 89)));
             first = -1;
           }
-          if (column < 360 && onTheEdge(row, column)) {
+          if (column < lastColumn && onTheEdge(row, column)) {
             pieces.add(refine(row, column));
           }
         }
       }
-      return UnaryUnionOp.union(pieces, FACTORY);
+      return pieces.isEmpty() ? FACTORY.createPolygon() : UnaryUnionOp.union(pieces, FACTORY);
     }
 
     /**
-     * The part of a cell on the edge of the area that is in it, found on a grid of {@link
-     * #REFINEMENT} by {@link #REFINEMENT} cells: a cell of it whose corners return is in it, and of
-     * one with some that return, the part on their side of where its sides stop returning.
+     * The part of a cell on the edge of the area that is in it, a little inside the edge, found on
+     * a grid of {@link #REFINEMENT} by {@link #REFINEMENT} cells: a cell of it whose corners are
+     * {@link #deep} in the area is in it, and of one with some that are, the part on their side of
+     * where its sides stop being so. Its edge is then simplified to {@link #SIMPLIFICATION}.
      */
     private Geometry refine(int row, int column) {
       int n = REFINEMENT;
-      double size = 1.0 / n;
-      double west = column - 180;
-      double south = row - 90;
-      boolean[][] returning = new boolean[n + 1][n + 1];
+      double[] x = new double[n + 1];
+      double[] y = new double[n + 1];
+      for (int k = 0; k <= n; k++) {
+        x[k] = column - 180 + (double) k / n;
+        y[k] = row - 90 + (double) k / n;
+      }
+      boolean[][] deep = new boolean[n + 1][n + 1];
       for (int i = 0; i <= n; i++) {
         for (int j = 0; j <= n; j++) {
-          returning[i][j] = returns(west + j * size, south + i * size, there, back);
+          deep[i][j] = deep(x[j], y[i]);
         }
       }
+      // Where each side of a cell of the grid stops being deep, once for the two cells on it:
+      // along a row and up a column from each point of the grid.
+      Coordinate[][] alongRow = new Coordinate[n + 1][n];
+      Coordinate[][] upColumn = new Coordinate[n][n + 1];
+      for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= n; j++) {
+          if (j < n) {
+            alongRow[i][j] = stop(x[j], y[i], deep[i][j], x[j + 1], y[i], deep[i][j + 1]);
+          }
+          if (i < n) {
+            upColumn[i][j] = stop(x[j], y[i], deep[i][j], x[j], y[i + 1], deep[i + 1][j]);
+          }
+        }
+      }
+      // The pieces meet side to side, at the same vertices: their union only drops the sides
+      // they share.
       List<Geometry> pieces = new ArrayList<>();
       for (int i = 0; i < n; i++) {
-        for (int j = 0; j < n; j++) {
-          double x = west + j * size;
-          double y = south + i * size;
+        // The cells of a row that are wholly in the area are one piece, with the vertices of each.
+        int first = -1;
+        for (int j = 0; j <= n; j++) {
+          boolean[] at =
+              j == n
+                  ? new boolean[4]
+                  : new boolean[] {deep[i][j], deep[i][j + 1], deep[i + 1][j + 1], deep[i + 1][j]};
+          if (at[0] && at[1] && at[2] && at[3]) {
+            if (first < 0) {
+              first = j;
+            }
+            continue;
+          }
+          if (first >= 0) {
+            List<Coordinate> run = new ArrayList<>();
+            for (int k = first; k <= j; k++) {
+              run.add(new Coordinate(x[k], y[i]));
+            }
+            for (int k = j; k >= first; k--) {
+              run.add(new Coordinate(x[k], y[i + 1]));
+            }
+            run.add(run.get(0));
+            pieces.add(FACTORY.createPolygon(run.toArray(new Coordinate[0])));
+            first = -1;
+          }
+          if (j == n) {
+            continue;
+          }
           Coordinate[] around = {
-            new Coordinate(x, y),
-            new Coordinate(x + size, y),
-            new Coordinate(x + size, y + size),
-            new Coordinate(x, y + size)
+            new Coordinate(x[j], y[i]),
+            new Coordinate(x[j + 1], y[i]),
+            new Coordinate(x[j + 1], y[i + 1]),
+            new Coordinate(x[j], y[i + 1])
           };
-          boolean[] at = {
-            returning[i][j], returning[i][j + 1], returning[i + 1][j + 1], returning[i + 1][j]
+          Coordinate[] stops = {
+            alongRow[i][j], upColumn[i][j + 1], alongRow[i + 1][j], upColumn[i][j]
           };
           List<Coordinate> ring = new ArrayList<>();
           for (int k = 0; k < 4; k++) {
-            Coordinate from = around[k];
-            Coordinate to = around[(k + 1) % 4];
             if (at[k]) {
-              ring.add(from);
+              ring.add(around[k]);
             }
-            if (at[k] != at[(k + 1) % 4]) {
-              ring.add(at[k] ? stop(from, to) : stop(to, from));
+            if (stops[k] != null) {
+              ring.add(stops[k]);
             }
           }
           if (ring.size() >= 3) {
@@ -1080,21 +1174,48 @@ public class Rasterization {
           }
         }
       }
-      // The edge found is smooth, and a point a few metres beyond it still returns from the CRS
-      // within a few times the tolerance: it is kept to a ten-thousandth of a degree.
-      return TopologyPreservingSimplifier.simplify(UnaryUnionOp.union(pieces, FACTORY), 1e-4);
+      return TopologyPreservingSimplifier.simplify(
+          CoverageUnion.union(FACTORY.buildGeometry(pieces)), SIMPLIFICATION);
     }
 
-    /** Where a returning point stops returning on the way to one that does not. */
-    private Coordinate stop(Coordinate returning, Coordinate not) {
-      double inX = returning.x;
-      double inY = returning.y;
-      double outX = not.x;
-      double outY = not.y;
-      for (int i = 0; i < 40; i++) {
+    /**
+     * Whether a point returns, and the points {@link #INSET} of a great circle from it along its
+     * meridian and its parallel as well, so at least that far in longitude and in latitude: such a
+     * point is at least about two thirds of that inside the edge of the area, whichever way the
+     * edge runs. A point at a pole, where every longitude is the same place, is taken where its
+     * meridian leaves the pole.
+     */
+    private boolean deep(double longitude, double latitude) {
+      double y = Math.max(-90 + INSET, Math.min(90 - INSET, latitude));
+      double across = INSET / Math.cos(Math.toRadians(y));
+      return returns(longitude, latitude, there, back)
+          && returns(longitude, y, there, back)
+          && returns(longitude - across, y, there, back)
+          && returns(longitude + across, y, there, back)
+          && returns(longitude, y - INSET, there, back)
+          && returns(longitude, y + INSET, there, back);
+    }
+
+    /**
+     * Where a side of a cell of the grid from a to b stops being deep in the area, if one end is
+     * and the other is not, or null if not, or if it stops at the end that is.
+     */
+    private Coordinate stop(
+        double ax, double ay, boolean aDeep, double bx, double by, boolean bDeep) {
+      if (aDeep == bDeep) {
+        return null;
+      }
+      double inX = aDeep ? ax : bx;
+      double inY = aDeep ? ay : by;
+      double outX = aDeep ? bx : ax;
+      double outY = aDeep ? by : ay;
+      double endX = inX;
+      double endY = inY;
+      // To a millionth of a degree.
+      while (Math.abs(outX - inX) + Math.abs(outY - inY) > 1e-6) {
         double x = (inX + outX) / 2;
         double y = (inY + outY) / 2;
-        if (returns(x, y, there, back)) {
+        if (deep(x, y)) {
           inX = x;
           inY = y;
         } else {
@@ -1102,7 +1223,7 @@ public class Rasterization {
           outY = y;
         }
       }
-      return new Coordinate(inX, inY);
+      return inX == endX && inY == endY ? null : new Coordinate(inX, inY);
     }
   }
 
