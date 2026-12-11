@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3546,6 +3545,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sedona-types-stored-in-plain-parquet-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sedona types stored in plain Parquet files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#element-and-pixel-positions-now-count-from-1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5798,6 +5808,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#sedona-types-stored-in-plain-parquet-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Sedona types stored in plain Parquet files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#element-and-pixel-positions-now-count-from-1" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5918,12 +5939,22 @@ when you upgrade from 1.x. The <a href="../release-notes/#sedona-200">release no
 <h2 id="check-your-platform">Check your platform<a class="headerlink" href="#check-your-platform" title="Permanent link">&para;</a></h2>
 <ul>
 <li><strong>Spark 3.5 or newer.</strong> Spark 3.4 is no longer supported, and no <code>sedona-spark-3.4_*</code>
-  artifacts are published for 2.0. Supported versions are Spark 3.5, 4.0 and 4.1. The Python
-  package requires <code>pyspark&gt;=3.5.0</code>.</li>
+  artifacts are published for 2.0. Supported versions are Spark 3.5, 4.0, 4.1 and 4.2. The
+  Python package requires <code>pyspark&gt;=3.5.0</code>.</li>
+<li><strong>Spark 4.2 uses Spark's native spatial types.</strong> The <code>sedona-spark-4.2_2.13</code> and
+  <code>sedona-spark-shaded-4.2_2.13</code> artifacts use Spark's <code>GEOMETRY</code> and <code>GEOGRAPHY</code> types. See
+  <a href="../sql-geometry-serialization/#spark-42-native-types">Spark 4.2 native types</a>.</li>
 <li><strong>Flink 1.19 or newer.</strong> Flink 1.12 to 1.18 are no longer supported. Flink 2.2 is supported.
   Stateful Flink jobs that hold an <code>ST_MinimumBoundingRadius</code> result in their state can't
   restore from a checkpoint or savepoint taken with 1.x. Restart them without state.</li>
 </ul>
+<h2 id="sedona-types-stored-in-plain-parquet-files">Sedona types stored in plain Parquet files<a class="headerlink" href="#sedona-types-stored-in-plain-parquet-files" title="Permanent link">&para;</a></h2>
+<p>Sedona 2.0 stores a <code>GeometryUDT</code> or <code>GeographyUDT</code> value as a four-byte little-endian SRID
+followed by ISO WKB. A Parquet file (not GeoParquet) that Sedona 1.x wrote with columns of these
+types holds the old bytes, and Sedona 2.0 can't read them. Before upgrading, export such columns
+as EWKB with the Sedona version that wrote them, and load them back with Sedona 2.0.
+<a href="../sql-geometry-serialization/#migrating-persisted-udt-values">Migrating persisted UDT values</a>
+shows how. GeoParquet files and WKB or EWKB columns are not affected.</p>
 <h2 id="element-and-pixel-positions-now-count-from-1">Element and pixel positions now count from 1<a class="headerlink" href="#element-and-pixel-positions-now-count-from-1" title="Permanent link">&para;</a></h2>
 <p>Four functions used to count positions from 0 and now count from 1, as PostGIS does. Existing
 queries can still run but return different results: the same positive geometry or ring index
@@ -6092,6 +6123,10 @@ distance to every object of a searched partition for one query.</p>
 <ul>
 <li><strong>WKB output keeps M.</strong> <code>ST_AsBinary</code>, <code>ST_AsEWKB</code> and <code>ST_AsHEXEWKB</code> now write the M
   ordinate of measured geometries, so these inputs produce XYM or XYZM rather than XY or XYZ.</li>
+<li><strong>WKT output keeps every digit.</strong> <code>ST_AsText</code> and <code>ST_AsEWKT</code> write each coordinate with the
+  digits needed to read the same value back. Coordinates that were cut to 16 decimal places
+  change, for example <code>0.30000000000000004</code> where it was <code>0.3</code>. Use <code>ST_ReducePrecision</code> to round
+  them.</li>
 <li><strong><code>ST_IsPolygonCW</code> and <code>ST_IsPolygonCCW</code></strong> look inside nested <code>GeometryCollection</code> values and
   return <code>true</code> for inputs with no polygons, as PostGIS does. In Flink, a <code>NULL</code> input now returns
   <code>NULL</code>.</li>
@@ -6231,7 +6266,7 @@ distance to every object of a searched partition for one query.</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 20:31:38 UTC">December 11, 2026 20:31:38</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 21:00:32 UTC">December 11, 2026 21:00:32</span>
   </span>
 
     
