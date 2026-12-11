@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.outlier_detection.local_outlier_factor &mdash; Apache Sedona Python Documentation</title>
@@ -245,22 +244,23 @@
     <span class="n">k</span><span class="p">:</span> <span class="nb">int</span> <span class="o">=</span> <span class="mi">20</span><span class="p">,</span>
     <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">handle_ties</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">result_column_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"lof"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Annotates a dataframe with a column containing the local outlier factor for each data record.</span>
 
-<span class="sd">    The dataframe should contain at least one GeometryType column. Rows must be unique. If one geometry column is</span>
+<span class="sd">    The dataframe should contain at least one geometry or geography column. Rows must be unique. If one such column is</span>
 <span class="sd">    present it will be used automatically. If two are present, the one named 'geometry' will be used. If more than one</span>
 <span class="sd">    are present and neither is named 'geometry', the column name must be provided.</span>
 
+<span class="sd">    Geometries are ranked and measured by their distance in the plane, in the units of the coordinates. Geographies are</span>
+<span class="sd">    ranked and measured by their distance on the sphere, in meters. The nearest geographies are found by a broadcast</span>
+<span class="sd">    join of the dataframe with itself, so the whole dataframe has to fit in memory.</span>
+
 <span class="sd">    Args:</span>
-<span class="sd">        dataframe: apache sedona idDataframe containing the point geometries</span>
+<span class="sd">        dataframe: apache sedona idDataframe containing the point geometries or geographies</span>
 <span class="sd">        k: number of nearest neighbors that will be considered for the LOF calculation</span>
-<span class="sd">        geometry: name of the geometry column</span>
+<span class="sd">        geometry: name of the geometry or geography column</span>
 <span class="sd">        handle_ties: whether to handle ties in the k-distance calculation. Default is false</span>
-<span class="sd">        use_spheroid: must be False, the default. Neighbors are ranked by their distance in the plane, so True is</span>
-<span class="sd">            rejected. Transform geometries in longitude and latitude to a projected coordinate reference system first</span>
 <span class="sd">        result_column_name: the name of the column containing the lof for each row. Default is "lof"</span>
 
 <span class="sd">    Returns:</span>
@@ -273,7 +273,6 @@
         <span class="n">k</span><span class="p">,</span>
         <span class="n">geometry</span><span class="p">,</span>
         <span class="n">handle_ties</span><span class="p">,</span>
-        <span class="n">use_spheroid</span><span class="p">,</span>
         <span class="n">result_column_name</span><span class="p">,</span>
     <span class="p">)</span>
 

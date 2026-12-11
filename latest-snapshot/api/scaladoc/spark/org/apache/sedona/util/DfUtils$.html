@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.sedona.util.DfUtils</title>
@@ -366,10 +365,10 @@
                 <span class="name">@HotSpotIntrinsicCandidate</span><span class="args">()</span>
               
         </dd></dl></div>
-    </li><li name="org.apache.sedona.util.DfUtils#getGeometryColumnName" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
-      <a id="getGeometryColumnName(schema:org.apache.spark.sql.types.StructType):String"></a><a id="getGeometryColumnName(StructType):String"></a>
+    </li><li name="org.apache.sedona.util.DfUtils#getGeometryColumnName" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="getGeometryColumnName(schema:org.apache.spark.sql.types.StructType,includeGeography:Boolean):String"></a><a id="getGeometryColumnName(StructType,Boolean):String"></a>
       <span class="permalink">
-      <a href="../../../../org/apache/sedona/util/DfUtils$.html#getGeometryColumnName(schema:org.apache.spark.sql.types.StructType):String" title="Permalink">
+      <a href="../../../../org/apache/sedona/util/DfUtils$.html#getGeometryColumnName(schema:org.apache.spark.sql.types.StructType,includeGeography:Boolean):String" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -378,10 +377,12 @@
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">getGeometryColumnName</span><span class="params">(<span name="schema">schema: <span class="extype" name="org.apache.spark.sql.types.StructType">StructType</span></span>)</span><span class="result">: <span class="extype" name="scala.Predef.String">String</span></span>
+        <span class="name">getGeometryColumnName</span><span class="params">(<span name="schema">schema: <span class="extype" name="org.apache.spark.sql.types.StructType">StructType</span></span>, <span name="includeGeography">includeGeography: <span class="extype" name="scala.Boolean">Boolean</span> = <span class="symbol">false</span></span>)</span><span class="result">: <span class="extype" name="scala.Predef.String">String</span></span>
       </span>
       
-      
+      <p class="shortcomment cmt">The name of the spatial column of a schema: its only one, or the one named geometry.</p><div class="fullcomment"><div class="comment cmt"><p>The name of the spatial column of a schema: its only one, or the one named geometry.
+</p></div><dl class="paramcmts block"><dt class="param">includeGeography</dt><dd class="cmt"><p>
+  whether a geography column counts as well as a geometry column</p></dd></dl></div>
     </li><li name="scala.AnyRef#hashCode" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="hashCode():Int"></a>
       <span class="permalink">
