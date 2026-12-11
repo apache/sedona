@@ -68,7 +68,12 @@ class FunctionNameLookupGuardTest extends AnyFunSuite {
       "ST_Distance($windowExpression, $objectExpression) < $r" -> "EXPLAIN text of the join",
       "RS_DWithin($windowExpression, $objectExpression, $r)" -> "EXPLAIN text of the join"),
     "common/src/main/scala/org/apache/spark/sql/sedona_sql/strategy/join/JoinQueryDetector.scala" -> Map(
-      "ST_DWithin(useSpheroid = true)" -> "names the relationship in a log message"))
+      "ST_DWithin(useSpheroid = true)" -> "names the relationship in a log message"),
+    "common/src/main/scala/org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase.scala" -> Map(
+      "coordinates, join on ST_DWithin(RS_ConvexHull(raster), geom, distance)." ->
+        "text of an error message",
+      "every CRS with RS_SetCRS(raster, '0') and ST_SetSRID(geom, 0)." ->
+        "text of an error message"))
 
   // The text between a pair of double quotes on one line: enough to find SQL in a string.
   private val stringLiteral = "\"((?:[^\"\\\\]|\\\\.)*)\"".r
