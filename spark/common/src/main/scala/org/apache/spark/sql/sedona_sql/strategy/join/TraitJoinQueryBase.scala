@@ -71,7 +71,7 @@ trait TraitJoinQueryBase {
    * is the Geography's lat/lng bounding rectangle (full-longitude when the rectangle wraps the
    * antimeridian). The Geography object is carried alongside the original row in `userData` via
    * [[GeographyJoinShape]] so the join executor can perform S2-based predicate refinement and
-   * emit the row.
+   * emit the row. A row whose Geography is NULL or empty is left out: it matches nothing.
    */
   def toGeographySpatialRDD(
       rdd: RDD[UnsafeRow],
@@ -84,9 +84,7 @@ trait TraitJoinQueryBase {
           if (geog == null) {
             None
           } else {
-            val shape = JoinedGeometry.geographyToEnvelopeGeometry(geog)
-            shape.setUserData(GeographyJoinShape(geog, x.copy))
-            Some(shape)
+            Option(JoinedGeometry.geographyJoinShape(geog, x.copy, 0.0, expand = false))
           }
         }
         .toJavaRDD())
@@ -204,28 +202,26 @@ trait TraitJoinQueryBase {
    * the Haversine-based polar-radius approximation in
    * [[JoinedGeometry.geometryToExpandedEnvelope]] (with `isGeography=true`). The Geography object
    * and per-row radius are carried alongside the original row in `userData` via
-   * [[GeographyJoinShape]] so the join executor can perform S2-based ST_DWithin refinement.
+   * [[GeographyJoinShape]] so the join executor can perform S2-based ST_DWithin refinement. A row
+   * whose Geography is NULL or empty is left out: it matches nothing.
    */
   def toExpandedGeographyEnvelopeRDD(
       rdd: RDD[UnsafeRow],
       shapeExpression: Expression,
       boundRadius: Expression): SpatialRDD[Geometry] = {
     val spatialRdd = new SpatialRDD[Geometry]
-    spatialRdd.setRawSpatialRDD(rdd
-      .flatMap { x =>
-        val geog = TraitJoinQueryBase.shapeToGeography(shapeExpression, x)
-        if (geog == null) {
-          None
-        } else {
-          val distance = boundRadius.eval(x).asInstanceOf[Double]
-          val baseEnvelope = JoinedGeometry.geographyToEnvelopeGeometry(geog)
-          val expandedEnvelope =
-            JoinedGeometry.geometryToExpandedEnvelope(baseEnvelope, distance, isGeography = true)
-          expandedEnvelope.setUserData(GeographyJoinShape(geog, x.copy, distance))
-          Some(expandedEnvelope)
+    spatialRdd.setRawSpatialRDD(
+      rdd
+        .flatMap { x =>
+          val geog = TraitJoinQueryBase.shapeToGeography(shapeExpression, x)
+          if (geog == null) {
+            None
+          } else {
+            val distance = boundRadius.eval(x).asInstanceOf[Double]
+            Option(JoinedGeometry.geographyJoinShape(geog, x.copy, distance, expand = true))
+          }
         }
-      }
-      .toJavaRDD())
+        .toJavaRDD())
     spatialRdd
   }
 

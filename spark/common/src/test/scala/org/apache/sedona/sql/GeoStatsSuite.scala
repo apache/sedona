@@ -159,6 +159,54 @@ class GeoStatsSuite extends TestBaseScala {
       neighbors)
   }
 
+  it("DBSCAN and the distance band functions give empty geographies no neighbors") {
+    // Ids 1 and 2 are 111 m apart, and id 3 is far from both. Ids 4 and 5 are empty and id 6 is
+    // NULL: like an empty or NULL geometry, they have no neighbors.
+    val places = spark.sql("""
+      SELECT id, ST_GeogFromWKT(wkt, 4326) AS geog
+      FROM VALUES (1, 'POINT (1 1)'), (2, 'POINT (1.001 1)'), (3, 'POINT (0 0)'),
+        (4, 'POINT EMPTY'), (5, 'LINESTRING EMPTY'), (6, CAST(NULL AS STRING)) AS t(id, wkt)
+    """)
+    val expectedClusters =
+      Map(1 -> true, 2 -> true, 3 -> false, 4 -> false, 5 -> false, 6 -> false)
+    def assertClusters(rows: Seq[(Int, Long, Boolean)]): Unit = {
+      assert(rows.map(row => row._1 -> row._3).toMap == expectedClusters, rows)
+      val clusters = rows.map(row => row._1 -> row._2).toMap
+      assert(clusters(1) != -1 && clusters(1) == clusters(2), rows)
+      assert(Seq(3, 4, 5, 6).map(clusters) == Seq(-1, -1, -1, -1), rows)
+    }
+    assertClusters(
+      dbscan(places, 500.0, 2)
+        .select("id", "cluster", "isCore")
+        .collect()
+        .map(row => (row.getInt(0), row.getAs[Number](1).longValue, row.getBoolean(2))))
+    assertClusters(
+      places
+        .selectExpr("id", "ST_DBSCAN(geog, 500.0, 2) AS result")
+        .selectExpr("id", "result.cluster", "result.isCore")
+        .collect()
+        .map(row => (row.getInt(0), row.getLong(1), row.getBoolean(2))))
+
+    for (function <- Seq(
+        "ST_BinaryDistanceBandColumn(geog, 500.0, true, false, struct(id, geog))",
+        "ST_WeightedDistanceBandColumn(geog, 500.0, -1.0, true, false, 1.0, struct(id, geog))")) {
+      val neighbors = places
+        .selectExpr("id", s"transform($function, w -> w.neighbor.id) AS neighbors")
+        .collect()
+        .map(row => row.getInt(0) -> row.getSeq[Int](1))
+        .toMap
+      assert(
+        neighbors == Map(
+          1 -> Seq(2),
+          2 -> Seq(1),
+          3 -> Seq(),
+          4 -> Seq(),
+          5 -> Seq(),
+          6 -> Seq()),
+        function)
+    }
+  }
+
   it("dbscan does not take a fourth argument") {
     val exception = intercept[Exception] {
       getData.withColumn("sql_result", expr("ST_DBSCAN(geometry, 1.0, 4, false)")).collect()
