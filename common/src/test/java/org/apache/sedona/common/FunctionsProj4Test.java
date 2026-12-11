@@ -486,55 +486,50 @@ public class FunctionsProj4Test extends TestBase {
 
   @Test
   public void testTransformWrapsLongitudePastAntimeridian() {
-    // Like PROJ, the built-in EPSG:3857 wraps longitudes into -180..180 in both directions.
-    // Expected values from PROJ 9.8.1 (pyproj 3.8.0).
-    Geometry inverse =
-        FunctionsProj4.transform(
-            GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0)),
-            "EPSG:3857",
-            "EPSG:4326");
-    assertEquals(-179.9991766292668, inverse.getCoordinate().x, 1e-9);
+    // GIVEN points a little past 180 degrees, in EPSG:3857 and in EPSG:4326
+    Point mercator = GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0));
+    Point lonLat = GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5));
 
-    Geometry forward =
-        FunctionsProj4.transform(
-            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)), "EPSG:4326", "EPSG:3857");
+    // WHEN they are transformed with the built-in EPSG:3857
+    Geometry inverse = FunctionsProj4.transform(mercator, "EPSG:3857", "EPSG:4326");
+    Geometry forward = FunctionsProj4.transform(lonLat, "EPSG:4326", "EPSG:3857");
+
+    // THEN longitudes are wrapped into -180..180 in both directions, as in PROJ 9.8.1
+    assertEquals(-179.9991766292668, inverse.getCoordinate().x, 1e-9);
     assertEquals(-19926188.851995964, forward.getCoordinate().x, FP_TOLERANCE);
   }
 
   @Test
   public void testTransformOverKeepsLongitudePastAntimeridian() {
-    // +over keeps longitudes past 180 in both directions, as in PROJ.
-    // Expected values from PROJ 9.8.1 (pyproj 3.8.0).
-    Geometry inverse =
-        FunctionsProj4.transform(
-            GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0)),
-            WEB_MERCATOR_OVER,
-            "EPSG:4326");
+    // GIVEN points a little past 180 degrees, in EPSG:3857 and in EPSG:4326
+    Point mercator = GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0));
+    Point lonLat = GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5));
+
+    // WHEN they are transformed with the PROJ string of EPSG:3857 plus +over
+    Geometry inverse = FunctionsProj4.transform(mercator, WEB_MERCATOR_OVER, "EPSG:4326");
+    Geometry forward = FunctionsProj4.transform(lonLat, "EPSG:4326", WEB_MERCATOR_OVER);
+
+    // THEN longitudes stay past 180 in both directions, as in PROJ 9.8.1
     assertEquals(180.0008233707332, inverse.getCoordinate().x, 1e-9);
     assertEquals(4326, inverse.getSRID());
-
-    Geometry forward =
-        FunctionsProj4.transform(
-            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)),
-            "EPSG:4326",
-            WEB_MERCATOR_OVER);
     assertEquals(20148827.833582517, forward.getCoordinate().x, FP_TOLERANCE);
   }
 
   @Test
   public void testTransformOverKeepsBufferAcrossAntimeridian() {
-    // A 50 km buffer around (179.9, -16.5), made in EPSG:3857, crosses 180 degrees
+    // GIVEN a 50 km buffer around (179.9, -16.5), made in EPSG:3857, that crosses 180 degrees
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
     Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", "EPSG:3857").buffer(50000);
 
-    // Wrapped: a band almost 360 degrees wide that does not contain its center point
+    // WHEN it is transformed back to EPSG:4326 without and with +over
     Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
+    Geometry over = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
+
+    // THEN without +over it is a band almost 360 degrees wide that does not contain its center
     assertTrue(wrapped.getEnvelopeInternal().getWidth() > 359);
     assertFalse(wrapped.contains(point));
-
-    // +over: one piece, the same as GeoTools. The west and east edges are the buffer's vertices
-    // 50 km west and east of the center; expected values from PROJ 9.8.1 (pyproj 3.8.0).
-    Geometry over = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
+    // AND with +over it stays in one piece. The west and east edges are the buffer vertices
+    // 50 km west and east of the center; expected values from PROJ 9.8.1.
     Envelope overEnv = over.getEnvelopeInternal();
     assertEquals(179.45084235794025, overEnv.getMinX(), 1e-9);
     assertEquals(180.34915764205977, overEnv.getMaxX(), 1e-9);
@@ -543,19 +538,21 @@ public class FunctionsProj4Test extends TestBase {
 
   @Test
   public void testTransformOverOnTargetNeedsProjStringAsSourceToTransformBack() {
-    // With +over on the target, the result has SRID 0 because a PROJ string has no EPSG code
+    // GIVEN a buffer made in the PROJ string of EPSG:3857 plus +over, used as the target CRS
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
     Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", WEB_MERCATOR_OVER).buffer(50000);
-    assertEquals(0, buffer.getSRID());
 
-    // So the source CRS cannot come from the SRID
-    IllegalArgumentException e =
+    // WHEN it is transformed back without a source CRS, and with the PROJ string as source CRS
+    IllegalArgumentException noSource =
         assertThrows(
             IllegalArgumentException.class, () -> FunctionsProj4.transform(buffer, "EPSG:4326"));
-    assertTrue(e.getMessage().contains("No SRID found on geometry"));
-
-    // Giving the same PROJ string as the source keeps the buffer in one piece
     Geometry back = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
+
+    // THEN the buffer has SRID 0, because a PROJ string has no EPSG code, so the call without a
+    // source CRS fails
+    assertEquals(0, buffer.getSRID());
+    assertTrue(noSource.getMessage().contains("No SRID found on geometry"));
+    // AND the PROJ string as source CRS keeps the buffer in one piece
     Envelope env = back.getEnvelopeInternal();
     assertEquals(179.45084235794025, env.getMinX(), 1e-9);
     assertEquals(180.34915764205977, env.getMaxX(), 1e-9);
