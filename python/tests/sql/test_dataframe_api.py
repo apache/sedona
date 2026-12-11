@@ -2182,7 +2182,7 @@ class TestDataFrameAPI(TestBase):
             "geometry", f.expr("ST_Point(x, y)")
         )
 
-        df.withColumn("dbscan", ST_DBSCAN("geometry", 1.0, 2, False)).collect()
+        df.withColumn("dbscan", ST_DBSCAN("geometry", 1.0, 2)).collect()
 
     @pytest.mark.skipif(
         os.getenv("SPARK_REMOTE") is not None and pyspark.__version__ < "4.0.0",

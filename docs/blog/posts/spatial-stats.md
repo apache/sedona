@@ -90,17 +90,20 @@ Of 768 cells, **26 are significant hotspots at the 99% level** (z > 2.58) — an
 
 ## 3. What are the groupings? — DBSCAN
 
-Hotspots test a value on a grid; DBSCAN works on the raw points — it finds arbitrarily-shaped dense groups and labels everything too sparse as noise. Distances here are real meters on the spheroid:
+Hotspots test a value on a grid; DBSCAN works on the raw points — it finds arbitrarily-shaped dense groups and labels everything too sparse as noise. On geographies, distances are real meters on the sphere:
 
 ```python
 from sedona.spark.stats.clustering.dbscan import dbscan
 
-clustered = dbscan(pois, epsilon=500.0, min_pts=20, use_spheroid=True)
+places = sedona.sql(
+    "SELECT *, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog FROM pois"
+)
+clustered = dbscan(places, epsilon=500.0, min_pts=20, geometry="geog")
 ```
 
 ![DBSCAN clusters over the same POIs: the eight largest clusters in distinct colors — each one a town — with 64 smaller clusters and noise dimmed](spatial-stats-clusters.png)
 
-**72 clusters** emerge, and the largest — from 2,611 POIs down through 639, 591, 376, 289 — are the region's towns, discovered from point density alone. No boundary polygons were consulted; the settlement pattern simply falls out of `ST_DistanceSpheroid` and a minimum-points rule.
+**72 clusters** emerge, and the largest — from 2,611 POIs down through 639, 591, 376, 289 — are the region's towns, discovered from point density alone. No boundary polygons were consulted; the settlement pattern simply falls out of `ST_Distance` on geographies and a minimum-points rule.
 
 (DBSCAN builds a connectivity graph under the hood, so set a Spark checkpoint directory first — `sedona.sparkContext.setCheckpointDir(...)`, as in the setup above.)
 
@@ -135,7 +138,7 @@ The algorithm has no idea what these features are — and it independently surfa
 
 ## The same code at any scale
 
-Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's `ST_KNN` join — so the identical four snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package," no single machine holding all the points.
+Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's `ST_KNN` join — so the same snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.
 
 So next time someone squints at a dot map and says "looks clustered" — prove it, with a z-score, at scale.
 

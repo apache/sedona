@@ -18,10 +18,52 @@
  */
 package org.apache.sedona.util
 
+import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.StructType
 
 object DfUtils {
+
+  /** A name that no column of the schema has: the prefix followed by a number. */
+  def unusedColumnName(schema: StructType, prefix: String): String =
+    Iterator
+      .from(0)
+      .map(i => s"$prefix$i")
+      .find(name => !schema.fieldNames.contains(name))
+      .get
+
+  /**
+   * Whether the column that a name stands for is a geography rather than a geometry.
+   *
+   * withColumnRenamed decides which column the name stands for, as it does where a function
+   * renames or selects the column later, so that the column that is checked is the column that is
+   * used. It renames none where the name matches no column.
+   *
+   * @param function
+   *   the function that takes the column, as the start of a sentence, for the error messages
+   * @throws IllegalArgumentException
+   *   when the name matches no column or more than one, or a column that is neither a geometry
+   *   nor a geography
+   */
+  def isGeographyColumn(dataframe: DataFrame, name: String, function: String): Boolean = {
+    val probeName = unusedColumnName(dataframe.schema, "__geometry")
+    val named = dataframe
+      .withColumnRenamed(name, probeName)
+      .schema
+      .fields
+      .filter(_.name == probeName)
+    if (named.isEmpty)
+      throw new IllegalArgumentException(s"The dataframe has no column named $name.")
+    if (named.length > 1)
+      throw new IllegalArgumentException(
+        s"The name $name matches more than one column of the dataframe.")
+    val isGeography = SpatialTypeSupport.isGeography(named.head.dataType)
+    if (!isGeography && !SpatialTypeSupport.isGeometry(named.head.dataType))
+      throw new IllegalArgumentException(
+        s"Column $name is of type ${named.head.dataType.simpleString}. $function takes a " +
+          "geometry or a geography column.")
+    isGeography
+  }
 
   /**
    * The name of the spatial column of a schema: its only one, or the one named geometry.

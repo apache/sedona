@@ -35,7 +35,7 @@ Since: `v1.7.1`
 SQL Example
 
 ```sql
-ST_GLocal(myVariable, ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, false, struct(myVariable, geometry)), true)
+ST_GLocal(myVariable, ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, struct(myVariable, geometry)), true)
 ```
 
 Output:

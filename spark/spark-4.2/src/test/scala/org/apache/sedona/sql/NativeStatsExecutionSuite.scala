@@ -87,8 +87,8 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
   test("physical weighting results expose real native nested schemas and values") {
     points.checkpoint().createOrReplaceTempView("native_stats_points")
     Seq(
-      "ST_BinaryDistanceBandColumn(geometry, 0.2D, true, false, false, struct(id, geometry, payload))",
-      "ST_WeightedDistanceBandColumn(geometry, 0.2D, -1D, true, false, 1D, false, struct(id, geometry, payload))")
+      "ST_BinaryDistanceBandColumn(geometry, 0.2D, true, false, struct(id, geometry, payload))",
+      "ST_WeightedDistanceBandColumn(geometry, 0.2D, -1D, true, false, 1D, struct(id, geometry, payload))")
       .foreach { function =>
         val result = spark.sql(s"SELECT id, $function AS weights FROM native_stats_points")
         assert(physicalInputSchema(result).fieldNames.toSeq == Seq("id", "geometry", "payload"))
@@ -116,6 +116,61 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
           assert(row.getSeq[Int](3) == Seq(4269))
         }
       }
+  }
+
+  test("DBSCAN and the distance band functions take a native geography") {
+    // Ids 1 to 4 lie on both sides of the antimeridian and ids 5 to 7 at 80 degrees north, each
+    // in a row, 333.585199 m and 386.176411 m apart. On the sphere, with 500 m and minPts 3, they
+    // form two clusters with the core points 2, 3 and 6, and id 8 is an outlier, as sklearn's
+    // DBSCAN gives on great-circle distances in meters. Automatic broadcasts are off in this
+    // suite: both functions broadcast geographies themselves.
+    val geographies = spark.sql("""
+      SELECT id, ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)) AS geog,
+        named_struct('globe', ST_GeogFromEWKT('SRID=4269;POINT (1 2)')) AS payload
+      FROM VALUES (1, 179.995D, 0D), (2, 179.998D, 0D), (3, -179.999D, 0D), (4, -179.996D, 0D),
+        (5, 10D, 80D), (6, 10.02D, 80D), (7, 10.04D, 80D), (8, 10D, 10D) AS t(id, x, y)
+    """)
+
+    val clustered = DBSCAN
+      .dbscan(geographies, 500.0, 3, geometry = "geog")
+      .selectExpr("id", "cluster", "isCore", "ST_SRID(payload.globe)")
+      .collect()
+    assert(clustered.length == 8)
+    val cluster = clustered.map(row => row.getInt(0) -> row.getLong(1)).toMap
+    assert(Seq(1, 2, 3, 4).map(cluster).distinct.length == 1)
+    assert(Seq(5, 6, 7).map(cluster).distinct.length == 1)
+    assert(cluster(1) != -1 && cluster(5) != -1 && cluster(1) != cluster(5))
+    assert(cluster(8) == -1)
+    assert(clustered.filter(_.getBoolean(2)).map(_.getInt(0)).toSet == Set(2, 3, 6))
+    assert(clustered.forall(_.getInt(3) == 4269))
+
+    val weighted = geographies.selectExpr(
+      "id",
+      "ST_BinaryDistanceBandColumn(geog, 500D, true, false, struct(id, geog)) AS weights")
+    val neighbor = weighted
+      .schema("weights")
+      .dataType
+      .asInstanceOf[ArrayType]
+      .elementType
+      .asInstanceOf[StructType]("neighbor")
+      .dataType
+      .asInstanceOf[StructType]
+    assert(neighbor("geog").dataType.isInstanceOf[GeographyType], neighbor)
+    val neighbors = weighted
+      .selectExpr("id", "array_sort(transform(weights, w -> w.neighbor.id))")
+      .collect()
+      .map(row => row.getInt(0) -> row.getSeq[Int](1))
+      .toMap
+    assert(
+      neighbors == Map(
+        1 -> Seq(2),
+        2 -> Seq(1, 3),
+        3 -> Seq(2, 4),
+        4 -> Seq(3),
+        5 -> Seq(6),
+        6 -> Seq(5, 7),
+        7 -> Seq(6),
+        8 -> Seq()))
   }
 
   test("LOF and its SQL physical function accept native payload hashing") {

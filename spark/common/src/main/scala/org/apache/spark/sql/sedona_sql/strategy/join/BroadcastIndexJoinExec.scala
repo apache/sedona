@@ -307,14 +307,7 @@ case class BroadcastIndexJoinExec(
             (null, row)
           } else {
             val radius = boundDistance.eval(row).asInstanceOf[Double]
-            val baseEnvelope = JoinedGeometry.geographyToEnvelopeGeometry(geog)
-            val shape = if (streamSideExpands) {
-              JoinedGeometry.geometryToExpandedEnvelope(baseEnvelope, radius, isGeography = true)
-            } else {
-              baseEnvelope
-            }
-            shape.setUserData(GeographyJoinShape(geog, row, radius))
-            (shape, row)
+            (JoinedGeometry.geographyJoinShape(geog, row, radius, streamSideExpands), row)
           }
         })
       case Some(distanceExpression) if isRasterPredicate =>
@@ -352,13 +345,7 @@ case class BroadcastIndexJoinExec(
       case _ if geographyShape =>
         streamResultsRaw.map(row => {
           val geog = TraitJoinQueryBase.shapeToGeography(boundStreamShape, row)
-          if (geog == null) {
-            (null, row)
-          } else {
-            val shape = JoinedGeometry.geographyToEnvelopeGeometry(geog)
-            shape.setUserData(GeographyJoinShape(geog, row))
-            (shape, row)
-          }
+          (JoinedGeometry.geographyJoinShape(geog, row, 0.0, expand = false), row)
         })
       case _ =>
         streamResultsRaw.map(row => {

@@ -18,13 +18,12 @@
  */
 package org.apache.sedona.stats.clustering
 
-import org.apache.sedona.util.DfUtils.getGeometryColumnName
+import org.apache.sedona.util.DfUtils.{getGeometryColumnName, isGeographyColumn}
 import org.apache.spark.sql.functions._
 import org.apache.spark.sql.sedona_sql.stats.CachedQueries
-import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.stats.SpatialRowHash
-import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSpheroid}
-import org.apache.spark.sql.{Column, DataFrame}
+import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
+import org.apache.spark.sql.DataFrame
 import org.graphframes.GraphFrame
 
 object DBSCAN {
@@ -33,23 +32,26 @@ object DBSCAN {
 
   /**
    * Annotates a dataframe with a cluster label for each data record using the DBSCAN algorithm.
-   * The dataframe should contain at least one GeometryType column. Rows must be unique. If one
-   * geometry column is present it will be used automatically. If two are present, the one named
-   * 'geometry' will be used. If more than one are present and neither is named 'geometry', the
-   * column name must be provided. The new column will be named 'cluster'.
+   * The dataframe should contain at least one geometry or geography column. Rows must be unique.
+   * If one such column is present it will be used automatically. If two are present, the one
+   * named 'geometry' will be used. If more than one are present and neither is named 'geometry',
+   * the column name must be provided. The new column will be named 'cluster'.
+   *
+   * Geometries are measured by their distance in the plane, in the units of the coordinates.
+   * Geographies are measured by their distance on the sphere, in meters. Their neighbors are
+   * found by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in
+   * memory.
    *
    * @param dataframe
-   *   dataframe to cluster. Must contain at least one GeometryType column
+   *   dataframe to cluster. Must contain at least one geometry or geography column
    * @param epsilon
-   *   minimum distance parameter of DBSCAN algorithm
+   *   minimum distance parameter of DBSCAN algorithm, in meters for a geography column
    * @param minPts
    *   minimum number of points parameter of DBSCAN algorithm
    * @param geometry
-   *   name of the geometry column
+   *   name of the geometry or geography column
    * @param includeOutliers
    *   whether to include outliers in the output. Default is false
-   * @param useSpheroid
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
    * @param isCoreColumnName
    *   what the name of the column indicating if this is a core point should be. Default is
    *   "isCore"
@@ -65,7 +67,6 @@ object DBSCAN {
       minPts: Int,
       geometry: String = null,
       includeOutliers: Boolean = true,
-      useSpheroid: Boolean = false,
       isCoreColumnName: String = "isCore",
       clusterColumnName: String = "cluster"): DataFrame =
     dbscan(
@@ -74,7 +75,6 @@ object DBSCAN {
       minPts,
       geometry,
       includeOutliers,
-      useSpheroid,
       isCoreColumnName,
       clusterColumnName,
       None)
@@ -85,20 +85,17 @@ object DBSCAN {
       minPts: Int,
       geometry: String,
       includeOutliers: Boolean,
-      useSpheroid: Boolean,
       isCoreColumnName: String,
       clusterColumnName: String,
       requiredOutput: Option[Seq[String]]): DataFrame = {
 
     val geometryCol = geometry match {
-      case null => getGeometryColumnName(dataframe.schema)
+      case null => getGeometryColumnName(dataframe.schema, includeGeography = true)
       case _ => geometry
     }
 
-    validateInputs(dataframe, epsilon, minPts, geometryCol)
-
-    val distanceFunction: (Column, Column) => Column =
-      if (useSpheroid) ST_DistanceSpheroid else ST_Distance
+    validateInputs(epsilon, minPts)
+    val isGeography = isGeographyColumn(dataframe, geometryCol, "DBSCAN")
 
     val hasIdColumn = dataframe.columns.contains("id")
     val originalDataframe =
@@ -118,11 +115,15 @@ object DBSCAN {
       struct(names.map(name => col(s"left.${quoted(name)}")): _*)
     }
 
+    // A distance join on geographies uses an index only as a broadcast join
+    val neighbors =
+      if (isGeography) broadcast(idDataframe).alias("right") else idDataframe.alias("right")
+
     val isCorePointsDF = idDataframe
       .alias("left")
       .join(
-        idDataframe.alias("right"),
-        distanceFunction(col(s"left.$geometryCol"), col(s"right.$geometryCol")) <= epsilon)
+        neighbors,
+        ST_Distance(col(s"left.$geometryCol"), col(s"right.$geometryCol")) <= epsilon)
       .groupBy(col(s"left.id"))
       .agg(
         first(leftContents).alias("leftContents"),
@@ -193,17 +194,8 @@ object DBSCAN {
 
   }
 
-  private def validateInputs(
-      geo_df: DataFrame,
-      epsilon: Double,
-      minPts: Int,
-      geometry: String): Unit = {
+  private def validateInputs(epsilon: Double, minPts: Int): Unit = {
     require(epsilon >= 0, "epsilon must not be negative")
     require(minPts > 0, "minPts must be greater than 0")
-    require(geo_df.columns.contains(geometry), "geometry column not found in dataframe")
-    require(
-      SpatialTypeSupport.isGeometry(
-        geo_df.schema.fields(geo_df.schema.fieldIndex(geometry)).dataType),
-      "geometry column must be of type GeometryType")
   }
 }

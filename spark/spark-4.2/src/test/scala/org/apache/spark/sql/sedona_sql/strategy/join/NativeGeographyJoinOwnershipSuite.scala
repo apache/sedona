@@ -46,8 +46,8 @@ class NativeGeographyJoinOwnershipSuite extends AnyFunSuite {
   }
 
   private def index(geography: Geography): STRtree = {
-    val shape = JoinedGeometry.geographyToEnvelopeGeometry(geography)
-    shape.setUserData(GeographyJoinShape(geography, new UnsafeRow(0)))
+    val shape =
+      JoinedGeometry.geographyJoinShape(geography, new UnsafeRow(0), 0.0, expand = false)
     val result = new STRtree()
     result.insert(shape.getEnvelopeInternal, shape)
     result.build()

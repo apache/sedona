@@ -1167,8 +1167,8 @@ object st_functions {
   def ST_InterpolatePoint(geom1: String, geom2: String): Column =
     wrapExpression[ST_InterpolatePoint](geom1, geom2)
 
-  def ST_DBSCAN(geom: Column, epsilon: Column, minPoints: Column, useSpheroid: Column): Column =
-    wrapExpression[ST_DBSCAN](geom, epsilon, minPoints, useSpheroid)
+  def ST_DBSCAN(geom: Column, epsilon: Column, minPoints: Column): Column =
+    wrapExpression[ST_DBSCAN](geom, epsilon, minPoints)
 
   def ST_LocalOutlierFactor(geom: Column, k: Column): Column =
     wrapExpression[ST_LocalOutlierFactor](geom, k)
@@ -1181,14 +1181,12 @@ object st_functions {
       threshold: Column,
       includeZeroDistanceNeighbors: Column,
       includeSelf: Column,
-      useSpheroid: Column,
       attributes: Column): Column =
     wrapExpression[ST_BinaryDistanceBandColumn](
       geometry,
       threshold,
       includeZeroDistanceNeighbors,
       includeSelf,
-      useSpheroid,
       attributes)
 
   def ST_WeightedDistanceBandColumn(
@@ -1198,16 +1196,14 @@ object st_functions {
       includeZeroDistanceNeighbors: Column,
       includeSelf: Column,
       selfWeight: Column,
-      useSpheroid: Column,
       attributes: Column): Column =
-    wrapExpression[ST_BinaryDistanceBandColumn](
+    wrapExpression[ST_WeightedDistanceBandColumn](
       geometry,
       threshold,
       alpha,
       includeZeroDistanceNeighbors,
       includeSelf,
       selfWeight,
-      useSpheroid,
       attributes)
 
   def barrier(expression: Column, args: Column*): Column = {

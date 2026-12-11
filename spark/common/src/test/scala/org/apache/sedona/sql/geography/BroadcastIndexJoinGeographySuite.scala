@@ -522,6 +522,80 @@ class BroadcastIndexJoinGeographySuite extends TestBaseScala {
       assert(nullPolyIds === Set(98))
     }
 
+    // An empty geography matches nothing, as an empty geometry has no envelope in a planar index.
+    def geographies(id: String, geog: String, rows: (Int, String)*) = {
+      import sparkSession.implicits._
+      rows.toDF(id, "wkt").selectExpr(id, s"ST_GeogFromWKT(wkt, 4326) AS $geog")
+    }
+
+    it("ST_DWithin: empty geographies on either side are filtered from inner join") {
+      val a = geographies(
+        "id_a",
+        "geog_a",
+        (0, "POINT(0 0)"),
+        (1, "POINT(1 0)"),
+        (96, "POINT EMPTY"),
+        (97, "LINESTRING EMPTY"))
+      val b = geographies(
+        "id_b",
+        "geog_b",
+        (10, "POINT(0 0)"),
+        (11, "POINT(1 0)"),
+        (98, "POINT EMPTY"),
+        (99, "POLYGON EMPTY"))
+      val joined = a.join(broadcast(b), expr("ST_DWithin(geog_a, geog_b, 1000.0)"))
+      assert(planUsesBroadcastIndexJoin(joined))
+      val pairs = joined
+        .selectExpr("id_a", "id_b")
+        .collect()
+        .map(r => (r.getInt(0), r.getInt(1)))
+        .toSet
+      assert(pairs === Set((0, 10), (1, 11)))
+    }
+
+    it("ST_Intersects: empty geographies on either side are filtered from inner join") {
+      val points = geographies(
+        "pt_id",
+        "pt_geog",
+        (0, "POINT(0.5 0.5)"),
+        (96, "POINT EMPTY"),
+        (97, "MULTIPOINT EMPTY"))
+      val polygons = geographies(
+        "poly_id",
+        "poly_geog",
+        (0, "POLYGON((0 0, 1 0, 1 1, 0 1, 0 0))"),
+        (98, "POLYGON EMPTY"),
+        (99, "POINT EMPTY"))
+      val joined = points.join(broadcast(polygons), expr("ST_Intersects(poly_geog, pt_geog)"))
+      assert(planUsesBroadcastIndexJoin(joined))
+      val pairs = joined
+        .selectExpr("poly_id", "pt_id")
+        .collect()
+        .map(r => (r.getInt(0), r.getInt(1)))
+        .toSet
+      assert(pairs === Set((0, 0)))
+    }
+
+    it("LEFT OUTER preserves stream rows whose geography is empty (ST_DWithin)") {
+      val a = geographies(
+        "id_a",
+        "geog_a",
+        (0, "POINT(0 0)"),
+        (96, "POINT EMPTY"),
+        (97, "LINESTRING EMPTY"))
+      val b = geographies("id_b", "geog_b", (10, "POINT(0 0)"), (98, "POINT EMPTY"))
+      val joined = a.join(broadcast(b), expr("ST_DWithin(geog_a, geog_b, 1000.0)"), "left_outer")
+      assert(planUsesBroadcastIndexJoin(joined))
+      assert(joined.count() === 3)
+      val nullRightIds = joined
+        .where("id_b IS NULL")
+        .selectExpr("id_a")
+        .collect()
+        .map(_.getInt(0))
+        .toSet
+      assert(nullRightIds === Set(96, 97))
+    }
+
     // Empty-input tests do NOT assert planUsesBroadcastIndexJoin: when one side of the
     // join is statically empty, Spark's logical optimizer (PropagateEmptyRelation /
     // ReplaceEmptyRelation) replaces the join with a LocalRelation/EmptyRelation

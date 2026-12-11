@@ -18,9 +18,9 @@
  */
 package org.apache.sedona.stats
 
-import org.apache.sedona.util.DfUtils.getGeometryColumnName
+import org.apache.sedona.util.DfUtils.{getGeometryColumnName, isGeographyColumn}
 import org.apache.spark.sql.functions._
-import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSpheroid}
+import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.{Column, DataFrame}
 import scala.collection.JavaConverters._
 
@@ -30,16 +30,20 @@ object Weighting {
 
   /**
    * Annotates a dataframe with a weights column for each data record containing the other members
-   * within the threshold and their weight. The dataframe should contain at least one GeometryType
-   * column. Rows must be unique. If one geometry column is present it will be used automatically.
-   * If two are present, the one named 'geometry' will be used. If more than one are present and
-   * neither is named 'geometry', the column name must be provided. The new column will be named
-   * 'cluster'.
+   * within the threshold and their weight. The dataframe should contain at least one geometry or
+   * geography column. Rows must be unique. If one such column is present it will be used
+   * automatically. If two are present, the one named 'geometry' will be used. If more than one
+   * are present and neither is named 'geometry', the column name must be provided.
+   *
+   * Geometries are measured by their distance in the plane, in the units of the coordinates.
+   * Geographies are measured by their distance on the sphere, in meters. Their neighbors are
+   * found by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in
+   * memory.
    *
    * @param dataframe
-   *   DataFrame with geometry column
+   *   DataFrame with a geometry or geography column
    * @param threshold
-   *   Distance threshold for considering neighbors
+   *   Distance threshold for considering neighbors, in meters for a geography column
    * @param binary
    *   whether to use binary weights or inverse distance weights for neighbors (dist^alpha)
    * @param alpha
@@ -52,9 +56,7 @@ object Weighting {
    * @param selfWeight
    *   the value to use for the self weight
    * @param geometry
-   *   name of the geometry column
-   * @param useSpheroid
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
+   *   name of the geometry or geography column
    * @param savedAttributes
    *   the attributes to save in the neighbor column. Default is all columns.
    * @param resultName
@@ -72,7 +74,6 @@ object Weighting {
       includeSelf: Boolean = false,
       selfWeight: Double = 1.0,
       geometry: String = null,
-      useSpheroid: Boolean = false,
       savedAttributes: Seq[String] = null,
       resultName: String = "weights"): DataFrame =
     addDistanceBandColumn(
@@ -84,7 +85,6 @@ object Weighting {
       includeSelf,
       selfWeight,
       geometry,
-      useSpheroid,
       savedAttributes,
       resultName,
       None)
@@ -98,7 +98,6 @@ object Weighting {
       includeSelf: Boolean,
       selfWeight: Double,
       geometry: String,
-      useSpheroid: Boolean,
       savedAttributes: Seq[String],
       resultName: String,
       requiredOutput: Option[Seq[String]]): DataFrame = {
@@ -107,13 +106,15 @@ object Weighting {
     require(alpha < 0, "Alpha must be less than 0")
 
     val geometryColumn = geometry match {
-      case null => getGeometryColumnName(dataframe.schema)
+      case null => getGeometryColumnName(dataframe.schema, includeGeography = true)
       case _ =>
         require(
           dataframe.schema.fields.exists(_.name == geometry),
           s"Geometry column $geometry not found in dataframe")
         geometry
     }
+    val isGeography =
+      isGeographyColumn(dataframe, geometryColumn, "A distance band function")
 
     // Always include the geometry column in the saved attributes
     val savedAttributesWithGeom =
@@ -121,18 +122,10 @@ object Weighting {
       else if (!savedAttributes.contains(geometryColumn)) savedAttributes :+ geometryColumn
       else savedAttributes
 
-    val distanceFunction: (Column, Column) => Column =
-      if (useSpheroid) ST_DistanceSpheroid else ST_Distance
-
-    val joinCondition = if (includeZeroDistanceNeighbors) {
-      distanceFunction(col(s"l.$geometryColumn"), col(s"r.$geometryColumn")) <= threshold
-    } else {
-      distanceFunction(
-        col(s"l.$geometryColumn"),
-        col(s"r.$geometryColumn")) <= threshold && distanceFunction(
-        col(s"l.$geometryColumn"),
-        col(s"r.$geometryColumn")) > 0
-    }
+    val distance = ST_Distance(col(s"l.$geometryColumn"), col(s"r.$geometryColumn"))
+    val joinCondition =
+      if (includeZeroDistanceNeighbors) distance <= threshold
+      else distance <= threshold && distance > 0
 
     // Compute identity from the full input before narrowing either side of the spatial join.
     val hashed = dataframe.withColumn(ID_COLUMN, SpatialRowHash(dataframe.schema))
@@ -145,12 +138,14 @@ object Weighting {
         hashed.columns.filter(name => needed.exists(resolver(name, _))).map(named): _*)
     }
 
+    // A distance join on geographies uses an index only as a broadcast join
+    val neighbors =
+      if (isGeography) broadcast(formattedDataFrame).alias("r")
+      else formattedDataFrame.alias("r")
+
     val spatiallyJoined = formattedDataFrame
       .alias("l")
-      .join(
-        formattedDataFrame.alias("r"),
-        joinCondition && col(s"l.$ID_COLUMN") =!= col(s"r.$ID_COLUMN"),
-        "inner")
+      .join(neighbors, joinCondition && col(s"l.$ID_COLUMN") =!= col(s"r.$ID_COLUMN"), "inner")
       .select(struct("l.*").alias("left"), struct("r.*").alias("right"))
 
     val mapped = formattedDataFrame
@@ -172,7 +167,7 @@ object Weighting {
           ).alias("neighbor"),
           if (!binary)
             pow(
-              distanceFunction(col(s"s.left.$geometryColumn"), col(s"s.right.$geometryColumn")),
+              ST_Distance(col(s"s.left.$geometryColumn"), col(s"s.right.$geometryColumn")),
               alpha)
               .alias("value")
           else lit(1.0).alias("value")).alias("weight"))
@@ -202,24 +197,22 @@ object Weighting {
   /**
    * Annotates a dataframe with a weights column for each data record containing the other members
    * within the threshold and their weight. Weights will always be 1.0. The dataframe should
-   * contain at least one GeometryType column. Rows must be unique. If one geometry column is
-   * present it will be used automatically. If two are present, the one named 'geometry' will be
-   * used. If more than one are present and neither is named 'geometry', the column name must be
-   * provided. The new column will be named 'cluster'.
+   * contain at least one geometry or geography column, measured as in [[addDistanceBandColumn]].
+   * Rows must be unique. If one such column is present it will be used automatically. If two are
+   * present, the one named 'geometry' will be used. If more than one are present and neither is
+   * named 'geometry', the column name must be provided.
    *
    * @param dataframe
-   *   DataFrame with geometry column
+   *   DataFrame with a geometry or geography column
    * @param threshold
-   *   Distance threshold for considering neighbors
+   *   Distance threshold for considering neighbors, in meters for a geography column
    * @param includeZeroDistanceNeighbors
    *   whether to include neighbors that are 0 distance. If 0 distance neighbors are included and
    *   binary is false, values are infinity as per the floating point spec (divide by 0)
    * @param includeSelf
    *   whether to include self in the list of neighbors
    * @param geometry
-   *   name of the geometry column
-   * @param useSpheroid
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
+   *   name of the geometry or geography column
    * @param savedAttributes
    *   the attributes to save in the neighbor column. Default is all columns.
    * @param resultName
@@ -234,7 +227,6 @@ object Weighting {
       includeZeroDistanceNeighbors: Boolean = true,
       includeSelf: Boolean = false,
       geometry: String = null,
-      useSpheroid: Boolean = false,
       savedAttributes: Seq[String] = null,
       resultName: String = "weights"): DataFrame = addDistanceBandColumn(
     dataframe,
@@ -243,22 +235,21 @@ object Weighting {
     includeZeroDistanceNeighbors = includeZeroDistanceNeighbors,
     includeSelf = includeSelf,
     geometry = geometry,
-    useSpheroid = useSpheroid,
     savedAttributes = savedAttributes,
     resultName = resultName)
 
   /**
    * Annotates a dataframe with a weights column for each data record containing the other members
    * within the threshold and their weight. Weights will be dist^alpha. The dataframe should
-   * contain at least one GeometryType column. Rows must be unique. If one geometry column is
-   * present it will be used automatically. If two are present, the one named 'geometry' will be
-   * used. If more than one are present and neither is named 'geometry', the column name must be
-   * provided. The new column will be named 'cluster'.
+   * contain at least one geometry or geography column, measured as in [[addDistanceBandColumn]].
+   * Rows must be unique. If one such column is present it will be used automatically. If two are
+   * present, the one named 'geometry' will be used. If more than one are present and neither is
+   * named 'geometry', the column name must be provided.
    *
    * @param dataframe
-   *   DataFrame with geometry column
+   *   DataFrame with a geometry or geography column
    * @param threshold
-   *   Distance threshold for considering neighbors
+   *   Distance threshold for considering neighbors, in meters for a geography column
    * @param alpha
    *   alpha to use for inverse distance weights. Computation is dist^alpha. Default is -1.0
    * @param includeZeroDistanceNeighbors
@@ -269,9 +260,7 @@ object Weighting {
    * @param selfWeight
    *   the weight to provide for the self as its own neighbor. Default is 1.0
    * @param geometry
-   *   name of the geometry column
-   * @param useSpheroid
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
+   *   name of the geometry or geography column
    * @param savedAttributes
    *   the attributes to save in the neighbor column. Default is all columns.
    * @param resultName
@@ -288,7 +277,6 @@ object Weighting {
       includeSelf: Boolean = false,
       selfWeight: Double = 1.0,
       geometry: String = null,
-      useSpheroid: Boolean = false,
       savedAttributes: Seq[String] = null,
       resultName: String = "weights"): DataFrame = addDistanceBandColumn(
     dataframe,
@@ -299,7 +287,6 @@ object Weighting {
     includeSelf = includeSelf,
     selfWeight = selfWeight,
     geometry = geometry,
-    useSpheroid = useSpheroid,
     savedAttributes = savedAttributes,
     resultName = resultName)
 
@@ -312,7 +299,6 @@ object Weighting {
       includeSelf: Boolean = false,
       selfWeight: Double = 1.0,
       geometry: String = null,
-      useSpheroid: Boolean = false,
       savedAttributes: java.util.ArrayList[String] = null,
       resultName: String = "weights"): DataFrame = {
 
@@ -329,7 +315,6 @@ object Weighting {
       includeSelf,
       selfWeight,
       geometry,
-      useSpheroid,
       savedAttributesScala,
       resultName)
   }

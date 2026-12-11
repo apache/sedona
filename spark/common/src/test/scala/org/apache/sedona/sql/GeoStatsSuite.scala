@@ -23,10 +23,11 @@ import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeight
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
-import org.apache.spark.sql.DataFrame
+import org.apache.spark.sql.{Column, DataFrame}
 import org.apache.spark.sql.execution.LogicalRDD
-import org.apache.spark.sql.functions.{col, expr, lit}
+import org.apache.spark.sql.functions.{array_sort, col, expr, lit, struct, transform}
 import org.apache.spark.sql.types.LongType
+import org.apache.spark.sql.sedona_sql.expressions.st_functions
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_DBSCAN, ST_LocalOutlierFactor}
 import org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec
 import org.apache.spark.sql.execution.FileSourceScanExec
@@ -76,9 +77,150 @@ class GeoStatsSuite extends TestBaseScala {
       .withColumn("geometry", expr("ST_Point(x, y)"))
   }
 
+  // Ids 1 to 4 lie on both sides of the antimeridian, 333.585199 m apart in a row, and ids 5 to
+  // 7 lie at 80 degrees north, 386.176411 m apart in a row. Id 8 is far from both. On the sphere,
+  // with an epsilon of 500 m and minPts 3, ids 1 to 4 and ids 5 to 7 form two clusters, ids 2, 3
+  // and 6 are their core points, and id 8 is an outlier, as sklearn's DBSCAN gives on great-circle
+  // distances in meters. In the plane, in degrees, ids 1 to 4 are two groups.
+  def getGeographyData: DataFrame = spark.sql("""
+    SELECT id, ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)) AS geog
+    FROM VALUES (1, 179.995D, 0D), (2, 179.998D, 0D), (3, -179.999D, 0D), (4, -179.996D, 0D),
+      (5, 10D, 80D), (6, 10.02D, 80D), (7, 10.04D, 80D), (8, 10D, 10D) AS t(id, x, y)
+  """)
+
+  private def assertGeographyClusters(rows: Seq[(Int, Long, Boolean)]): Unit = {
+    val byId = rows.map(row => row._1 -> row).toMap
+    assert(rows.length == 8, rows)
+    assert(Seq(1, 2, 3, 4).map(byId(_)._2).distinct.length == 1, rows)
+    assert(Seq(5, 6, 7).map(byId(_)._2).distinct.length == 1, rows)
+    assert(byId(1)._2 != -1 && byId(5)._2 != -1 && byId(1)._2 != byId(5)._2, rows)
+    assert(byId(8)._2 == -1, rows)
+    assert(rows.filter(_._3).map(_._1).toSet == Set(2, 3, 6), rows)
+  }
+
+  it("dbscan clusters geographies by their distance on the sphere") {
+    val function = dbscan(getGeographyData, 500.0, 3)
+      .select("id", "cluster", "isCore")
+      .collect()
+      .map(row => (row.getInt(0), row.getAs[Number](1).longValue, row.getBoolean(2)))
+    assertGeographyClusters(function)
+
+    val sql = getGeographyData
+      .selectExpr("id", "ST_DBSCAN(geog, 500.0, 3) AS result")
+      .selectExpr("id", "result.cluster", "result.isCore")
+      .collect()
+      .map(row => (row.getInt(0), row.getLong(1), row.getBoolean(2)))
+    assertGeographyClusters(sql)
+  }
+
+  it("computes DBSCAN clusters and distance bands from a computed geography") {
+    // A checkpoint keeps Spark from evaluating the geography into a local relation.
+    val places = spark
+      .sql("""
+      SELECT * FROM VALUES (1, 179.995D, 0D), (2, 179.998D, 0D), (3, -179.999D, 0D),
+        (4, -179.996D, 0D), (5, 10D, 80D), (6, 10.02D, 80D), (7, 10.04D, 80D), (8, 10D, 10D)
+        AS t(id, x, y)
+    """)
+      .checkpoint()
+    places.createOrReplaceTempView("computed_geography_places")
+
+    val clusters = spark
+      .sql("""
+        SELECT id, ST_DBSCAN(ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)), 500.0, 3) AS result
+        FROM computed_geography_places
+      """)
+      .selectExpr("id", "result.cluster", "result.isCore")
+      .collect()
+      .map(row => (row.getInt(0), row.getLong(1), row.getBoolean(2)))
+    assertGeographyClusters(clusters)
+
+    val neighbors = spark
+      .sql("""
+        SELECT id, array_sort(transform(
+          ST_BinaryDistanceBandColumn(geog, 500.0, true, false, struct(id, geog)),
+          w -> w.neighbor.id)) AS neighbors
+        FROM (
+          SELECT id, ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)) AS geog
+          FROM computed_geography_places)
+      """)
+      .collect()
+      .map(row => row.getInt(0) -> row.getSeq[Int](1))
+      .toMap
+    assert(
+      neighbors == Map(
+        1 -> Seq(2),
+        2 -> Seq(1, 3),
+        3 -> Seq(2, 4),
+        4 -> Seq(3),
+        5 -> Seq(6),
+        6 -> Seq(5, 7),
+        7 -> Seq(6),
+        8 -> Seq()),
+      neighbors)
+  }
+
+  it("DBSCAN and the distance band functions give empty geographies no neighbors") {
+    // Ids 1 and 2 are 111 m apart, and id 3 is far from both. Ids 4 and 5 are empty and id 6 is
+    // NULL: like an empty or NULL geometry, they have no neighbors.
+    val places = spark.sql("""
+      SELECT id, ST_GeogFromWKT(wkt, 4326) AS geog
+      FROM VALUES (1, 'POINT (1 1)'), (2, 'POINT (1.001 1)'), (3, 'POINT (0 0)'),
+        (4, 'POINT EMPTY'), (5, 'LINESTRING EMPTY'), (6, CAST(NULL AS STRING)) AS t(id, wkt)
+    """)
+    val expectedClusters =
+      Map(1 -> true, 2 -> true, 3 -> false, 4 -> false, 5 -> false, 6 -> false)
+    def assertClusters(rows: Seq[(Int, Long, Boolean)]): Unit = {
+      assert(rows.map(row => row._1 -> row._3).toMap == expectedClusters, rows)
+      val clusters = rows.map(row => row._1 -> row._2).toMap
+      assert(clusters(1) != -1 && clusters(1) == clusters(2), rows)
+      assert(Seq(3, 4, 5, 6).map(clusters) == Seq(-1, -1, -1, -1), rows)
+    }
+    assertClusters(
+      dbscan(places, 500.0, 2)
+        .select("id", "cluster", "isCore")
+        .collect()
+        .map(row => (row.getInt(0), row.getAs[Number](1).longValue, row.getBoolean(2))))
+    assertClusters(
+      places
+        .selectExpr("id", "ST_DBSCAN(geog, 500.0, 2) AS result")
+        .selectExpr("id", "result.cluster", "result.isCore")
+        .collect()
+        .map(row => (row.getInt(0), row.getLong(1), row.getBoolean(2))))
+
+    for (function <- Seq(
+        "ST_BinaryDistanceBandColumn(geog, 500.0, true, false, struct(id, geog))",
+        "ST_WeightedDistanceBandColumn(geog, 500.0, -1.0, true, false, 1.0, struct(id, geog))")) {
+      val neighbors = places
+        .selectExpr("id", s"transform($function, w -> w.neighbor.id) AS neighbors")
+        .collect()
+        .map(row => row.getInt(0) -> row.getSeq[Int](1))
+        .toMap
+      assert(
+        neighbors == Map(
+          1 -> Seq(2),
+          2 -> Seq(1),
+          3 -> Seq(),
+          4 -> Seq(),
+          5 -> Seq(),
+          6 -> Seq()),
+        function)
+    }
+  }
+
+  it("dbscan does not take a fourth argument") {
+    val exception = intercept[Exception] {
+      getData.withColumn("sql_result", expr("ST_DBSCAN(geometry, 1.0, 4, false)")).collect()
+    }
+    val messages = Iterator.iterate[Throwable](exception)(_.getCause).takeWhile(_ != null)
+    assert(
+      messages.exists(e =>
+        e.getMessage != null && e.getMessage.contains("takes at most 3 argument(s)")),
+      exception)
+  }
+
   it("test dbscan function") {
     val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -91,7 +233,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan function with string ids") {
     val sqlDf = getStringIdData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -105,7 +247,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan function df method") {
     val sqlDf = getData
-      .withColumn("sql_results", ST_DBSCAN(col("geometry"), lit(1.0), lit(4), lit(false)))
+      .withColumn("sql_results", ST_DBSCAN(col("geometry"), lit(1.0), lit(4)))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -116,25 +258,9 @@ class GeoStatsSuite extends TestBaseScala {
     assert(sqlDf.join(functionDf, "id").count() == getData.count())
   }
 
-  it("test dbscan function with distance column") {
-    val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, true)"))
-      .select(
-        col("id"),
-        col("sql_results.cluster").as("cluster"),
-        col("sql_results.isCore").as("isCore"))
-
-    val functionDf =
-      dbscan(getData, 1.0, 4, useSpheroid = true).select(col("id"), col("cluster"), col("isCore"))
-
-    assert(sqlDf.join(functionDf, "id").count() == getData.count())
-  }
-
   it("test dbscan function with scalar subquery") {
     val sqlDf = getData
-      .withColumn(
-        "sql_results",
-        expr("ST_DBSCAN(geometry, (SELECT ARRAY(1.0, 2.0)[0]), 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, (SELECT ARRAY(1.0, 2.0)[0]), 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -150,7 +276,7 @@ class GeoStatsSuite extends TestBaseScala {
     sparkSession.conf.set("spark.graphframes.useLabelsAsComponents", "true")
 
     val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -176,7 +302,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan with geom literal") {
     val error = intercept[IllegalArgumentException] {
-      spark.sql("SELECT ST_DBSCAN(ST_GeomFromWKT('POINT(0.0 1.1)'), 1.0, 4, false)").collect()
+      spark.sql("SELECT ST_DBSCAN(ST_GeomFromWKT('POINT(0.0 1.1)'), 1.0, 4)").collect()
     }
     assert(
       error
@@ -187,7 +313,7 @@ class GeoStatsSuite extends TestBaseScala {
   it("test dbscan with minPts variable") {
     val error = intercept[IllegalArgumentException] {
       getData
-        .withColumn("result", ST_DBSCAN(col("geometry"), lit(1.0), col("id"), lit(false)))
+        .withColumn("result", ST_DBSCAN(col("geometry"), lit(1.0), col("id")))
         .collect()
     }
 
@@ -243,9 +369,9 @@ class GeoStatsSuite extends TestBaseScala {
 
     val projected = points
       .withColumn("geom", expr("ST_Point(x, 0D)"))
-      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.1), lit(3), lit(false)).as("result"))
+      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.1), lit(3)).as("result"))
     val inline = spark.sql("""
-        SELECT id, ST_DBSCAN(ST_Point(x, 0D), 1.1, 3, false) AS result
+        SELECT id, ST_DBSCAN(ST_Point(x, 0D), 1.1, 3) AS result
         FROM computed_dbscan_points
       """)
     for (df <- Seq(projected, inline)) {
@@ -295,7 +421,7 @@ class GeoStatsSuite extends TestBaseScala {
       .selectExpr("id", "IF(id < 2, 0D, CAST(id AS DOUBLE)) AS x")
       .checkpoint()
     val rows = points
-      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2, false) AS result")
+      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2) AS result")
       .select("result.isCore", "result.cluster")
       .collect()
     val (core, noise) = rows.partition(_.getBoolean(0))
@@ -376,7 +502,7 @@ class GeoStatsSuite extends TestBaseScala {
     val exception = intercept[IllegalArgumentException] {
       getData
         .withColumn("__isCore", lit(1))
-        .withColumn("sql_result", expr("ST_DBSCAN(geometry, 0.1, 4, false)"))
+        .withColumn("sql_result", expr("ST_DBSCAN(geometry, 0.1, 4)"))
         .collect()
     }
     assert(
@@ -404,8 +530,8 @@ class GeoStatsSuite extends TestBaseScala {
     val input = source.selectExpr("id", "payload.geom AS geom")
     val materialized = input.checkpoint()
     for (function <- Seq(
-        "ST_BinaryDistanceBandColumn(geom, 2D, true, true, false, struct(id, geom))",
-        "ST_WeightedDistanceBandColumn(geom, 2D, -1D, true, true, 1D, false, struct(id, geom))")) {
+        "ST_BinaryDistanceBandColumn(geom, 2D, true, true, struct(id, geom))",
+        "ST_WeightedDistanceBandColumn(geom, 2D, -1D, true, true, 1D, struct(id, geom))")) {
       def neighbors(df: DataFrame) =
         df.selectExpr(
           "id",
@@ -429,7 +555,7 @@ class GeoStatsSuite extends TestBaseScala {
         "named_struct('label', -1, 'geom', ST_Point(-1D, 0D)) AS attributes")
       .checkpoint()
     val result = points.selectExpr(
-      "array_sort(transform(ST_BinaryDistanceBandColumn(geom, 1D, true, false, false, attributes), w -> w.neighbor.label)) AS labels")
+      "array_sort(transform(ST_BinaryDistanceBandColumn(geom, 1D, true, false, attributes), w -> w.neighbor.label)) AS labels")
     val labels = result.orderBy("labels").collect().map(_.getSeq[Int](0)).toSeq
     assert(labels == Seq(Seq(10, 10), Seq(10, 20), Seq(10, 20)))
     val outputs = result.queryExecution.executedPlan.collect {
@@ -444,7 +570,7 @@ class GeoStatsSuite extends TestBaseScala {
       .withColumn(
         "someWeights",
         expr(
-          "array_sort(transform(ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, false, struct(id, geometry)), w -> struct(w.neighbor.id, ST_AsEWKB(w.neighbor.geometry), w.value)))"))
+          "array_sort(transform(ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, struct(id, geometry)), w -> struct(w.neighbor.id, ST_AsEWKB(w.neighbor.geometry), w.value)))"))
 
     val resultsDf = addBinaryDistanceBandColumn(
       weightedDf,
@@ -466,7 +592,7 @@ class GeoStatsSuite extends TestBaseScala {
       .withColumn(
         "someWeights",
         expr(
-          "array_sort(transform(ST_WeightedDistanceBandColumn(geometry, 1.0, -1.0, true, true, 1.0, false, struct(id, geometry)), w -> struct(w.neighbor.id, ST_AsEWKB(w.neighbor.geometry), w.value)))"))
+          "array_sort(transform(ST_WeightedDistanceBandColumn(geometry, 1.0, -1.0, true, true, 1.0, struct(id, geometry)), w -> struct(w.neighbor.id, ST_AsEWKB(w.neighbor.geometry), w.value)))"))
 
     val resultsDf = addWeightedDistanceBandColumn(
       weightedDf,
@@ -485,12 +611,84 @@ class GeoStatsSuite extends TestBaseScala {
     assert(resultsDf.count == weightedDf.count())
   }
 
+  it("distance band functions take geographies") {
+    val geographies = getGeographyData
+    def sorted(column: String) =
+      s"array_sort(transform($column, w -> struct(w.neighbor.id, w.value)))"
+    for ((function, sql) <- Seq(
+        (
+          (df: DataFrame) =>
+            addBinaryDistanceBandColumn(df, 500.0, savedAttributes = Seq("id", "geog")),
+          "ST_BinaryDistanceBandColumn(geog, 500.0, true, false, struct(id, geog))"),
+        (
+          (df: DataFrame) =>
+            addWeightedDistanceBandColumn(
+              df,
+              500.0,
+              -1.0,
+              includeZeroDistanceNeighbors = true,
+              savedAttributes = Seq("id", "geog")),
+          "ST_WeightedDistanceBandColumn(geog, 500.0, -1.0, true, false, 1.0, struct(id, geog))"))) {
+      val expected = function(geographies)
+        .selectExpr("id", s"${sorted("weights")} AS weights")
+        .collect()
+        .map(row => row.getInt(0) -> row.getSeq[Any](1))
+        .toMap
+      val rows = geographies.selectExpr("id", s"${sorted(sql)} AS weights").collect()
+      assert(rows.length == 8)
+      rows.foreach(row => assert(row.getSeq[Any](1) == expected(row.getInt(0)), sql))
+      assert(expected(2).length == 2 && expected(8).isEmpty, expected)
+    }
+  }
+
+  it("the Scala DataFrame function ST_WeightedDistanceBandColumn computes weighted columns") {
+    def sorted(weights: Column) =
+      array_sort(transform(weights, w => struct(w("neighbor")("id"), w("value"))))
+    val viaFunction = getData
+      .select(
+        col("id"),
+        sorted(
+          st_functions.ST_WeightedDistanceBandColumn(
+            col("geometry"),
+            lit(1.0),
+            lit(-1.0),
+            lit(true),
+            lit(true),
+            lit(1.0),
+            struct(col("id"), col("geometry")))).as("weights"))
+      .collect()
+      .map(row => row.getInt(0) -> row.getSeq[Any](1))
+      .toMap
+    val viaSql = getData
+      .selectExpr(
+        "id",
+        "array_sort(transform(ST_WeightedDistanceBandColumn(geometry, 1.0, -1.0, true, true, 1.0, struct(id, geometry)), w -> struct(w.neighbor.id, w.value))) AS weights")
+      .collect()
+      .map(row => row.getInt(0) -> row.getSeq[Any](1))
+      .toMap
+    assert(viaFunction == viaSql)
+  }
+
+  it("distance band functions do not take useSpheroid") {
+    for ((call, arity) <- Seq(
+        "ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, false, struct(id, geometry))" -> 5,
+        "ST_WeightedDistanceBandColumn(geometry, 1.0, -1.0, true, true, 1.0, false, struct(id, geometry))" -> 7)) {
+      val exception = intercept[Exception] {
+        getData.selectExpr(s"$call AS weights").collect()
+      }
+      val messages = Iterator.iterate[Throwable](exception)(_.getCause).takeWhile(_ != null)
+      assert(
+        messages.exists(e =>
+          e.getMessage != null && e.getMessage.contains(s"takes at most $arity argument(s)")),
+        exception)
+    }
+  }
+
   it("test GI with ST_BinaryDistanceBandColumn") {
     val weightedDf = getData
       .withColumn(
         "someWeights",
-        expr(
-          "ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, false, struct(id, geometry))"))
+        expr("ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, struct(id, geometry))"))
 
     val giDf = weightedDf
       .withColumn("gi", expr("ST_GLocal(id, someWeights, true)"))
@@ -505,14 +703,14 @@ class GeoStatsSuite extends TestBaseScala {
       .withColumn(
         "GI",
         expr(
-          "ST_GLocal(id, ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, false, struct(id, geometry)), true)"))
+          "ST_GLocal(id, ST_BinaryDistanceBandColumn(geometry, 1.0, true, true, struct(id, geometry)), true)"))
       .collect()
   }
 
   it("test ST_Geostats with string column") {
     getData
       .withColumn("someString", lit("test"))
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .collect()
   }
 }

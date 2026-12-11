@@ -18,7 +18,9 @@
 import pyspark
 import pyspark.sql.functions as f
 import pytest
+import numpy as np
 from sklearn.cluster import DBSCAN as sklearnDBSCAN
+from sklearn.metrics.pairwise import haversine_distances
 from tests.test_base import TestBase
 
 from sedona.spark.sql.st_constructors import ST_MakePoint
@@ -149,24 +151,43 @@ class TestDBScan(TestBase):
             sample_data, epsilon, min_pts
         ) == self.get_actual_results(df, epsilon, min_pts)
 
-    def test_dbscan_supports_other_distance_function(self, sample_dataframe):
-        # repeated broadcast joins with this small data size use a lot of RAM on broadcast references
-        self.spark.conf.set("sedona.join.autoBroadcastJoinThreshold", -1)
-        self.spark.conf.set("spark.sql.autoBroadcastJoinThreshold", -1)
-
-        df = sample_dataframe.select(
-            "id", ST_Buffer(f.col("arealandmark"), 0.000001).alias("geometryFieldName")
+    @pytest.mark.parametrize("min_pts", [2, 3])
+    def test_dbscan_on_geography_matches_sklearn_haversine(self, min_pts):
+        # Ids 1 to 4 lie on both sides of the antimeridian and ids 5 to 7 at 80 degrees north,
+        # each in a row, 333.585199 m and 386.176411 m apart. Id 8 is far from both.
+        points = {
+            1: (179.995, 0.0),
+            2: (179.998, 0.0),
+            3: (-179.999, 0.0),
+            4: (-179.996, 0.0),
+            5: (10.0, 80.0),
+            6: (10.02, 80.0),
+            7: (10.04, 80.0),
+            8: (10.0, 10.0),
+        }
+        df = self.spark.createDataFrame(
+            [(i, x, y) for i, (x, y) in points.items()], "id int, x double, y double"
+        ).select(
+            "id",
+            f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))").alias(
+                "geog"
+            ),
         )
-        epsilon = 0.6
-        min_pts = 4
-
-        dbscan(
-            df,
-            epsilon,
-            min_pts,
-            "geometryFieldName",
-            use_spheroid=True,
+        # Great-circle distances in meters, as Sedona measures geographies
+        ids = list(points)
+        lonlat = np.array([points[i] for i in ids])
+        distances = haversine_distances(np.radians(lonlat[:, ::-1])) * 6371008.0
+        labels = (
+            sklearnDBSCAN(eps=500.0, min_samples=min_pts, metric="precomputed")
+            .fit(distances)
+            .labels_
         )
+        expected = {
+            frozenset(i for i, label in zip(ids, labels) if label == cluster)
+            for cluster in set(labels)
+        }
+        assert len(expected) == 3
+        assert self.get_actual_results(df, 500.0, min_pts) == expected
 
     def test_dbscan_invalid_epsilon(self, sample_dataframe):
         with pytest.raises(Exception):

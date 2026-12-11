@@ -44,21 +44,24 @@ The Python functions on this page also run on Spark Connect.
 The DBSCAN function is provided at `org.apache.sedona.stats.clustering.DBSCAN.dbscan` in scala/java and `sedona.stats.clustering.dbscan.dbscan` in python.
 
 The function annotates a dataframe with a cluster label for each data record using the DBSCAN algorithm.
-The dataframe should contain at least one `GeometryType` column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and none are named 'geometry', the
 column name must be provided. The new column will be named 'cluster'.
+
+Geometries are measured by their distance in the plane, in the units of the coordinates.
+Geographies are measured by their distance on the sphere, in meters. Their neighbors are found by a
+broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.
 
 ### Parameters
 
 names in parentheses are python variable names
 
-- dataframe - dataframe to cluster. Must contain at least one GeometryType column
-- epsilon - minimum distance parameter of DBSCAN algorithm
+- dataframe - dataframe to cluster. Must contain at least one geometry or geography column
+- epsilon - minimum distance parameter of DBSCAN algorithm, in meters for a geography column
 - minPts (min_pts) - minimum number of points parameter of DBSCAN algorithm
-- geometry - name of the geometry column
+- geometry - name of the geometry or geography column
 - includeOutliers (include_outliers) - whether to include outliers in the output. Default is false
-- useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
 
 The output is the input DataFrame with the cluster label added to each row. Outlier will have a cluster value of -1 if included.
 
@@ -117,10 +120,14 @@ The function generates a column containing an array of structs containing a valu
 
 The generic `addDistanceBandColumn` (`add_distance_band_column` in python) function annotates a dataframe with a weights column containing the other records within the threshold and their weight.
 
-The dataframe should contain at least one `GeometryType` column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and neither is named 'geometry', the
-column name must be provided. The new column will be named 'cluster'.
+column name must be provided.
+
+Geometries are measured by their distance in the plane, in the units of the coordinates.
+Geographies are measured by their distance on the sphere, in meters. Their neighbors are found by a
+broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.
 
 ### Parameters
 
@@ -128,27 +135,25 @@ column name must be provided. The new column will be named 'cluster'.
 
 names in parentheses are python variable names
 
-- dataframe - DataFrame with geometry column
-- threshold - Distance threshold for considering neighbors
+- dataframe - DataFrame with a geometry or geography column
+- threshold - Distance threshold for considering neighbors, in meters for a geography column
 - binary - whether to use binary weights or inverse distance weights for neighbors (dist^alpha)
 - alpha - alpha to use for inverse distance weights ignored when binary is true
 - includeZeroDistanceNeighbors (include_zero_distance_neighbors) - whether to include neighbors that are 0 distance. If 0 distance neighbors are included and binary is false, values are infinity as per the floating point spec (divide by 0)
 - includeSelf (include_self) - whether to include self in the list of neighbors
 - selfWeight (self_weight) - the value to use for the self weight
-- geometry - name of the geometry column
-- useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
+- geometry - name of the geometry or geography column
 
 #### addBinaryDistanceBandColumn
 
 names in parentheses are python variable names
 
-- dataframe - DataFrame with geometry column
-- threshold - Distance threshold for considering neighbors
+- dataframe - DataFrame with a geometry or geography column
+- threshold - Distance threshold for considering neighbors, in meters for a geography column
 - includeZeroDistanceNeighbors (include_zero_distance_neighbors) - whether to include neighbors that are 0 distance. If 0 distance neighbors are included and binary is false, values are infinity as per the floating point spec (divide by 0)
 - includeSelf (include_self) - whether to include self in the list of neighbors
 - selfWeight (self_weight) - the value to use for the self weight
-- geometry - name of the geometry column
-- useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
+- geometry - name of the geometry or geography column
 
 In both cases the output is the input DataFrame with the weights column added to each row.
 

@@ -19,11 +19,10 @@
 package org.apache.sedona.stats.outlierDetection
 
 import org.apache.sedona.core.utils.SedonaConf
-import org.apache.sedona.util.DfUtils.getGeometryColumnName
+import org.apache.sedona.util.DfUtils.{getGeometryColumnName, isGeographyColumn, unusedColumnName}
 import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
 import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
-import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.{DataFrame, functions => f}
 
 object LocalOutlierFactor {
@@ -71,29 +70,10 @@ object LocalOutlierFactor {
       if (geometry == null) getGeometryColumnName(dataframe.schema, includeGeography = true)
       else geometry
 
-    // withColumnRenamed below decides which column the name stands for, and it renames none
-    // where the name matches no column. Ask it here, so that the column that is checked is the
-    // column that is used.
-    val probeName = Iterator
-      .from(0)
-      .map(i => s"__geometry$i")
-      .find(name => !dataframe.schema.fieldNames.contains(name))
-      .get
-    val named = dataframe
-      .withColumnRenamed(geometryColumn, probeName)
-      .schema
-      .fields
-      .filter(_.name == probeName)
-    if (named.isEmpty)
-      throw new IllegalArgumentException(s"The dataframe has no column named $geometryColumn.")
-    if (named.length > 1)
-      throw new IllegalArgumentException(
-        s"The name $geometryColumn matches more than one column of the dataframe.")
-    val isGeography = SpatialTypeSupport.isGeography(named.head.dataType)
-    if (!isGeography && !SpatialTypeSupport.isGeometry(named.head.dataType))
-      throw new IllegalArgumentException(
-        s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
-          "outlier factor takes a geometry or a geography column.")
+    // The column is renamed below with withColumnRenamed, which also decides here which column
+    // the name stands for
+    val isGeography = isGeographyColumn(dataframe, geometryColumn, "The local outlier factor")
+    val probeName = unusedColumnName(dataframe.schema, "__geometry")
 
     // Without handleTies, the tie setting of the session of the dataframe decides. The answer is
     // passed to the join, so that the join and the trimming below follow the same one.
