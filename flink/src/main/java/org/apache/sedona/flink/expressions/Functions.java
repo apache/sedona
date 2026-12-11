@@ -49,6 +49,12 @@ import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.operation.buffer.BufferParameters;
 
 public class Functions {
+  // Flink passes the same Geometry object of a column to every call in a query, and some common
+  // functions change the geometry they are given, so those get a copy.
+  private static Geometry copyOf(Object o) {
+    return o == null ? null : ((Geometry) o).copy();
+  }
+
   public static class GeometryType extends ScalarFunction {
     @DataTypeHint("String")
     public String eval(
@@ -332,7 +338,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.shiftLongitude(geom);
     }
   }
@@ -1329,7 +1335,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.flipCoordinates(geom);
     }
   }
@@ -2127,7 +2133,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.normalize(geom);
     }
   }
@@ -2235,7 +2241,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.removeRepeatedPoints(geom);
     }
 
@@ -2250,7 +2256,7 @@ public class Functions {
                 bridgedTo = Geometry.class)
             Object o,
         double tolerance) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.removeRepeatedPoints(geom, tolerance);
     }
   }
@@ -3643,7 +3649,7 @@ public class Functions {
             Object o,
         @DataTypeHint("Double") Double deltaX,
         @DataTypeHint("Double") Double deltaY) {
-      Geometry geometry = (Geometry) o;
+      Geometry geometry = copyOf(o);
       return org.apache.sedona.common.Functions.translate(geometry, deltaX, deltaY);
     }
 
@@ -3660,7 +3666,7 @@ public class Functions {
         @DataTypeHint("Double") Double deltaX,
         @DataTypeHint("Double") Double deltaY,
         @DataTypeHint("Double") Double deltaZ) {
-      Geometry geometry = (Geometry) o;
+      Geometry geometry = copyOf(o);
       return org.apache.sedona.common.Functions.translate(geometry, deltaX, deltaY, deltaZ);
     }
   }
@@ -3803,7 +3809,7 @@ public class Functions {
         @DataTypeHint("Double") Double xOff,
         @DataTypeHint("Double") Double yOff,
         @DataTypeHint("Double") Double zOff) {
-      Geometry geometry = (Geometry) o;
+      Geometry geometry = copyOf(o);
       return org.apache.sedona.common.Functions.affine(
           geometry, a, b, c, d, e, f, g, h, i, xOff, yOff, zOff);
     }
@@ -3824,7 +3830,7 @@ public class Functions {
         @DataTypeHint("Double") Double e,
         @DataTypeHint("Double") Double xOff,
         @DataTypeHint("Double") Double yOff) {
-      Geometry geometry = (Geometry) o;
+      Geometry geometry = copyOf(o);
       return org.apache.sedona.common.Functions.affine(geometry, a, b, d, e, xOff, yOff);
     }
   }
@@ -4155,7 +4161,7 @@ public class Functions {
                 bridgedTo = Geometry.class)
             Object o,
         @DataTypeHint(value = "Double") Double angle) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.rotateX(geom, angle);
     }
   }
@@ -4172,7 +4178,7 @@ public class Functions {
                 bridgedTo = Geometry.class)
             Object o,
         @DataTypeHint(value = "Double") Double angle) {
-      Geometry geom = (Geometry) o;
+      Geometry geom = copyOf(o);
       return org.apache.sedona.common.Functions.rotateY(geom, angle);
     }
   }

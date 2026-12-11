@@ -468,7 +468,7 @@ public class Functions {
   public static int bestSRID(Geometry geometry) throws IllegalArgumentException {
     // Shift longitudes if geometry crosses dateline
     if (crossesDateLine(geometry)) {
-      shiftLongitude(geometry);
+      geometry = shiftLongitude(geometry.copy());
     }
 
     // Check envelope

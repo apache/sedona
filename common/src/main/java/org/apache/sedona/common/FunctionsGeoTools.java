@@ -181,7 +181,7 @@ public class FunctionsGeoTools {
 
     // Shift longitude if geometry crosses dateline
     if (Functions.crossesDateLine(geometry)) {
-      Functions.shiftLongitude(geometry);
+      geometry = Functions.shiftLongitude(geometry.copy());
     }
 
     // If originalCRS is not set, use WGS84 as the originalCRS for transformation
