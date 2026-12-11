@@ -28,8 +28,8 @@ class EvalPhysicalFunctionStrategy(spark: SparkSession) extends SparkStrategy {
 
   override def apply(plan: LogicalPlan): Seq[SparkPlan] = {
     plan match {
-      case EvalPhysicalFunction(function: PhysicalFunction, resultAttrs, child) =>
-        EvalPhysicalFunctionExec(function, planLater(child), resultAttrs) :: Nil
+      case EvalPhysicalFunction(function: PhysicalFunction, resultAttrs, child, requiredOutput) =>
+        EvalPhysicalFunctionExec(function, planLater(child), resultAttrs, requiredOutput) :: Nil
       case _ => Nil
     }
   }

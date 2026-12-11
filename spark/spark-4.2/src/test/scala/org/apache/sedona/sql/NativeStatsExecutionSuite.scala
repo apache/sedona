@@ -151,10 +151,17 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     val expected = 1.302791139998935
     assert(math.abs(onTheSphere - expected) < 1e-9, onTheSphere)
     assert(math.abs(lofOfPointTwo(points, "geometry") - expected) > 0.1)
-    val sql = points
-      .checkpoint()
-      .selectExpr("id", "ST_LocalOutlierFactor(ST_GeomToGeography(geometry), 4) AS lof")
-    assert(physicalInputSchema(sql).fields.count(_.dataType.isInstanceOf[GeographyType]) == 1)
+    val places = spark.sparkContext.getCheckpointDir.get + "/places"
+    points.selectExpr("*", "repeat('x', 8192) AS payload").write.parquet(places)
+    val sql = spark.read
+      .parquet(places)
+      .selectExpr(
+        "id",
+        "ST_LocalOutlierFactor(ST_GeomToGeography(ST_SetSRID(geometry, 4326)), 4) AS lof")
+    val input = physicalInputSchema(sql)
+    assert(input.length == 2, input.treeString)
+    assert(input("id").dataType == IntegerType)
+    assert(input.fields.count(_.dataType.isInstanceOf[GeographyType]) == 1)
     val computed = sql
       .collect()
       .map(row => row.getInt(0) -> row.getDouble(1))

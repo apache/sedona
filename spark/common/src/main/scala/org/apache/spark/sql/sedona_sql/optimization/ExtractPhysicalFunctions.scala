@@ -21,7 +21,7 @@ package org.apache.spark.sql.sedona_sql.optimization
 import org.apache.spark.sql.catalyst.expressions._
 import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.rules.Rule
-import org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction
+import org.apache.spark.sql.sedona_sql.expressions.{PhysicalFunction, RowIdentityPhysicalFunction}
 import org.apache.spark.sql.sedona_sql.plans.logical.EvalPhysicalFunction
 
 import scala.collection.mutable
@@ -47,10 +47,56 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
     // eventually. Here we skip subquery, as physical functions only needs to be extracted once.
     case s: Subquery if s.correlated => plan
     case _ =>
-      plan.transformUp {
+      val extracted = plan.transformUp {
         case p: EvalPhysicalFunction => p
         case plan: LogicalPlan => extract(plan)
       }
+      if (extracted eq plan) plan else pruneInputs(extracted, extracted.outputSet)
+  }
+
+  // Extraction runs after Spark's column-pruning batch. Track what the consumer needs through
+  // projections, predicates and ordering expressions. For other operators (including Distinct and
+  // positional set operations), preserve their complete input contract.
+  private def pruneInputs(plan: LogicalPlan, required: AttributeSet): LogicalPlan = plan match {
+    case e @ EvalPhysicalFunction(f: PhysicalFunction, _, child, _) =>
+      if (f.supportsColumnPruning) {
+        val needed = required ++ f.references
+        val input = child match {
+          case p: Project =>
+            p.copy(projectList = p.projectList.filter(a => needed.contains(a.toAttribute)))
+          case _ if !child.outputSet.subsetOf(needed) =>
+            Project(child.output.filter(needed.contains), child)
+          case _ => child
+        }
+        e.copy(child = pruneInputs(input, input.outputSet))
+      } else {
+        val rewritten = e.copy(child = pruneInputs(child, child.outputSet))
+        val retained = child.output.filter(required.contains)
+        val narrowOutput =
+          f.isInstanceOf[RowIdentityPhysicalFunction] && retained.size < child.output.size
+        if (narrowOutput && uniqueNames(child.output))
+          rewritten.copy(requiredChildOutput = Some(retained))
+        else rewritten
+      }
+    case p: Project =>
+      val outputs = p.projectList.filter(a => required.contains(a.toAttribute))
+      val child = pruneInputs(p.child, AttributeSet(outputs.flatMap(_.references)))
+      if (child eq p.child) p else p.copy(projectList = outputs, child = child)
+    case a: Aggregate =>
+      a.withNewChildren(Seq(pruneInputs(a.child, a.references)))
+    case _: Filter | _: Sort | _: Join | _: LocalLimit | _: GlobalLimit |
+        _: RepartitionOperation =>
+      plan.mapChildren(child => pruneInputs(child, required ++ plan.references))
+    case _ => plan.mapChildren(child => pruneInputs(child, child.outputSet))
+  }
+
+  // The DataFrame algorithms select the retained fields by name. Leave ambiguous inputs in
+  // their original order so a parent can still select a column by its Catalyst expression ID.
+  private def uniqueNames(attributes: Seq[Attribute]): Boolean = {
+    val seen =
+      if (conf.caseSensitiveAnalysis) new java.util.TreeSet[String]()
+      else new java.util.TreeSet[String](String.CASE_INSENSITIVE_ORDER)
+    attributes.forall(attr => seen.add(attr.name))
   }
 
   private def canonicalizeDeterministic(u: PhysicalFunction) = {
@@ -118,7 +164,7 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
     if (physicalFunctions.isEmpty) {
       // If there aren't any, we are done.
       plan match {
-        case e @ EvalPhysicalFunction(function: PhysicalFunction, _, _) =>
+        case e @ EvalPhysicalFunction(function: PhysicalFunction, _, _, _) =>
           projectComputedInputs(e, function)
         case _ => plan
       }

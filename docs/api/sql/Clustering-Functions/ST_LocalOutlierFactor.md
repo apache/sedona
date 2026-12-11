@@ -60,11 +60,15 @@ Output:
 1.0009256283408587
 ```
 
-SQL Example on the sphere, for points in longitude and latitude. The table `places` has an `id` and 12 points between 70 and 72 degrees north:
+For points in longitude and latitude, compute a geography and pass it to LOF. LOF receives only the observation ID and the computed geography. The table `places` has 12 points between 70 and 72 degrees north.
 
 ```sql
-SELECT id, ST_LocalOutlierFactor(ST_GeomToGeography(ST_SetSRID(geometry, 4326)), 4) AS lof
-FROM places
+WITH locations AS (
+  SELECT id, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog
+  FROM places
+)
+SELECT id, ST_LocalOutlierFactor(geog, 4) AS lof
+FROM locations
 ```
 
 Output, for the row at `POINT (3.879 70.074)`:

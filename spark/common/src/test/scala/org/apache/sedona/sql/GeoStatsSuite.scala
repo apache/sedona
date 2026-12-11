@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.sql
 
+import org.apache.commons.io.FileUtils
 import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeightedDistanceBandColumn}
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
@@ -26,6 +27,11 @@ import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.functions.{col, expr, lit}
 import org.apache.spark.sql.types.LongType
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_DBSCAN, ST_LocalOutlierFactor}
+import org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec
+import org.apache.spark.sql.execution.FileSourceScanExec
+import org.apache.spark.sql.execution.datasources.v2.BatchScanExec
+
+import java.nio.file.Files
 
 class GeoStatsSuite extends TestBaseScala {
   private val spark = sparkSession
@@ -240,6 +246,52 @@ class GeoStatsSuite extends TestBaseScala {
     }
   }
 
+  it("prunes unused Parquet columns before computing LOF") {
+    val directory = Files.createTempDirectory("geostats-column-pruning")
+    try {
+      val coordinates = Seq("id", "IF(id = 4, 100D, CAST(id AS DOUBLE)) AS x", "0D AS y")
+      val payload = (0 until 16).map(i => s"id + $i AS payload$i")
+      val path = directory.resolve("points").toString
+      spark.range(5).selectExpr((coordinates ++ payload): _*).write.parquet(path)
+
+      val result = spark.read
+        .parquet(path)
+        .selectExpr("id", "ST_LocalOutlierFactor(ST_Point(x, y), 2) AS score")
+        .where("score > 10")
+      assert(result.collect().map(_.getLong(0)).toSeq == Seq(4L))
+
+      val plan = result.queryExecution.executedPlan
+      val scans = plan.collect {
+        case scan: FileSourceScanExec => scan.requiredSchema.fieldNames.toSet
+        case scan: BatchScanExec => scan.scan.readSchema().fieldNames.toSet
+      }
+      val inputs = plan.collect { case eval: EvalPhysicalFunctionExec =>
+        eval.child.output.map(_.name)
+      }
+      assert(
+        scans == Seq(Set("id", "x", "y")),
+        s"Parquet reads $scans, GeoStats receives $inputs")
+      assert(inputs.map(_.size) == Seq(2) && inputs.head.contains("id"), inputs)
+    } finally {
+      FileUtils.deleteDirectory(directory.toFile)
+    }
+  }
+
+  it("keeps distinct DBSCAN observations at the same computed location") {
+    val points = spark
+      .range(4)
+      .selectExpr("id", "IF(id < 2, 0D, CAST(id AS DOUBLE)) AS x")
+      .checkpoint()
+    val rows = points
+      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2, false) AS result")
+      .select("result.isCore", "result.cluster")
+      .collect()
+    val (core, noise) = rows.partition(_.getBoolean(0))
+    assert(core.length == 2 && core.map(_.getLong(1)).distinct.length == 1)
+    assert(core.head.getLong(1) != -1L)
+    assert(noise.length == 2 && noise.forall(_.getLong(1) == -1L))
+  }
+
   it("test lof on a geography column") {
     // The geometry column stays next to its geography
     val geographies = getData
@@ -352,6 +404,27 @@ class GeoStatsSuite extends TestBaseScala {
       assert(expected.map(_.getSeq[Any](1).size).sum == 19)
       assert(neighbors(input).sameElements(expected))
     }
+  }
+
+  it(
+    "keeps coincident observations and saved neighbor fields when pruning distance-band output") {
+    val points = spark
+      .range(3)
+      .selectExpr(
+        "id",
+        "IF(id < 2, 10, 20) AS label",
+        "ST_Point(IF(id < 2, 0D, 1D), 0D) AS geom",
+        "named_struct('label', -1, 'geom', ST_Point(-1D, 0D)) AS attributes")
+      .checkpoint()
+    val result = points.selectExpr(
+      "array_sort(transform(ST_BinaryDistanceBandColumn(geom, 1D, true, false, false, attributes), w -> w.neighbor.label)) AS labels")
+    val labels = result.orderBy("labels").collect().map(_.getSeq[Int](0)).toSeq
+    assert(labels == Seq(Seq(10, 10), Seq(10, 20), Seq(10, 20)))
+    val outputs = result.queryExecution.executedPlan.collect {
+      case eval: EvalPhysicalFunctionExec =>
+        eval.output.size
+    }
+    assert(outputs == Seq(1))
   }
 
   it("test ST_BinaryDistanceBandColumn") {

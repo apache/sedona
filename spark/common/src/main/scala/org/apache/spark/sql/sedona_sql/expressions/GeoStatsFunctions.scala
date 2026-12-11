@@ -19,7 +19,7 @@
 package org.apache.spark.sql.sedona_sql.expressions
 
 import org.apache.sedona.core.utils.SedonaConf
-import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeightedDistanceBandColumn}
+import org.apache.sedona.stats.Weighting.addDistanceBandColumn
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocalWithNeighborField
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
@@ -30,7 +30,7 @@ import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
 
 private[apache] case class ST_DBSCAN(children: Seq[Expression])
-    extends DataframePhysicalFunction {
+    extends RowIdentityPhysicalFunction {
 
   override def projectableInputIndices: Set[Int] = Set(0)
 
@@ -43,9 +43,10 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
 
-  override def transformDataframe(
+  override protected def transformDataframe(
       dataframe: DataFrame,
-      resultAttrs: Seq[Attribute]): DataFrame = {
+      resultAttrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame = {
     require(
       !dataframe.columns.contains("__isCore"),
       "__isCore is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
@@ -53,7 +54,7 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       !dataframe.columns.contains("__cluster"),
       "__cluster is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
 
-    val ret = dbscan(
+    dbscan(
       dataframe,
       getScalarValue[Double](1, "epsilon"),
       getScalarValue[Int](2, "minPts"),
@@ -61,17 +62,17 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       SedonaConf.fromActiveSession().getDBSCANIncludeOutliers,
       getScalarValue[Boolean](3, "useSpheroid"),
       "__isCore",
-      "__cluster")
+      "__cluster",
+      requiredOutput)
       .withColumn(getResultName(resultAttrs), struct(col("__isCore"), col("__cluster")))
       .drop("__isCore", "__cluster")
-
-    ret
-
   }
 }
 
 private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
     extends DataframePhysicalFunction {
+
+  override def supportsColumnPruning: Boolean = true
 
   override def projectableInputIndices: Set[Int] = Set(0)
 
@@ -138,6 +139,8 @@ private[apache] object ST_GLocal {
 
 private[apache] case class ST_GLocal(children: Seq[Expression], neighborField: Option[String])
     extends NeighborFieldFunction {
+  override def supportsColumnPruning: Boolean = true
+
   def this(children: Seq[Expression]) = this(children, None)
 
   override def projectableInputIndices: Set[Int] = super.projectableInputIndices + 1
@@ -179,26 +182,34 @@ private[apache] case class ST_GLocal(children: Seq[Expression], neighborField: O
   }
 }
 
-private[apache] trait DistanceBandFunction extends NeighborFieldFunction {
-  protected final def withGeometryField(dataframe: DataFrame, index: Int)(
-      evaluate: (DataFrame, String, Seq[String]) => DataFrame): DataFrame = {
+private[apache] trait DistanceBandFunction
+    extends NeighborFieldFunction
+    with RowIdentityPhysicalFunction {
+  protected final def withGeometryField(
+      dataframe: DataFrame,
+      index: Int,
+      requiredOutput: Option[Seq[String]])(
+      evaluate: (DataFrame, String, Seq[String], Option[Seq[String]]) => DataFrame): DataFrame = {
     val attributes = getInputNames(index, "attributes")
     val source = geometryColumnName
     val field = neighborField.getOrElse(source)
     require(attributes.nonEmpty, "attributes must have at least one column")
     require(attributes.contains(field), "attributes must contain the geometry column")
-    if (source == field) evaluate(dataframe, source, attributes)
+    if (source == field) evaluate(dataframe, source, attributes, requiredOutput)
     else {
       // Weighting uses the same name to read the input and construct the neighbor. Expose the
       // computed geometry under that name for this call, preserving any existing column there.
       val names = dataframe.columns
       val resolver = dataframe.sparkSession.sessionState.conf.resolver
-      val renamed = names.map { name =>
+      def rename(name: String): String =
         if (name == source) field else if (resolver(name, field)) source else name
-      }
-      val result = evaluate(dataframe.toDF(renamed: _*), field, attributes)
-      // Weighting preserves the input columns in order and appends the weights.
-      result.toDF((names :+ result.columns.last): _*)
+      val result = evaluate(
+        dataframe.toDF(names.map(rename): _*),
+        field,
+        attributes,
+        requiredOutput.map(_.map(rename)))
+      val output = requiredOutput.getOrElse(names.toSeq)
+      result.toDF((output :+ result.columns.last): _*)
     }
   }
 }
@@ -224,17 +235,24 @@ private[apache] case class ST_BinaryDistanceBandColumn(
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
 
-  override def transformDataframe(dataframe: DataFrame, resultAttrs: Seq[Attribute]): DataFrame =
-    withGeometryField(dataframe, 5) { (input, geometry, attributeNames) =>
-      addBinaryDistanceBandColumn(
+  override protected def transformDataframe(
+      dataframe: DataFrame,
+      attrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame =
+    withGeometryField(dataframe, 5, requiredOutput) { (input, geometry, attributeNames, output) =>
+      addDistanceBandColumn(
         input,
         getScalarValue[Double](1, "threshold"),
+        binary = true,
+        alpha = -1.0,
         getScalarValue[Boolean](2, "includeZeroDistanceNeighbors"),
         getScalarValue[Boolean](3, "includeSelf"),
+        selfWeight = 1.0,
         geometry,
         getScalarValue[Boolean](4, "useSpheroid"),
         attributeNames,
-        getResultName(resultAttrs))
+        getResultName(attrs),
+        output)
     }
 }
 
@@ -267,11 +285,15 @@ private[apache] case class ST_WeightedDistanceBandColumn(
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
 
-  override def transformDataframe(dataframe: DataFrame, resultAttrs: Seq[Attribute]): DataFrame =
-    withGeometryField(dataframe, 7) { (input, geometry, attributeNames) =>
-      addWeightedDistanceBandColumn(
+  override protected def transformDataframe(
+      dataframe: DataFrame,
+      attrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame =
+    withGeometryField(dataframe, 7, requiredOutput) { (input, geometry, attributeNames, output) =>
+      addDistanceBandColumn(
         input,
         getScalarValue[Double](1, "threshold"),
+        binary = false,
         getScalarValue[Double](2, "alpha"),
         getScalarValue[Boolean](3, "includeZeroDistanceNeighbors"),
         getScalarValue[Boolean](4, "includeSelf"),
@@ -279,6 +301,7 @@ private[apache] case class ST_WeightedDistanceBandColumn(
         geometry,
         getScalarValue[Boolean](6, "useSpheroid"),
         attributeNames,
-        getResultName(resultAttrs))
+        getResultName(attrs),
+        output)
     }
 }
