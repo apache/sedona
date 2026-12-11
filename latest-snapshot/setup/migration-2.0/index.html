@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6081,6 +6080,22 @@ distance to every object of a searched partition for one query.</p>
 <li><strong><code>RS_SetBandNoDataValue(raster, band, NULL)</code></strong> now removes that band's no-data value from
   Spark SQL, as documented, and <code>RS_AsGeoTiff</code> no longer writes a no-data value of <code>0</code> for a
   raster that has none.</li>
+<li><strong><code>RS_ZonalStats</code>, <code>RS_ZonalStatsAll</code>, <code>RS_Value</code>, <code>RS_Values</code> and <code>RS_SetValues</code> move a
+  geometry into the CRS of a raster whose CRS has no EPSG code</strong>, such as a CRS that <code>RS_SetCRS</code>
+  set from a PROJ string. <code>RS_SRID</code> is 0 for such a raster, and these functions took that to
+  mean that the raster has no CRS: they returned <code>NULL</code> for a geometry inside the raster or
+  rejected it, and <code>RS_SetValues</code> returned a raster in EPSG:4326. They now treat it as any other
+  raster with a CRS. Three results change with that:<ul>
+<li>A geometry without an SRID is read as EPSG:4326 for such a raster, as it is for a raster
+  in an EPSG CRS. <code>RS_Value</code>, <code>RS_Values</code> and <code>RS_SetValues</code> used to take its coordinates as
+  they are. Give the geometry in EPSG:4326, or in any other CRS with its SRID set.</li>
+<li><code>RS_SetValues</code> returns a raster with the CRS of its input. For a raster without a CRS it
+  used to return a raster in EPSG:4326, and now returns a raster without a CRS.</li>
+<li>For a raster without a CRS, <code>RS_ZonalStats</code> and <code>RS_ZonalStatsAll</code> transform a zone whose
+  SRID is not 4326 to EPSG:4326, as the other three functions do. They used to take its
+  coordinates as they are.</li>
+</ul>
+</li>
 <li><strong>GeoPandas <code>set_crs</code></strong> defaults to <code>allow_override=False</code>, as GeoPandas does, so replacing an
   existing CRS needs <code>allow_override=True</code>.</li>
 <li><strong>GeoPandas <code>fillna</code></strong> validates a replacement Series' index when Spark evaluates the result,
@@ -6111,7 +6126,7 @@ distance to every object of a searched partition for one query.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 00:11:40 UTC">December 11, 2026 00:11:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 08:28:33 UTC">December 11, 2026 08:28:33</span>
   </span>
 
     
