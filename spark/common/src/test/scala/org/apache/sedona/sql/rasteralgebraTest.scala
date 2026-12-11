@@ -537,10 +537,37 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assert(result.contains("+proj="))
     }
 
-    it("Passed RS_CRS returns null for raster without CRS") {
-      val result =
-        sparkSession.sql("select RS_CRS(RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1))").first().get(0)
-      assert(result == null)
+    it("Passed RS_CRS returns '0' for raster without CRS") {
+      val row = sparkSession
+        .sql("""
+          |SELECT RS_CRS(rast), RS_CRS(rast, 'wkt1'), RS_CRS(rast, 'proj')
+          |FROM (SELECT RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1) AS rast)
+          |""".stripMargin)
+        .first()
+      assert(row.toSeq == Seq("0", "0", "0"))
+    }
+
+    it("Passed RS_SetCRS with '0' leaves a raster without a CRS") {
+      val row = sparkSession
+        .sql("""
+          |SELECT RS_SRID(rast), RS_CRS(rast)
+          |FROM (SELECT RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1, -1, 0, 0, 4326), '0') AS rast)
+          |""".stripMargin)
+        .first()
+      assert(row.getInt(0) == 0)
+      assert(row.getString(1) == "0")
+    }
+
+    it("Passed RS_SetCRS with the RS_CRS of a raster without a CRS keeps the row") {
+      val df = sparkSession.sql("""
+          |SELECT RS_SetCRS(a, RS_CRS(b)) AS rast
+          |FROM (SELECT RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1, -1, 0, 0, 4326) AS a,
+          |             RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1) AS b)
+          |""".stripMargin)
+      val row = df.selectExpr("rast IS NOT NULL", "RS_CRS(rast)", "RS_Width(rast)").first()
+      assert(row.getBoolean(0))
+      assert(row.getString(1) == "0")
+      assert(row.getInt(2) == 10)
     }
 
     it("Passed RS_SetGeoReference should handle null values") {
@@ -2046,7 +2073,7 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
         changed.selectExpr("RS_SummaryStats(changed, 'sum')").first().getDouble(0) == 3000 * 7)
       val crs = changed.selectExpr("RS_SRID(changed)", "RS_CRS(changed)").first()
       assert(crs.getInt(0) == 0)
-      assert(crs.isNullAt(1))
+      assert(crs.getString(1) == "0")
     }
 
     it("Passed RS_ZonalStats") {

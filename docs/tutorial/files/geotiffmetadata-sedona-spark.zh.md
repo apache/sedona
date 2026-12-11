@@ -90,7 +90,7 @@ df = sedona.read.format("geotiff.metadata").load("/path/to/image.tiff")
 | `height` | Int | 图像高度（像素） |
 | `numBands` | Int | 波段数 |
 | `srid` | Int | EPSG 编号（未知时为 0） |
-| `crs` | String | 以 WKT 表示的坐标参考系 |
+| `crs` | String | 以 WKT 表示的坐标参考系；文件没有坐标参考系时为 `'0'`，与 [RS_CRS](../../api/sql/Raster-Operators/RS_CRS.md) 对没有坐标参考系的栅格的返回值相同 |
 | `geoTransform` | Struct | 仿射变换参数 |
 | `cornerCoordinates` | Struct | 边界框 |
 | `bands` | Array[Struct] | 每个波段的元数据 |

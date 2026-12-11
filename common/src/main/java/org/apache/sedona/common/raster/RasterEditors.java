@@ -121,13 +121,17 @@ public class RasterEditors {
 
   /**
    * Sets the CRS of a raster using a CRS string. Accepts EPSG codes (e.g. "EPSG:4326"), WKT1, WKT2,
-   * PROJ strings, and PROJJSON.
+   * PROJ strings, and PROJJSON. '0', which RS_CRS returns for a raster without a CRS, leaves the
+   * raster without one, as {@link #setSrid} does with 0.
    *
    * @param raster The input raster.
    * @param crsString The CRS definition string.
    * @return The raster with the new CRS.
    */
   public static GridCoverage2D setCrs(GridCoverage2D raster, String crsString) {
+    if (crsString != null && RasterUtils.NO_CRS.equals(crsString.trim())) {
+      return setSrid(raster, 0);
+    }
     CoordinateReferenceSystem crs = parseCrsString(crsString);
     return replaceCrs(raster, crs);
   }

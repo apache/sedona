@@ -31,7 +31,6 @@ import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.coverage.grid.GridEnvelope2D;
-import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
 import org.geotools.referencing.wkt.Formattable;
 import org.locationtech.jts.geom.Coordinate;
@@ -43,12 +42,9 @@ public class RasterAccessors {
 
   public static int srid(GridCoverage2D raster) throws FactoryException {
     CoordinateReferenceSystem crs = raster.getCoordinateReferenceSystem();
-    if (crs instanceof DefaultEngineeringCRS) {
-      // GeoTools defaults to internal non-standard epsg codes, like 404000, if crs is missing.
-      // We need to check for this case and return 0 instead.
-      if (((DefaultEngineeringCRS) crs).isWildcard()) {
-        return 0;
-      }
+    if (!RasterUtils.hasCRS(crs)) {
+      // GeoTools gives a raster without a CRS a wildcard CRS with a code of its own, like 404000.
+      return 0;
     }
     Set<ReferenceIdentifier> crsIds = crs.getIdentifiers();
     if (crsIds.isEmpty()) {
@@ -379,7 +375,7 @@ public class RasterAccessors {
    *
    * @param raster The input raster.
    * @param format The desired output format: "projjson", "wkt2", "wkt1", or "proj".
-   * @return The CRS definition string in the requested format, or null if no CRS is set.
+   * @return The CRS definition string in the requested format, or '0' if the raster has no CRS.
    */
   public static String crs(GridCoverage2D raster, String format) {
     String fmt;
@@ -389,10 +385,9 @@ public class RasterAccessors {
       fmt = format.toLowerCase(Locale.ROOT).trim();
     }
     CoordinateReferenceSystem crsDef = raster.getCoordinateReferenceSystem();
-    if (crsDef instanceof DefaultEngineeringCRS) {
-      if (((DefaultEngineeringCRS) crsDef).isWildcard()) {
-        return null;
-      }
+    if (!RasterUtils.hasCRS(crsDef)) {
+      // Not null: a null would take the raster with it in RS_SetCRS(a, RS_CRS(b)).
+      return RasterUtils.NO_CRS;
     }
 
     // Get WKT1 representation from GeoTools (native, no conversion needed)

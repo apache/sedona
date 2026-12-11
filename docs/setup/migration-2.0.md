@@ -255,6 +255,15 @@ The same change reaches the other APIs:
     * For a raster without a CRS, `RS_ZonalStats` and `RS_ZonalStatsAll` transform a zone whose
       SRID is not 4326 to EPSG:4326, as the other three functions do. They used to take its
       coordinates as they are.
+* **`RS_CRS` returns `'0'` for a raster without a CRS**, in every format. It used to return
+  `NULL`, which took the row with it in `RS_SetCRS(a, RS_CRS(b))`.
+    * Test for a raster without a CRS with `RS_CRS(rast) = '0'` in place of
+      `RS_CRS(rast) IS NULL`.
+    * `RS_SetCRS(rast, '0')` removes the CRS of a raster, as `RS_SetSRID(rast, 0)` does. It used
+      to raise an error.
+    * The `crs` column of the `geotiff.metadata` and `netcdf.metadata` readers is `'0'` where it
+      was `NULL`: for a file without a CRS, and for a NetCDF file whose grid mapping is not
+      translated.
 * **GeoPandas `set_crs`** defaults to `allow_override=False`, as GeoPandas does, so replacing an
   existing CRS needs `allow_override=True`.
 * **GeoPandas `fillna`** validates a replacement Series' index when Spark evaluates the result,

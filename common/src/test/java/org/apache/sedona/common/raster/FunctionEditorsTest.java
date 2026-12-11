@@ -217,7 +217,7 @@ public class FunctionEditorsTest extends RasterTestBase {
     double[] values = MapAlgebra.bandAsArray(result, 1);
     assertEquals(3000, Arrays.stream(values).filter(value -> value == -7).count());
     assertEquals(0, RasterAccessors.srid(result));
-    assertNull(RasterAccessors.crs(result));
+    assertEquals("0", RasterAccessors.crs(result));
   }
 
   @Test
