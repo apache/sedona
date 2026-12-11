@@ -127,6 +127,7 @@ nav:
               - Geometry Functions: api/flink/Geometry-Functions.md
               - Box2D Functions: api/flink/box2d/Box2D-Functions.md
               - Geography Functions: api/flink/Geography-Functions.md
+              - Box3D Functions: api/flink/box3d/Box3D-Functions.md
       - Release notes: setup/release-notes.md
 
   - SedonaSnow:
