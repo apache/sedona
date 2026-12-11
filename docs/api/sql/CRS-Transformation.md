@@ -448,9 +448,9 @@ A few projections return infinite or `NaN` coordinates for some points without r
 
 ## Longitudes Past ±180°
 
-Since Sedona 1.9.0, `ST_Transform` follows PROJ and wraps longitudes into the range -180 to 180. For example, the Web Mercator (EPSG:3857) point `POINT (20037600 0)` is a little east of the 180° meridian. Sedona 1.9.0 and later, and PROJ, transform it to longitude -179.9992. Sedona 1.7 (GeoTools) gave 180.0008.
+Since Sedona 1.9.0, `ST_Transform` follows PROJ and wraps longitudes into the range -180 to 180. For example, the Web Mercator (EPSG:3857) point `POINT (20037600 0)` is a little east of the 180° meridian. Sedona 1.9.0 and later, and PROJ, transform it to longitude -179.9992. Sedona 1.7 (GeoTools) gave 180.0008. The wrap also occurs in the other direction. Longitude 181 in EPSG:4326 transforms to x = -19926188.85 in EPSG:3857, near the west edge of the map.
 
-Because of this, a geometry that crosses the 180° meridian can break. For example, a buffer that you make in EPSG:3857 around a point near 180° and transform back to EPSG:4326 becomes a polygon almost 360° wide. It does not contain its own center point:
+Because of this, a geometry that crosses the 180° meridian (the antimeridian) can break. For example, a buffer that you make in EPSG:3857 around a point near 180° and transform back to EPSG:4326 becomes a polygon almost 360° wide. It does not contain its own center point:
 
 ```sql
 -- 50 km buffer around (179.9, -16.5)
@@ -473,7 +473,7 @@ SELECT ST_Transform(
 -- Longitudes from 179.45 to 180.35
 ```
 
-You can also use `+over` in the target CRS. A PROJ string has no EPSG code, so the result has SRID 0. When you transform this result again, give the same PROJ string as the source CRS. If you leave out the source CRS, `ST_Transform` raises an error because the geometry has no SRID. If you give `EPSG:3857` as the source CRS, the longitudes are wrapped again.
+You can also use `+over` in the target CRS. Then longitude 181 transforms to x = 20148827.83, past the east edge of the map. A PROJ string has no EPSG code, so the result has SRID 0. When you transform this result again, give the same PROJ string as the source CRS. If you leave out the source CRS, `ST_Transform` raises an error because the geometry has no SRID. If you give `EPSG:3857` as the source CRS, the longitudes are wrapped again.
 
 ## Coordinate Order
 
