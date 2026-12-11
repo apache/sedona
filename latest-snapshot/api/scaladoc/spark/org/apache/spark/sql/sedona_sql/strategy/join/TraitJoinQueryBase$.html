@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase</title>
@@ -342,7 +341,123 @@
         <div id="allMembers">
         
 
-        
+        <div id="types" class="types members">
+              <h3>Type Members</h3>
+              <ol><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.After" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="AfterextendsRDD[Unit]"></a><a id="After:After"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$After.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">class</span>
+      </span>
+      <span class="symbol">
+        <a title="An RDD of nothing that comes after rdds." href="TraitJoinQueryBase$$After.html"><span class="name">After</span></a><span class="result"> extends <span class="extype" name="org.apache.spark.rdd.RDD">RDD</span>[<span class="extype" name="scala.Unit">Unit</span>]</span>
+      </span>
+      
+      <p class="shortcomment cmt">An RDD of nothing that comes after <code>rdds</code>.</p><div class="fullcomment"><div class="comment cmt"><p>An RDD of nothing that comes after <code>rdds</code>. A job on it has the shuffles done that they need,
+and reads none of their rows.
+</p></div></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="CRSOfAColumnextendsProductwithSerializable"></a><a id="CRSOfAColumn:CRSOfAColumn"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$CRSOfAColumn.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">case class</span>
+      </span>
+      <span class="symbol">
+        <a title="What the values of one input of a join on a raster predicate say of their CRS." href="TraitJoinQueryBase$$CRSOfAColumn.html"><span class="name">CRSOfAColumn</span></a><span class="params">(<span name="withACRS">withACRS: <span class="extype" name="scala.Boolean">Boolean</span></span>, <span name="withoutACRS">withoutACRS: <span class="extype" name="scala.Boolean">Boolean</span></span>, <span name="localCRSs">localCRSs: <span class="extype" name="scala.Predef.Set">Set</span>[<span class="extype" name="scala.Predef.String">String</span>]</span>)</span><span class="result"> extends <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">What the values of one input of a join on a raster predicate say of their CRS.</p><div class="fullcomment"><div class="comment cmt"><p>What the values of one input of a join on a raster predicate say of their CRS. Nulls say
+nothing.
+</p></div><dl class="paramcmts block"><dt class="param">withACRS</dt><dd class="cmt"><p>
+  some value is <a href="TraitJoinQueryBase$$CRSOnTheGlobe$.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOnTheGlobe">CRSOnTheGlobe</a></p></dd><dt class="param">withoutACRS</dt><dd class="cmt"><p>
+  some value is <a href="TraitJoinQueryBase$$NoCRS$.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.NoCRS">NoCRS</a></p></dd><dt class="param">localCRSs</dt><dd class="cmt"><p>
+  the definitions of the local CRSs that some raster is in, see
+  <span class="extype" name="RasterUtils.definitionOfLocalCRS">RasterUtils.definitionOfLocalCRS</span>. No more than two are kept: two are too many for a
+  join.</p></dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumnSoFar" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="CRSOfAColumnSoFarextendsAccumulatorV2[org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue,org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn]"></a><a id="CRSOfAColumnSoFar:CRSOfAColumnSoFar"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$CRSOfAColumnSoFar.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">class</span>
+      </span>
+      <span class="symbol">
+        <a title="CRSOfAColumn of an input that a join goes through anyway." href="TraitJoinQueryBase$$CRSOfAColumnSoFar.html"><span class="name">CRSOfAColumnSoFar</span></a><span class="result"> extends <span class="extype" name="org.apache.spark.util.AccumulatorV2">AccumulatorV2</span>[<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>, <a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a>]</span>
+      </span>
+      
+      <p class="shortcomment cmt"><a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a> of an input that a join goes through anyway.</p><div class="fullcomment"><div class="comment cmt"><p><a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a> of an input that a join goes through anyway. <code>add</code> is told of each value
+where the input is gone through, and <code>value</code> is read on the driver once it has been.
+</p></div></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue" visbl="pub" class="indented0 " data-isabs="true" fullComment="yes" group="Ungrouped">
+      <a id="CRSOfAValueextendsAnyRef"></a><a id="CRSOfAValue:CRSOfAValue"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$CRSOfAValue.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier">sealed </span>
+        <span class="kind">trait</span>
+      </span>
+      <span class="symbol">
+        <a title="What one value of an input of a join on a raster predicate says of its CRS." href="TraitJoinQueryBase$$CRSOfAValue.html"><span class="name">CRSOfAValue</span></a><span class="result"> extends <span class="extype" name="scala.AnyRef">AnyRef</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">What one value of an input of a join on a raster predicate says of its CRS.</p><div class="fullcomment"><div class="comment cmt"><p>What one value of an input of a join on a raster predicate says of its CRS. A value says one
+of three things, and the values of one join all say the same thing, see
+<a href="#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">checkCRSOfTheColumns</a>.
+</p></div></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CheckedAgainst" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="CheckedAgainstextendsorg.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;UnitwithSerializable"></a><a id="CheckedAgainst:CheckedAgainst"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$CheckedAgainst.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">class</span>
+      </span>
+      <span class="symbol">
+        <a title="Checks each value of an input against an input that has been gone through, see checkCRSOfTheColumns." href="TraitJoinQueryBase$$CheckedAgainst.html"><span class="name">CheckedAgainst</span></a><span class="result"> extends (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Checks each value of an input against an input that has been gone through, see
+<a href="#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">checkCRSOfTheColumns</a>.</p><div class="fullcomment"><div class="comment cmt"><p>Checks each value of an input against an input that has been gone through, see
+<a href="#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">checkCRSOfTheColumns</a>. A broadcast join has it told of each row it streams.
+</p></div></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.LocalCRS" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="LocalCRSextendsTraitJoinQueryBase.CRSOfAValuewithProductwithSerializable"></a><a id="LocalCRS:LocalCRS"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$LocalCRS.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">case class</span>
+      </span>
+      <span class="symbol">
+        <a title="A raster in this local CRS, see RasterUtils.isLocalCRS." href="TraitJoinQueryBase$$LocalCRS.html"><span class="name">LocalCRS</span></a><span class="params">(<span name="crs">crs: <span class="extype" name="org.geotools.api.referencing.crs.CoordinateReferenceSystem">CoordinateReferenceSystem</span></span>)</span><span class="result"> extends <a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A raster in this local CRS, see <span class="extype" name="RasterUtils.isLocalCRS">RasterUtils.isLocalCRS</span>.</p>
+    </li></ol>
+            </div>
 
         
 
@@ -413,6 +528,28 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>Any</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit"></a><a id="checkCRSOfTheColumns(CRSOfAColumn,CRSOfAColumn,Boolean):Unit"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">checkCRSOfTheColumns</span><span class="params">(<span name="one">one: <a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a></span>, <span name="other">other: <a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a></span>, <span name="everyValueNeedsACRS">everyValueNeedsACRS: <span class="extype" name="scala.Boolean">Boolean</span></span>)</span><span class="result">: <span class="extype" name="scala.Unit">Unit</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">The rule of a join on a raster predicate for its two columns.</p><div class="fullcomment"><div class="comment cmt"><p>The rule of a join on a raster predicate for its two columns. Its values are all of one kind:
+every value has a CRS, or none has, or every value is a raster in one and the same local CRS.</p><p>A value is compared with a value of its kind only, as the predicate says for a pair. So the
+index of the join holds the values by coordinates of one kind, and across two kinds it would
+keep some pairs and drop others by coordinates that do not belong together. The join fails
+for the two columns therefore, whichever of their pairs would have matched.</p><p>RS_DWithin measures in meters on the globe and needs a CRS with a place on it on every value.
+</p></div><dl class="attributes block"> <dt>Exceptions thrown</dt><dd><span class="cmt"><p><span class="extype" name="IllegalArgumentException"><code>IllegalArgumentException</code></span> 
+  if the two inputs cannot be joined</p></span></dd></dl></div>
     </li><li name="scala.AnyRef#clone" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="clone():Object"></a><a id="clone():AnyRef"></a>
       <span class="permalink">
@@ -439,6 +576,38 @@
                 <span class="name">@HotSpotIntrinsicCandidate</span><span class="args">()</span>
               
         </dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#crsOfAGeometry" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="crsOfAGeometry(geometry:org.locationtech.jts.geom.Geometry):org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue"></a><a id="crsOfAGeometry(Geometry):CRSOfAValue"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#crsOfAGeometry(geometry:org.locationtech.jts.geom.Geometry):org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">crsOfAGeometry</span><span class="params">(<span name="geometry">geometry: <span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span></span>)</span><span class="result">: <a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a></span>
+      </span>
+      
+      
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#crsOfARaster" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="crsOfARaster(raster:org.geotools.coverage.grid.GridCoverage2D):org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue"></a><a id="crsOfARaster(GridCoverage2D):CRSOfAValue"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#crsOfARaster(raster:org.geotools.coverage.grid.GridCoverage2D):org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">crsOfARaster</span><span class="params">(<span name="raster">raster: <span class="extype" name="org.geotools.coverage.grid.GridCoverage2D">GridCoverage2D</span></span>)</span><span class="result">: <a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a></span>
+      </span>
+      
+      
     </li><li name="scala.AnyRef#eq" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="eq(x$1:AnyRef):Boolean"></a><a id="eq(AnyRef):Boolean"></a>
       <span class="permalink">
@@ -545,6 +714,22 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>AnyRef</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#noValues" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="noValues:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn"></a><a id="noValues:CRSOfAColumn"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#noValues:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">noValues</span><span class="result">: <a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a></span>
+      </span>
+      
+      
     </li><li name="scala.AnyRef#notify" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="notify():Unit"></a>
       <span class="permalink">
@@ -655,10 +840,10 @@ the partitioned-RDD path where each row must carry a non-null geometry so the or
 <code>UnsafeRow</code> survives to outer-join output; spatial predicates against the empty geometry
 produce no matches, matching the legacy <code>GeometrySerializer.deserialize(null)</code> behaviour.
 </p></div></div>
-    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#shapeToWGS84Envelope" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
-      <a id="shapeToWGS84Envelope(shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,row:org.apache.spark.sql.catalyst.InternalRow):org.locationtech.jts.geom.Geometry"></a><a id="shapeToWGS84Envelope(Expression,InternalRow):Geometry"></a>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#shapeToWGS84Envelope" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="shapeToWGS84Envelope(shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,row:org.apache.spark.sql.catalyst.InternalRow,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.locationtech.jts.geom.Geometry"></a><a id="shapeToWGS84Envelope(Expression,InternalRow,(CRSOfAValue)⇒Unit):Geometry"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#shapeToWGS84Envelope(shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,row:org.apache.spark.sql.catalyst.InternalRow):org.locationtech.jts.geom.Geometry" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#shapeToWGS84Envelope(shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,row:org.apache.spark.sql.catalyst.InternalRow,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.locationtech.jts.geom.Geometry" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -667,10 +852,12 @@ produce no matches, matching the legacy <code>GeometrySerializer.deserialize(nul
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">shapeToWGS84Envelope</span><span class="params">(<span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="row">row: <span class="extype" name="org.apache.spark.sql.catalyst.InternalRow">InternalRow</span></span>)</span><span class="result">: <span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span></span>
+        <span class="name">shapeToWGS84Envelope</span><span class="params">(<span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="row">row: <span class="extype" name="org.apache.spark.sql.catalyst.InternalRow">InternalRow</span></span>, <span name="seen">seen: (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span> = <span class="symbol"><span class="name"><a href="#unseen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit">unseen</a></span></span></span>)</span><span class="result">: <span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span></span>
       </span>
       
-      <p class="shortcomment cmt">The raster payload format is unchanged; geometry inputs use their typed boundary.</p>
+      <p class="shortcomment cmt">The raster payload format is unchanged; geometry inputs use their typed boundary.</p><div class="fullcomment"><div class="comment cmt"><p>The raster payload format is unchanged; geometry inputs use their typed boundary. <code>seen</code> is
+told of a value that is not null what its CRS is.
+</p></div></div>
     </li><li name="scala.AnyRef#synchronized" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="synchronized[T0](x$1:=&gt;T0):T0"></a><a id="synchronized[T0](⇒T0):T0"></a>
       <span class="permalink">
@@ -703,6 +890,22 @@ produce no matches, matching the legacy <code>GeometrySerializer.deserialize(nul
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>AnyRef → Any</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#unseen" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="unseen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit"></a><a id="unseen:(CRSOfAValue)⇒Unit"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$.html#unseen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">unseen</span><span class="result">: (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">For a caller that does not ask what the CRS of the values is.</p>
     </li><li name="scala.AnyRef#wait" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="wait(x$1:Long,x$2:Int):Unit"></a><a id="wait(Long,Int):Unit"></a>
       <span class="permalink">
@@ -771,6 +974,38 @@ produce no matches, matching the legacy <code>GeometrySerializer.deserialize(nul
     </span>)</span>
               
         </dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOnTheGlobe" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="CRSOnTheGlobe"></a><a id="CRSOnTheGlobe:CRSOnTheGlobe"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$CRSOnTheGlobe$.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">object</span>
+      </span>
+      <span class="symbol">
+        <a title="A raster in a CRS that can be transformed to WGS84, or a geometry with an SRID." href="TraitJoinQueryBase$$CRSOnTheGlobe$.html"><span class="name">CRSOnTheGlobe</span></a><span class="result"> extends <a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A raster in a CRS that can be transformed to WGS84, or a geometry with an SRID.</p>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.NoCRS" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="NoCRS"></a><a id="NoCRS:NoCRS"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/TraitJoinQueryBase$$NoCRS$.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">object</span>
+      </span>
+      <span class="symbol">
+        <a title="A raster for which RasterUtils.hasCRS is false, or a geometry whose SRID is 0." href="TraitJoinQueryBase$$NoCRS$.html"><span class="name">NoCRS</span></a><span class="result"> extends <a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A raster for which <span class="extype" name="RasterUtils.hasCRS">RasterUtils.hasCRS</span> is false, or a geometry whose SRID is 0.</p>
     </li>
               </ol>
             </div>

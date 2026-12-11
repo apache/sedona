@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6166,6 +6165,30 @@ distance to every object of a searched partition for one query.</p>
   coordinates as they are.</li>
 </ul>
 </li>
+<li><strong>The raster predicates do not take a missing CRS for WGS84.</strong> This changes <code>RS_Intersects</code>,
+  <code>RS_Contains</code>, <code>RS_Within</code> and <code>RS_DWithin</code>, with a raster and a geometry and with two rasters.
+  A raster has no CRS when <code>RS_CRS(raster)</code> is <code>'0'</code>, and a geometry has none when its SRID is 0.<ul>
+<li><code>RS_Intersects</code>, <code>RS_Contains</code> and <code>RS_Within</code> compare two values without a CRS as they
+  are, as before. With a CRS on one side only they raise an error, where they took the
+  other side to be in WGS84. A raster whose CRS has no EPSG code has a CRS, so a geometry
+  without an SRID is not compared with it either.</li>
+<li><code>RS_DWithin</code> raises an error if either side has no CRS, also when neither has, because
+  its distance is in meters on the globe. For a distance in the units of the coordinates,
+  use <code>ST_DWithin(RS_ConvexHull(raster), geom, distance)</code>.</li>
+<li>A join on one of these predicates raises the error for its two columns as a whole: every
+  value of both columns has a CRS, or none has, whichever pairs would have matched. The
+  join reads no input once more for it. A join that Spark runs by an equality condition
+  beside the predicate, which is the default for such a condition, does not check the two
+  columns: there the predicate raises the error for a pair with equal keys.</li>
+<li>A raster in a local CRS, such as one given as <code>LOCAL_CS[...]</code>, is compared with a raster
+  in the same local CRS only, and a join takes rasters that are all in the same one. It
+  was taken to be in WGS84 as well.</li>
+<li>To keep the old results, set the SRID of geometries in longitude and latitude with
+  <code>ST_SetSRID(geom, 4326)</code> and the CRS of such rasters with <code>RS_SetSRID(raster, 4326)</code>.</li>
+<li>The other functions that take a raster and a geometry, such as <code>RS_Value</code>,
+  <code>RS_ZonalStats</code> and <code>RS_Clip</code>, still take a missing CRS for WGS84.</li>
+</ul>
+</li>
 <li><strong><code>RS_CRS</code> returns <code>'0'</code> for a raster without a CRS</strong>, in every format. It used to return
   <code>NULL</code>, which took the row with it in <code>RS_SetCRS(a, RS_CRS(b))</code>.<ul>
 <li>Test for a raster without a CRS with <code>RS_CRS(rast) = '0'</code> in place of
@@ -6207,7 +6230,7 @@ distance to every object of a searched partition for one query.</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:31:30 UTC">December 11, 2026 18:31:30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 20:31:38 UTC">December 11, 2026 20:31:38</span>
   </span>
 
     

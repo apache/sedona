@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -7121,13 +7120,13 @@ scikit-learn 与 rasterio。该函数目前仍然可用，所以本教程照原�
 <p>栅格谓词既可用于 <code>WHERE</code> 子句，也可作为连接条件：</p>
 <div class="highlight"><pre><span></span><code><span class="c1">-- 范围查询：保留与 AOI 相交的 tile</span>
 <span class="k">SELECT</span><span class="w"> </span><span class="n">rast</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">rasterDf</span>
-<span class="k">WHERE</span><span class="w"> </span><span class="n">RS_Intersects</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="n">ST_GeomFromWKT</span><span class="p">(</span><span class="s1">'POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))'</span><span class="p">))</span>
+<span class="k">WHERE</span><span class="w"> </span><span class="n">RS_Intersects</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="n">ST_GeomFromWKT</span><span class="p">(</span><span class="s1">'POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))'</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">))</span>
 
 <span class="c1">-- 空间连接：把每个 tile 与覆盖到它的矢量要素配对</span>
 <span class="k">SELECT</span><span class="w"> </span><span class="n">r</span><span class="p">.</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="k">g</span><span class="p">.</span><span class="n">geom</span>
 <span class="k">FROM</span><span class="w"> </span><span class="n">rasterDf</span><span class="w"> </span><span class="n">r</span><span class="w"> </span><span class="k">JOIN</span><span class="w"> </span><span class="n">geomDf</span><span class="w"> </span><span class="k">g</span><span class="w"> </span><span class="k">ON</span><span class="w"> </span><span class="n">RS_Intersects</span><span class="p">(</span><span class="n">r</span><span class="p">.</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="k">g</span><span class="p">.</span><span class="n">geom</span><span class="p">)</span>
 </code></pre></div>
-<p><a href="../../api/sql/Raster-Predicates/RS_Intersects/"><code>RS_Intersects</code></a> 与其他 <a href="../../api/sql/Raster-Functions/#raster-predicates">栅格谓词</a> 都基于栅格的空间外包做判断。</p>
+<p><a href="../../api/sql/Raster-Predicates/RS_Intersects/"><code>RS_Intersects</code></a> 与其他 <a href="../../api/sql/Raster-Functions/#raster-predicates">栅格谓词</a> 都基于栅格的空间外包做判断。几何需要有 SRID 才能与带有 CRS 的栅格比较：没有 SRID 的几何不会被当作 WGS84，谓词会报错。</p>
 <h3 id="_11">分区统计<a class="headerlink" href="#_11" title="Permanent link">&para;</a></h3>
 <p>教程主线使用 <a href="../../api/sql/Raster-Band-Accessors/RS_ZonalStats/"><code>RS_ZonalStats(raster, zone, statType)</code></a> 配合 <code>'mean'</code>。同一函数还支持 <code>'sum'</code>、<code>'count'</code>、<code>'min'</code>、<code>'max'</code>、<code>'stddev'</code>。如需一次拿到所有标准统计量，使用 <a href="../../api/sql/Raster-Band-Accessors/RS_ZonalStatsAll/"><code>RS_ZonalStatsAll</code></a>，它对每个区域返回一个 struct，包含全部统计字段。</p>
 <h2 id="_12">可视化参考<a class="headerlink" href="#_12" title="Permanent link">&para;</a></h2>
@@ -7367,7 +7366,7 @@ scikit-learn 与 rasterio。该函数目前仍然可用，所以本教程照原�
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年8月30日 05:22:11 UTC">2026年8月30日 05:22:11</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月11日 20:31:38 UTC">2026年12月11日 20:31:38</span>
   </span>
 
     

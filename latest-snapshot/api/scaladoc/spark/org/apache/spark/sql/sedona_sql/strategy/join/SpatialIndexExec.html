@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.SpatialIndexExec</title>
@@ -513,6 +512,29 @@
                 <span class="name">@transient</span><span class="args">()</span>
               
         </dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="checkCRSOfTheColumns(leftShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry],rightShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]):Unit"></a><a id="checkCRSOfTheColumns(SpatialRDD[Geometry],SpatialRDD[Geometry]):Unit"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#checkCRSOfTheColumns(leftShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry],rightShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]):Unit" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">checkCRSOfTheColumns</span><span class="params">(<span name="leftShapes">leftShapes: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>, <span name="rightShapes">rightShapes: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>)</span><span class="result">: <span class="extype" name="scala.Unit">Unit</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Fails a join on a raster predicate whose two columns cannot be compared, see
+<a href="TraitJoinQueryBase$.html#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">TraitJoinQueryBase.checkCRSOfTheColumns</a>.</p><div class="fullcomment"><div class="comment cmt"><p>Fails a join on a raster predicate whose two columns cannot be compared, see
+<a href="TraitJoinQueryBase$.html#checkCRSOfTheColumns(one:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,other:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn,everyValueNeedsACRS:Boolean):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">TraitJoinQueryBase.checkCRSOfTheColumns</a>. The join calls it when its two inputs are ready
+to be shuffled into the partitions they are joined in.</p><p>No input is read once more for it. The shuffle goes through every value of both inputs, and
+the join needs it done anyway: it is done here, the values are counted in it, and the two
+columns are checked before a pair is compared. The join then reads what was shuffled.</p><p>Nothing is shuffled and nothing is checked where the input that sets the partitions is empty:
+such a join has no pair.
+</p></div><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.SpatialIndexExec#child" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="child:org.apache.spark.sql.execution.SparkPlan"></a><a id="child:SparkPlan"></a>
       <span class="permalink">
@@ -740,6 +762,46 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>TreeNode</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#countTheCRSOfTheInputs" visbl="prt" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="countTheCRSOfTheInputs(everyValueNeedsACRS:Boolean):(org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit,org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit)"></a><a id="countTheCRSOfTheInputs(Boolean):((CRSOfAValue)⇒Unit,(CRSOfAValue)⇒Unit)"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#countTheCRSOfTheInputs(everyValueNeedsACRS:Boolean):(org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit,org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit)" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">countTheCRSOfTheInputs</span><span class="params">(<span name="everyValueNeedsACRS">everyValueNeedsACRS: <span class="extype" name="scala.Boolean">Boolean</span></span>)</span><span class="result">: ((<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span>, (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span>)</span>
+      </span>
+      
+      <p class="shortcomment cmt">Has the values of the two inputs of a join on a raster predicate counted by their CRS where
+the join goes through them, for <a href="TraitJoinQueryBase.html#checkCRSOfTheColumns(leftShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry],rightShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">checkCRSOfTheColumns</a>.</p><div class="fullcomment"><div class="comment cmt"><p>Has the values of the two inputs of a join on a raster predicate counted by their CRS where
+the join goes through them, for <a href="TraitJoinQueryBase.html#checkCRSOfTheColumns(leftShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry],rightShapes:org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]):Unit" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#checkCRSOfTheColumns">checkCRSOfTheColumns</a>.
+</p></div><dl class="paramcmts block"><dt class="param">everyValueNeedsACRS</dt><dd class="cmt"><p>
+  whether the join is on RS_DWithin</p></dd><dt>returns</dt><dd class="cmt"><p>
+  what the left input and the right input are to tell of each of their values</p></dd></dl><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.SpatialIndexExec#crsOfItsValues" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="crsOfItsValues:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn"></a><a id="crsOfItsValues:CRSOfAColumn"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#crsOfItsValues:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">crsOfItsValues</span><span class="result">: <a href="TraitJoinQueryBase$$CRSOfAColumn.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAColumn">CRSOfAColumn</a></span>
+      </span>
+      
+      <p class="shortcomment cmt">What the values of this input say of their CRS, for a join on a raster predicate.</p><div class="fullcomment"><div class="comment cmt"><p>What the values of this input say of their CRS, for a join on a raster predicate. It is known
+once the index is built: the values are counted while they are put into it. The join checks
+it, see BroadcastIndexJoinExec.
+</p></div></div>
     </li><li name="org.apache.spark.sql.catalyst.plans.QueryPlan#deterministic" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="deterministic:Boolean"></a>
       <span class="permalink">
@@ -2612,9 +2674,9 @@ and per-row radius are carried alongside the original row in <code>userData</cod
 whose Geography is NULL or empty is left out: it matches nothing.
 </p></div><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toExpandedWGS84EnvelopeRDD" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="toExpandedWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]"></a><a id="toExpandedWGS84EnvelopeRDD(RDD[UnsafeRow],Expression,Expression):SpatialRDD[Geometry]"></a>
+      <a id="toExpandedWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]"></a><a id="toExpandedWGS84EnvelopeRDD(RDD[UnsafeRow],Expression,Expression,(CRSOfAValue)⇒Unit):SpatialRDD[Geometry]"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#toExpandedWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#toExpandedWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -2623,12 +2685,12 @@ whose Geography is NULL or empty is left out: it matches nothing.
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">toExpandedWGS84EnvelopeRDD</span><span class="params">(<span name="rdd">rdd: <span class="extype" name="org.apache.spark.rdd.RDD">RDD</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span>]</span>, <span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="boundRadius">boundRadius: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>)</span><span class="result">: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>
+        <span class="name">toExpandedWGS84EnvelopeRDD</span><span class="params">(<span name="rdd">rdd: <span class="extype" name="org.apache.spark.rdd.RDD">RDD</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span>]</span>, <span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="boundRadius">boundRadius: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="seen">seen: (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span> = <span class="symbol"><span class="name"><a href="TraitJoinQueryBase$.html">TraitJoinQueryBase.unseen</a></span></span></span>)</span><span class="result">: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>
       </span>
       
       <p class="shortcomment cmt">Raster variant of <a href="TraitJoinQueryBase.html#toExpandedEnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression,isGeography:Boolean):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toExpandedEnvelopeRDD">toExpandedEnvelopeRDD</a> for distance joins with raster predicates.</p><div class="fullcomment"><div class="comment cmt"><p>Raster variant of <a href="TraitJoinQueryBase.html#toExpandedEnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression,isGeography:Boolean):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toExpandedEnvelopeRDD">toExpandedEnvelopeRDD</a> for distance joins with raster predicates. Each
 row's shape (raster or geometry) is first projected to a WGS84 envelope (matching the
-non-distance raster path in <a href="TraitJoinQueryBase.html#toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toWGS84EnvelopeRDD">toWGS84EnvelopeRDD</a>) and then expanded by <code>boundRadius</code> meters
+non-distance raster path in <a href="TraitJoinQueryBase.html#toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toWGS84EnvelopeRDD">toWGS84EnvelopeRDD</a>) and then expanded by <code>boundRadius</code> meters
 using the Haversine polar-radius approximation — the same envelope expansion the
 <code>ST_DistanceSphere</code> distance-join uses. Treating <code>boundRadius</code> as meters everywhere (rather
 than the input CRS's native unit) keeps the coarse R-tree filter and the per-row <code>RS_DWithin</code>
@@ -2739,9 +2801,9 @@ emit the row. A row whose Geography is NULL or empty is left out: it matches not
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>TreeNode → AnyRef → Any</dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toWGS84EnvelopeRDD" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]"></a><a id="toWGS84EnvelopeRDD(RDD[UnsafeRow],Expression):SpatialRDD[Geometry]"></a>
+      <a id="toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]"></a><a id="toWGS84EnvelopeRDD(RDD[UnsafeRow],Expression,(CRSOfAValue)⇒Unit):SpatialRDD[Geometry]"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/SpatialIndexExec.html#toWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,seen:org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue=&gt;Unit):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -2750,7 +2812,7 @@ emit the row. A row whose Geography is NULL or empty is left out: it matches not
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">toWGS84EnvelopeRDD</span><span class="params">(<span name="rdd">rdd: <span class="extype" name="org.apache.spark.rdd.RDD">RDD</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span>]</span>, <span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>)</span><span class="result">: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>
+        <span class="name">toWGS84EnvelopeRDD</span><span class="params">(<span name="rdd">rdd: <span class="extype" name="org.apache.spark.rdd.RDD">RDD</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span>]</span>, <span name="shapeExpression">shapeExpression: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.Expression">Expression</span></span>, <span name="seen">seen: (<a href="TraitJoinQueryBase$$CRSOfAValue.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase.CRSOfAValue">CRSOfAValue</a>) ⇒ <span class="extype" name="scala.Unit">Unit</span> = <span class="symbol"><span class="name"><a href="TraitJoinQueryBase$.html">TraitJoinQueryBase.unseen</a></span></span></span>)</span><span class="result">: <a href="../../../../../sedona/core/spatialRDD/SpatialRDD.html" class="extype" name="org.apache.sedona.core.spatialRDD.SpatialRDD">SpatialRDD</a>[<span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span>]</span>
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
