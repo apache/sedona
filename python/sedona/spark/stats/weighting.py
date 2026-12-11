@@ -33,7 +33,6 @@ def _distance_band_on_connect(
     include_self: bool,
     self_weight: float,
     geometry: Optional[str],
-    use_spheroid: bool,
     saved_attributes: Optional[List[str]],
     result_name: str,
 ) -> DataFrame:
@@ -48,7 +47,6 @@ def _distance_band_on_connect(
             "includeSelf": include_self,
             "selfWeight": self_weight,
             "geometry": geometry,
-            "useSpheroid": use_spheroid,
             "savedAttributes": saved_attributes,
             "resultName": result_name,
         },
@@ -64,28 +62,30 @@ def add_distance_band_column(
     include_self: bool = False,
     self_weight: float = 1.0,
     geometry: Optional[str] = None,
-    use_spheroid: bool = False,
     saved_attributes: Optional[List[str]] = None,
     result_name: str = "weights",
 ) -> DataFrame:
     """Annotates a dataframe with a weights column containing the other records within the threshold and their weight.
 
-    The dataframe should contain at least one GeometryType column. Rows must be unique. If one
-    geometry column is present it will be used automatically. If two are present, the one named
-    'geometry' will be used. If more than one are present and neither is named 'geometry', the
-    column name must be provided. The new column is named by result_name, 'weights' by default.
+    The dataframe should contain at least one geometry or geography column. Rows must be unique.
+    If one such column is present it will be used automatically. If two are present, the one
+    named 'geometry' will be used. If more than one are present and neither is named 'geometry',
+    the column name must be provided. The new column is named by result_name, 'weights' by default.
+
+    Geometries are measured by their distance in the plane, in the units of the coordinates.
+    Geographies are measured by their distance on the sphere, in meters. Their neighbors are found
+    by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.
 
     Args:
-        dataframe: DataFrame with geometry column
-        threshold: Distance threshold for considering neighbors
+        dataframe: DataFrame with a geometry or geography column
+        threshold: Distance threshold for considering neighbors, in meters for a geography column
         binary: whether to use binary weights or inverse distance weights for neighbors (dist^alpha)
         alpha: alpha to use for inverse distance weights ignored when binary is true
         include_zero_distance_neighbors: whether to include neighbors that are 0 distance. If 0 distance neighbors are
             included, binary is false, and alpha is negative, their weight is infinite (division by zero)
         include_self: whether to include self in the list of neighbors
         self_weight: the value to use for the self weight
-        geometry: name of the geometry column
-        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false
+        geometry: name of the geometry or geography column
         saved_attributes: the attributes to save in the neighbor column. Default is all columns.
         result_name: the name of the resulting column. Default is 'weights'.
 
@@ -103,7 +103,6 @@ def add_distance_band_column(
             include_self,
             float(self_weight),
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         )
@@ -119,7 +118,6 @@ def add_distance_band_column(
             include_self,
             float(self_weight),
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         ),
@@ -133,24 +131,22 @@ def add_binary_distance_band_column(
     include_zero_distance_neighbors: bool = True,
     include_self: bool = False,
     geometry: Optional[str] = None,
-    use_spheroid: bool = False,
     saved_attributes: Optional[List[str]] = None,
     result_name: str = "weights",
 ) -> DataFrame:
     """Annotates a dataframe with a weights column containing the other records within the threshold and their weight.
 
-    Weights will always be 1.0. The dataframe should contain at least one GeometryType column. Rows must be unique. If
-    one geometry column is present it will be used automatically. If two are present, the one named 'geometry' will be
-    used. If more than one are present and neither is named 'geometry', the column name must be provided. The new column
-    is named by result_name, 'weights' by default.
+    Weights will always be 1.0. The dataframe should contain at least one geometry or geography column, measured as in
+    add_distance_band_column. Rows must be unique. If one such column is present it will be used automatically. If two
+    are present, the one named 'geometry' will be used. If more than one are present and neither is named 'geometry',
+    the column name must be provided. The new column is named by result_name, 'weights' by default.
 
     Args:
-        dataframe: DataFrame with geometry column
-        threshold: Distance threshold for considering neighbors
+        dataframe: DataFrame with a geometry or geography column
+        threshold: Distance threshold for considering neighbors, in meters for a geography column
         include_zero_distance_neighbors: whether to include neighbors that are 0 distance. Default is True
         include_self: whether to include self in the list of neighbors
-        geometry: name of the geometry column
-        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false
+        geometry: name of the geometry or geography column
         saved_attributes: the attributes to save in the neighbor column. Default is all columns.
         result_name: the name of the resulting column. Default is 'weights'.
 
@@ -169,7 +165,6 @@ def add_binary_distance_band_column(
             include_self,
             float(1.0),
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         )
@@ -186,7 +181,6 @@ def add_binary_distance_band_column(
             include_self,
             float(1.0),
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         ),
@@ -202,28 +196,26 @@ def add_weighted_distance_band_column(
     include_self: bool = False,
     self_weight: float = 1.0,
     geometry: Optional[str] = None,
-    use_spheroid: bool = False,
     saved_attributes: Optional[List[str]] = None,
     result_name: str = "weights",
 ) -> DataFrame:
     """Annotates a dataframe with a weights column containing the other records within the threshold and their weight.
 
-    Weights will be distance^alpha. The dataframe should contain at least one GeometryType column. Rows must be unique. If
-    one geometry column is present it will be used automatically. If two are present, the one named 'geometry' will be
-    used. If more than one are present and neither is named 'geometry', the column name must be provided. The new column
-    is named by result_name, 'weights' by default.
+    Weights will be distance^alpha. The dataframe should contain at least one geometry or geography column, measured as
+    in add_distance_band_column. Rows must be unique. If one such column is present it will be used automatically. If
+    two are present, the one named 'geometry' will be used. If more than one are present and neither is named
+    'geometry', the column name must be provided. The new column is named by result_name, 'weights' by default.
 
     Args:
-        dataframe: DataFrame with geometry column
-        threshold: Distance threshold for considering neighbors
+        dataframe: DataFrame with a geometry or geography column
+        threshold: Distance threshold for considering neighbors, in meters for a geography column
         alpha: exponent of the distance weights, computed as dist^alpha. Use a negative value, such as -1.0, for
             inverse distance weights
         include_zero_distance_neighbors: whether to include neighbors that are 0 distance. Default is True. With a
             negative alpha, their weight is infinite (division by zero)
         include_self: whether to include self in the list of neighbors
         self_weight: the value to use for the self weight. Default is 1.0
-        geometry: name of the geometry column
-        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false
+        geometry: name of the geometry or geography column
         saved_attributes: the attributes to save in the neighbor column. Default is all columns.
         result_name: the name of the resulting column. Default is 'weights'.
 
@@ -242,7 +234,6 @@ def add_weighted_distance_band_column(
             include_self,
             self_weight,
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         )
@@ -259,7 +250,6 @@ def add_weighted_distance_band_column(
             include_self,
             self_weight,
             geometry,
-            use_spheroid,
             saved_attributes,
             result_name,
         ),

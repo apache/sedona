@@ -3101,18 +3101,19 @@ def ST_DBSCAN(
     geometry: ColumnOrName,
     epsilon: Union[ColumnOrName, float],
     min_pts: Union[ColumnOrName, int],
-    use_spheroid: Optional[Union[ColumnOrName, bool]] = False,
 ) -> Column:
-    """Perform DBSCAN clustering on the given geometry column.
+    """Perform DBSCAN clustering on the given geometry or geography column.
 
-    :param geometry: Geometry column or name.
+    Geometries are measured by their distance in the plane, in the units of the coordinates. Geographies are measured
+    by their distance on the sphere, in meters, and the whole table has to fit in memory.
+
+    :param geometry: Geometry or geography column or name.
     :type geometry: ColumnOrName
-    :param epsilon: Maximum distance between two points for them to be considered neighbors.
+    :param epsilon: Maximum distance between two points for them to be considered neighbors, in meters for a
+        geography column.
     :type epsilon: Union[ColumnOrName, float]
     :param min_pts: Minimum number of neighbors a point must have to form a cluster.
     :type min_pts: Union[ColumnOrName, int]
-    :param use_spheroid: Whether to use ST_DistanceSpheroid instead of ST_Distance as the distance metric. Default is False.
-    :type use_spheroid: Optional[Union[ColumnOrName, bool]], optional
     :return: Struct with the cluster the point belongs to and whether it is a core point.
     :rtype: Column
     """
@@ -3123,10 +3124,7 @@ def ST_DBSCAN(
     if isinstance(min_pts, int):
         min_pts = lit(min_pts)
 
-    if isinstance(use_spheroid, bool):
-        use_spheroid = lit(use_spheroid)
-
-    return _call_st_function("ST_DBSCAN", (geometry, epsilon, min_pts, use_spheroid))
+    return _call_st_function("ST_DBSCAN", (geometry, epsilon, min_pts))
 
 
 @validate_argument_types
@@ -3183,23 +3181,22 @@ def ST_BinaryDistanceBandColumn(
     threshold: ColumnOrName,
     include_zero_distance_neighbors: Union[ColumnOrName, bool] = True,
     include_self: Union[ColumnOrName, bool] = False,
-    use_spheroid: Union[ColumnOrName, bool] = False,
     attributes: ColumnOrName = None,
 ) -> Column:
     """Creates a weights column containing the other records within the threshold and their weight.
 
-    Weights will always be 1.0.
+    Weights will always be 1.0. Geometries are measured by their distance in the plane, in the units of the
+    coordinates. Geographies are measured by their distance on the sphere, in meters, and the whole table has to fit in
+    memory.
 
-    :param geometry: Geometry column or name.
+    :param geometry: Geometry or geography column or name.
     :type geometry: ColumnOrName
-    :param threshold: Distance threshold for considering neighbors.
+    :param threshold: Distance threshold for considering neighbors, in meters for a geography column.
     :type threshold: ColumnOrName
     :param include_zero_distance_neighbors: Whether to include neighbors that are 0 distance. Default is True.
     :type include_zero_distance_neighbors: Union[ColumnOrName, bool]
     :param include_self: Whether to include the record itself in its list of neighbors. Default is False.
     :type include_self: Union[ColumnOrName, bool]
-    :param use_spheroid: Whether to use a cartesian or spheroidal distance calculation. Default is False.
-    :type use_spheroid: Union[ColumnOrName, bool]
     :param attributes: Struct column of the attributes to save for each neighbor.
     :type attributes: ColumnOrName
     :return: Array of structs with each neighbor's attributes and its weight.
@@ -3211,9 +3208,6 @@ def ST_BinaryDistanceBandColumn(
     if isinstance(include_self, bool):
         include_self = lit(include_self)
 
-    if isinstance(use_spheroid, bool):
-        use_spheroid = lit(use_spheroid)
-
     return _call_st_function(
         "ST_BinaryDistanceBandColumn",
         (
@@ -3221,7 +3215,6 @@ def ST_BinaryDistanceBandColumn(
             threshold,
             include_zero_distance_neighbors,
             include_self,
-            use_spheroid,
             attributes,
         ),
     )
@@ -3235,21 +3228,21 @@ def ST_WeightedDistanceBandColumn(
     include_zero_distance_neighbors: Union[ColumnOrName, bool] = True,
     include_self: Union[ColumnOrName, bool] = False,
     self_weight: Union[ColumnOrName, float] = 1.0,
-    use_spheroid: Union[ColumnOrName, bool] = False,
     attributes: ColumnOrName = None,
 ) -> Column:
     """Creates a weights column containing the other records within the threshold and their weight.
 
-    Weights will be distance^alpha.
+    Weights will be distance^alpha. Geometries are measured by their distance in the plane, in the units of the
+    coordinates. Geographies are measured by their distance on the sphere, in meters, and the whole table has to fit in
+    memory.
 
-    :param geometry: name of the geometry column
-    :param threshold: Distance threshold for considering neighbors
+    :param geometry: name of the geometry or geography column
+    :param threshold: Distance threshold for considering neighbors, in meters for a geography column
     :param alpha: alpha to use for inverse distance weights. Computation is dist^alpha. Default is -1.0
     :param include_zero_distance_neighbors: whether to include neighbors that are 0 distance. If 0 distance neighbors are
         included, values are infinity as per the floating point spec (divide by 0)
     :param include_self: whether to include self in the list of neighbors
     :param self_weight: the value to use for the self weight. Default is 1.0
-    :param use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false
     :param attributes: the attributes to save in the neighbor column.
 
     """
@@ -3265,9 +3258,6 @@ def ST_WeightedDistanceBandColumn(
     if isinstance(self_weight, float):
         self_weight = lit(self_weight)
 
-    if isinstance(use_spheroid, bool):
-        use_spheroid = lit(use_spheroid)
-
     return _call_st_function(
         "ST_WeightedDistanceBandColumn",
         (
@@ -3277,7 +3267,6 @@ def ST_WeightedDistanceBandColumn(
             include_zero_distance_neighbors,
             include_self,
             self_weight,
-            use_spheroid,
             attributes,
         ),
     )
