@@ -226,10 +226,15 @@ private[apache] case class ST_BinaryDistanceBandColumn(
 
   override def dataType: DataType = ArrayType(
     StructType(
-      Seq(StructField("neighbor", children(5).dataType), StructField("value", DoubleType))))
+      Seq(StructField("neighbor", children(4).dataType), StructField("value", DoubleType))))
 
   override def inputTypes: Seq[AbstractDataType] =
-    Seq(GeometryUDT(), DoubleType, BooleanType, BooleanType, BooleanType, children(5).dataType)
+    Seq(
+      TypeCollection(GeometryUDT(), GeographyUDT()),
+      DoubleType,
+      BooleanType,
+      BooleanType,
+      children(4).dataType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
@@ -238,7 +243,7 @@ private[apache] case class ST_BinaryDistanceBandColumn(
       dataframe: DataFrame,
       attrs: Seq[Attribute],
       requiredOutput: Option[Seq[String]]): DataFrame =
-    withGeometryField(dataframe, 5, requiredOutput) { (input, geometry, attributeNames, output) =>
+    withGeometryField(dataframe, 4, requiredOutput) { (input, geometry, attributeNames, output) =>
       addDistanceBandColumn(
         input,
         getScalarValue[Double](1, "threshold"),
@@ -248,7 +253,6 @@ private[apache] case class ST_BinaryDistanceBandColumn(
         getScalarValue[Boolean](3, "includeSelf"),
         selfWeight = 1.0,
         geometry,
-        getScalarValue[Boolean](4, "useSpheroid"),
         attributeNames,
         getResultName(attrs),
         output)
@@ -268,18 +272,17 @@ private[apache] case class ST_WeightedDistanceBandColumn(
 
   override def dataType: DataType = ArrayType(
     StructType(
-      Seq(StructField("neighbor", children(7).dataType), StructField("value", DoubleType))))
+      Seq(StructField("neighbor", children(6).dataType), StructField("value", DoubleType))))
 
   override def inputTypes: Seq[AbstractDataType] =
     Seq(
-      GeometryUDT(),
+      TypeCollection(GeometryUDT(), GeographyUDT()),
       DoubleType,
       DoubleType,
       BooleanType,
       BooleanType,
       DoubleType,
-      BooleanType,
-      children(7).dataType)
+      children(6).dataType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
@@ -288,7 +291,7 @@ private[apache] case class ST_WeightedDistanceBandColumn(
       dataframe: DataFrame,
       attrs: Seq[Attribute],
       requiredOutput: Option[Seq[String]]): DataFrame =
-    withGeometryField(dataframe, 7, requiredOutput) { (input, geometry, attributeNames, output) =>
+    withGeometryField(dataframe, 6, requiredOutput) { (input, geometry, attributeNames, output) =>
       addDistanceBandColumn(
         input,
         getScalarValue[Double](1, "threshold"),
@@ -298,7 +301,6 @@ private[apache] case class ST_WeightedDistanceBandColumn(
         getScalarValue[Boolean](4, "includeSelf"),
         getScalarValue[Double](5, "selfWeight"),
         geometry,
-        getScalarValue[Boolean](6, "useSpheroid"),
         attributeNames,
         getResultName(attrs),
         output)

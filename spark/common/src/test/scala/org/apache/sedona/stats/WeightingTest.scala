@@ -189,6 +189,55 @@ class WeightingTest extends TestBaseScala {
         Weighting.addDistanceBandColumn(getData(), 2.0, geometry = "non_existent")
       }
     }
+
+    it("adds weights for geographies from their distance on the sphere") {
+      // Ids 1 to 4 lie on both sides of the antimeridian and ids 5 to 7 at 80 degrees north, each
+      // in a row. Distances in meters from the haversine formula with a radius of 6371008 m.
+      val geographies = sparkSession.sql("""
+        SELECT id, ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)) AS geog
+        FROM VALUES (1, 179.995D, 0D), (2, 179.998D, 0D), (3, -179.999D, 0D),
+          (4, -179.996D, 0D), (5, 10D, 80D), (6, 10.02D, 80D), (7, 10.04D, 80D), (8, 10D, 10D)
+          AS t(id, x, y)
+      """)
+      val (a, b) = (333.585199, 386.176411)
+      val expected = Map(
+        1 -> Map(2 -> a),
+        2 -> Map(1 -> a, 3 -> a),
+        3 -> Map(2 -> a, 4 -> a),
+        4 -> Map(3 -> a),
+        5 -> Map(6 -> b),
+        6 -> Map(5 -> b, 7 -> b),
+        7 -> Map(6 -> b),
+        8 -> Map.empty[Int, Double])
+
+      def neighbors(weighted: DataFrame): Map[Int, Map[Int, Double]] = {
+        // A distance join on geographies uses an index only as a broadcast join
+        assert(captureStdOut(weighted.explain()).contains("BroadcastIndexJoin"))
+        weighted
+          .select(
+            f.col("id"),
+            f.transform(f.col("weights"), w => f.struct(w("neighbor")("id"), w("value"))))
+          .collect()
+          .map(row =>
+            row.getInt(0) -> row.getSeq[Row](1).map(w => w.getInt(0) -> w.getDouble(1)).toMap)
+          .toMap
+      }
+
+      val inverse =
+        neighbors(Weighting.addWeightedDistanceBandColumn(geographies, 500.0, -1.0))
+      assert(inverse.keySet == expected.keySet)
+      for ((id, found) <- inverse) {
+        assert(found.keySet == expected(id).keySet, id)
+        for ((neighbor, value) <- found)
+          assert(math.abs(value * expected(id)(neighbor) - 1) < 1e-8, (id, neighbor, value))
+      }
+
+      val binary = neighbors(Weighting.addBinaryDistanceBandColumn(geographies, 500.0))
+      assert(binary.map { case (id, found) => id -> found.keySet } == expected.map {
+        case (id, distances) => id -> distances.keySet
+      })
+      assert(binary.values.flatMap(_.values).forall(_ == 1.0))
+    }
   }
 
   private def hasOptimizationTurnedOn(result: DataFrame) = {

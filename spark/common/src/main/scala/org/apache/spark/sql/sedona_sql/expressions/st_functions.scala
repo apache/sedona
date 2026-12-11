@@ -1181,14 +1181,12 @@ object st_functions {
       threshold: Column,
       includeZeroDistanceNeighbors: Column,
       includeSelf: Column,
-      useSpheroid: Column,
       attributes: Column): Column =
     wrapExpression[ST_BinaryDistanceBandColumn](
       geometry,
       threshold,
       includeZeroDistanceNeighbors,
       includeSelf,
-      useSpheroid,
       attributes)
 
   def ST_WeightedDistanceBandColumn(
@@ -1198,16 +1196,14 @@ object st_functions {
       includeZeroDistanceNeighbors: Column,
       includeSelf: Column,
       selfWeight: Column,
-      useSpheroid: Column,
       attributes: Column): Column =
-    wrapExpression[ST_BinaryDistanceBandColumn](
+    wrapExpression[ST_WeightedDistanceBandColumn](
       geometry,
       threshold,
       alpha,
       includeZeroDistanceNeighbors,
       includeSelf,
       selfWeight,
-      useSpheroid,
       attributes)
 
   def barrier(expression: Column, args: Column*): Column = {

@@ -360,7 +360,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
           "includeSelf" -> false,
           "selfWeight" -> 1.0,
           "geometry" -> null,
-          "useSpheroid" -> false,
           "savedAttributes" -> saved,
           "resultName" -> "weights")
         val viaHint = hinted(points, "distance_band", args)
@@ -373,7 +372,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
           false,
           1.0,
           null,
-          false,
           saved,
           "weights")
         assert(viaHint.schema == direct.schema)
@@ -430,7 +428,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
         "includeSelf" -> false,
         "selfWeight" -> 1.0,
         "geometry" -> null,
-        "useSpheroid" -> false,
         "savedAttributes" -> Seq("id", "value"),
         "resultName" -> "weights")
       val viaHint =
@@ -510,7 +507,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
         "includeSelf" -> false,
         "selfWeight" -> 1.0,
         "geometry" -> null,
-        "useSpheroid" -> false,
         "savedAttributes" -> Seq("id", "cluster"),
         "resultName" -> "weights")
       val weighted = hinted(clustered, "distance_band", args)
