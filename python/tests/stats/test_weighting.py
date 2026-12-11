@@ -68,7 +68,9 @@ class TestWeighting(TestBase):
             [(i, x, y) for i, (x, y) in points.items()], "id int, x double, y double"
         ).select(
             "id",
-            f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))").alias("geog"),
+            f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))").alias(
+                "geog"
+            ),
         )
         actual = {
             row.id: {w.neighbor.id: w.value for w in row.weights}
