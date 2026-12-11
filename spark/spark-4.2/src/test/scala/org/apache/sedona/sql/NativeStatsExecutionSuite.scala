@@ -23,6 +23,7 @@ import org.apache.sedona.spark.SedonaContext
 import org.apache.sedona.stats.clustering.DBSCAN
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor
 import org.apache.spark.sql.{DataFrame, SparkSession}
+import org.apache.spark.sql.sedona_sql.plans.logical.EvalPhysicalFunction
 import org.apache.spark.sql.types._
 import org.scalatest.{BeforeAndAfterAll, FunSuite}
 
@@ -51,6 +52,14 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     FROM VALUES (1, 0D), (2, 0.1D), (3, 10D), (4, 10.1D) AS t(id, x)
   """)
 
+  private def physicalInputSchema(result: DataFrame): StructType = {
+    val inputs = result.queryExecution.optimizedPlan.collect { case eval: EvalPhysicalFunction =>
+      eval.child.schema
+    }
+    assert(inputs.size == 1)
+    inputs.head
+  }
+
   test("DBSCAN restores native payloads after ID-only GraphFrames component computation") {
     val result = DBSCAN.dbscan(points, 0.2, 2, geometry = "geometry")
     val rows = result
@@ -76,12 +85,13 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
   }
 
   test("physical weighting results expose real native nested schemas and values") {
-    points.createOrReplaceTempView("native_stats_points")
+    points.checkpoint().createOrReplaceTempView("native_stats_points")
     Seq(
       "ST_BinaryDistanceBandColumn(geometry, 0.2D, true, false, false, struct(id, geometry, payload))",
       "ST_WeightedDistanceBandColumn(geometry, 0.2D, -1D, true, false, 1D, false, struct(id, geometry, payload))")
       .foreach { function =>
         val result = spark.sql(s"SELECT id, $function AS weights FROM native_stats_points")
+        assert(physicalInputSchema(result).fieldNames.toSeq == Seq("id", "geometry", "payload"))
         val neighbor = result
           .schema("weights")
           .dataType
@@ -138,8 +148,25 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
         .getDouble(0)
     val onTheSphere =
       lofOfPointTwo(points.selectExpr("id", "ST_GeomToGeography(geometry) AS geog"), "geog")
-    assert(math.abs(onTheSphere - 1.302791139998935) < 1e-9, onTheSphere)
-    assert(math.abs(lofOfPointTwo(points, "geometry") - 1.302791139998935) > 0.1)
+    val expected = 1.302791139998935
+    assert(math.abs(onTheSphere - expected) < 1e-9, onTheSphere)
+    assert(math.abs(lofOfPointTwo(points, "geometry") - expected) > 0.1)
+    val places = spark.sparkContext.getCheckpointDir.get + "/places"
+    points.selectExpr("*", "repeat('x', 8192) AS payload").write.parquet(places)
+    val sql = spark.read
+      .parquet(places)
+      .selectExpr(
+        "id",
+        "ST_LocalOutlierFactor(ST_GeomToGeography(ST_SetSRID(geometry, 4326)), 4) AS lof")
+    val input = physicalInputSchema(sql)
+    assert(input.length == 2, input.treeString)
+    assert(input("id").dataType == IntegerType)
+    assert(input.fields.count(_.dataType.isInstanceOf[GeographyType]) == 1)
+    val computed = sql
+      .collect()
+      .map(row => row.getInt(0) -> row.getDouble(1))
+      .toMap
+    assert(math.abs(computed(2) - expected) < 1e-9, computed(2))
   }
 
   test("LOF and its SQL physical function take a native geography") {
@@ -149,7 +176,12 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     val lofs = result.select("lof").collect().map(_.getDouble(0))
     assert(lofs.length == 4)
     assert(lofs.forall(lof => math.abs(lof - 1d) < 1e-9), lofs.mkString(", "))
-    val rows = geographies.selectExpr("id", "ST_LocalOutlierFactor(geog, 1) AS lof").collect()
+    val sql = geographies
+      .select("id", "geog")
+      .checkpoint()
+      .selectExpr("id", "ST_LocalOutlierFactor(geog, 1) AS lof")
+    assert(physicalInputSchema(sql).fieldNames.toSeq == Seq("id", "geog"))
+    val rows = sql.collect()
     assert(rows.length == 4)
     assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9), rows.mkString(", "))
   }

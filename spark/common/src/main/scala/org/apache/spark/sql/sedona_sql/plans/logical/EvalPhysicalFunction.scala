@@ -23,14 +23,21 @@ import org.apache.spark.sql.catalyst.expressions.AttributeSet
 import org.apache.spark.sql.catalyst.expressions.Expression
 import org.apache.spark.sql.catalyst.plans.logical.LogicalPlan
 import org.apache.spark.sql.catalyst.plans.logical.UnaryNode
+import org.apache.spark.sql.sedona_sql.expressions.RowIdentityPhysicalFunction
 
 case class EvalPhysicalFunction(
     function: Expression,
     resultAttrs: Seq[Attribute],
-    child: LogicalPlan)
+    child: LogicalPlan,
+    requiredChildOutput: Option[Seq[Attribute]] = None)
     extends UnaryNode {
 
-  override def output: Seq[Attribute] = child.output ++ resultAttrs
+  override def output: Seq[Attribute] = requiredChildOutput.getOrElse(child.output) ++ resultAttrs
+
+  override lazy val references: AttributeSet = function match {
+    case f: RowIdentityPhysicalFunction => child.outputSet ++ f.references
+    case _ => function.references
+  }
 
   override def producedAttributes: AttributeSet = AttributeSet(resultAttrs)
 

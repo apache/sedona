@@ -31,7 +31,7 @@ The function takes a geometry or a geography column:
 - Geometries are ranked and measured by their distance in the plane, in the units of the coordinates.
 - Geographies are ranked and measured by their distance on the sphere, in meters. Each row is matched with its nearest rows by a broadcast `ST_KNN` join of the table with itself, so the whole table has to fit in memory.
 
-The argument has to be a column. When the query computes the geometry or geography and uses it nowhere but in this function, Spark replaces the column with the expression that computes it, and the call raises an error. Select the column as well, as in the second example. To rank geometries in longitude and latitude on the sphere, add their geography as a column.
+The spatial argument can be a column or an expression computed from input columns. To rank longitude and latitude coordinates on the sphere, convert the geometry to a geography.
 
 ![ST_LocalOutlierFactor](../../../image/ST_LocalOutlierFactor/ST_LocalOutlierFactor.svg "ST_LocalOutlierFactor")
 
@@ -60,11 +60,15 @@ Output:
 1.0009256283408587
 ```
 
-SQL Example on the sphere, for points in longitude and latitude. The table `places` has an `id` and 12 points between 70 and 72 degrees north:
+For points in longitude and latitude, compute a geography and pass it to LOF. LOF receives only the observation ID and the computed geography. The table `places` has 12 points between 70 and 72 degrees north.
 
 ```sql
-SELECT id, geog, ST_LocalOutlierFactor(geog, 4) AS lof
-FROM (SELECT id, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog FROM places)
+WITH locations AS (
+  SELECT id, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog
+  FROM places
+)
+SELECT id, ST_LocalOutlierFactor(geog, 4) AS lof
+FROM locations
 ```
 
 Output, for the row at `POINT (3.879 70.074)`:

@@ -30,6 +30,13 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
 import scala.reflect.ClassTag
 
+object PhysicalFunction {
+
+  /** Native Spark wraps spatial columns to adapt their representation for Sedona expressions. */
+  def columnInput(input: Expression): Expression =
+    SpatialTypeSupport.unwrapGeographyInput(SpatialTypeSupport.unwrapGeometryInput(input))
+}
+
 /**
  * PhysicalFunctions are Functions that will be replaced with a Physical Node for their
  * evaluation.
@@ -52,9 +59,14 @@ trait PhysicalFunction
 
   protected final lazy val geometryColumnName = getInputName(0, "geometry")
 
+  /** Arguments that the executor reads from an input column and can evaluate in a projection. */
+  def projectableInputIndices: Set[Int] = Set.empty
+
+  /** The input row can be reduced to the function arguments and columns used above it. */
+  def supportsColumnPruning: Boolean = false
+
   protected def getInputName(i: Int, fieldName: String): String =
-    SpatialTypeSupport.unwrapGeographyInput(
-      SpatialTypeSupport.unwrapGeometryInput(children(i))) match {
+    PhysicalFunction.columnInput(children(i)) match {
       case ref: AttributeReference => ref.name
       case _ =>
         throw new IllegalArgumentException(
@@ -104,11 +116,30 @@ trait DataframePhysicalFunction extends PhysicalFunction {
 
   protected def transformDataframe(dataframe: DataFrame, resultAttrs: Seq[Attribute]): DataFrame
 
-  override def execute(plan: SparkPlan, resultAttrs: Seq[Attribute]): RDD[InternalRow] = {
-    val df = transformDataframe(
-      DataFrameShims.createDataFrame(sparkSession, plan.execute(), plan.schema),
-      resultAttrs)
-    df.queryExecution.toRdd
-  }
+  protected final def inputDataframe(plan: SparkPlan): DataFrame =
+    DataFrameShims.createDataFrame(sparkSession, plan.execute(), plan.schema)
 
+  override def execute(plan: SparkPlan, resultAttrs: Seq[Attribute]): RDD[InternalRow] =
+    transformDataframe(inputDataframe(plan), resultAttrs).queryExecution.toRdd
+}
+
+/** These functions need the entire input to hash each row before dropping unused columns. */
+private[apache] trait RowIdentityPhysicalFunction extends DataframePhysicalFunction {
+  protected def transformDataframe(
+      dataframe: DataFrame,
+      resultAttrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame
+
+  override protected final def transformDataframe(
+      dataframe: DataFrame,
+      resultAttrs: Seq[Attribute]): DataFrame = transformDataframe(dataframe, resultAttrs, None)
+
+  final def executeWithOutput(
+      plan: SparkPlan,
+      resultAttrs: Seq[Attribute],
+      requiredOutput: Seq[Attribute]): RDD[InternalRow] =
+    transformDataframe(
+      inputDataframe(plan),
+      resultAttrs,
+      Some(requiredOutput.map(_.name))).queryExecution.toRdd
 }

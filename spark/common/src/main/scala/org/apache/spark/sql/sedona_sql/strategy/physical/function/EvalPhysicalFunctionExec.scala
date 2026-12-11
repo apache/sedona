@@ -22,17 +22,22 @@ import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeSet}
 import org.apache.spark.sql.execution.{SparkPlan, UnaryExecNode}
-import org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction
+import org.apache.spark.sql.sedona_sql.expressions.{PhysicalFunction, RowIdentityPhysicalFunction}
 
 case class EvalPhysicalFunctionExec(
     function: PhysicalFunction,
     child: SparkPlan,
-    resultAttrs: Seq[Attribute])
+    resultAttrs: Seq[Attribute],
+    requiredChildOutput: Option[Seq[Attribute]] = None)
     extends UnaryExecNode {
 
-  override protected def doExecute(): RDD[InternalRow] = function.execute(child, resultAttrs)
+  override protected def doExecute(): RDD[InternalRow] = (function, requiredChildOutput) match {
+    case (f: RowIdentityPhysicalFunction, Some(output)) =>
+      f.executeWithOutput(child, resultAttrs, output)
+    case _ => function.execute(child, resultAttrs)
+  }
 
-  override def output: Seq[Attribute] = child.output ++ resultAttrs
+  override def output: Seq[Attribute] = requiredChildOutput.getOrElse(child.output) ++ resultAttrs
 
   override def producedAttributes: AttributeSet = AttributeSet(resultAttrs)
 

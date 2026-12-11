@@ -67,7 +67,28 @@ object DBSCAN {
       includeOutliers: Boolean = true,
       useSpheroid: Boolean = false,
       isCoreColumnName: String = "isCore",
-      clusterColumnName: String = "cluster"): DataFrame = {
+      clusterColumnName: String = "cluster"): DataFrame =
+    dbscan(
+      dataframe,
+      epsilon,
+      minPts,
+      geometry,
+      includeOutliers,
+      useSpheroid,
+      isCoreColumnName,
+      clusterColumnName,
+      None)
+
+  private[apache] def dbscan(
+      dataframe: DataFrame,
+      epsilon: Double,
+      minPts: Int,
+      geometry: String,
+      includeOutliers: Boolean,
+      useSpheroid: Boolean,
+      isCoreColumnName: String,
+      clusterColumnName: String,
+      requiredOutput: Option[Seq[String]]): DataFrame = {
 
     val geometryCol = geometry match {
       case null => getGeometryColumnName(dataframe.schema)
@@ -82,7 +103,20 @@ object DBSCAN {
     val hasIdColumn = dataframe.columns.contains("id")
     val originalDataframe =
       if (hasIdColumn) dataframe.withColumnRenamed("id", ID_COLUMN) else dataframe
-    val idDataframe = originalDataframe.withColumn("id", SpatialRowHash(originalDataframe.schema))
+    // The hash distinguishes coincident observations even when their identifying columns are
+    // absent from the SELECT list. Discard unused payload only after computing that hash.
+    val hashed = originalDataframe.withColumn("id", SpatialRowHash(originalDataframe.schema))
+    val retained = requiredOutput.map(_.map {
+      case "id" if hasIdColumn => ID_COLUMN
+      case name => name
+    } :+ "id")
+    def quoted(name: String): String = s"`${name.replace("`", "``")}`"
+    val idDataframe = retained.fold(hashed) { names =>
+      hashed.select((names :+ geometryCol).distinct.map(name => col(quoted(name))): _*)
+    }
+    val leftContents = retained.fold(struct("left.*")) { names =>
+      struct(names.map(name => col(s"left.${quoted(name)}")): _*)
+    }
 
     val isCorePointsDF = idDataframe
       .alias("left")
@@ -91,7 +125,7 @@ object DBSCAN {
         distanceFunction(col(s"left.$geometryCol"), col(s"right.$geometryCol")) <= epsilon)
       .groupBy(col(s"left.id"))
       .agg(
-        first(struct("left.*")).alias("leftContents"),
+        first(leftContents).alias("leftContents"),
         count(col(s"right.id")).alias("neighbors_count"),
         collect_list(col(s"right.id")).alias("neighbors"))
       .withColumn(isCoreColumnName, col("neighbors_count") >= lit(minPts))
@@ -135,7 +169,10 @@ object DBSCAN {
 
     val clusteredPointsDf = borderComponentsDF.union(connectedComponentsDF)
 
-    val outliersDf = idDataframe
+    val outputWithId = retained.fold(idDataframe) { names =>
+      idDataframe.select(names.map(name => col(quoted(name))): _*)
+    }
+    val outliersDf = outputWithId
       .join(clusteredPointsDf, Seq("id"), "left_anti")
       .withColumn(isCoreColumnName, lit(false))
       .withColumn("component", lit(-1))

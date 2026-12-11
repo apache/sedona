@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.sql
 
+import org.apache.commons.io.FileUtils
 import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeightedDistanceBandColumn}
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
@@ -27,6 +28,11 @@ import org.apache.spark.sql.execution.LogicalRDD
 import org.apache.spark.sql.functions.{col, expr, lit}
 import org.apache.spark.sql.types.LongType
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_DBSCAN, ST_LocalOutlierFactor}
+import org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec
+import org.apache.spark.sql.execution.FileSourceScanExec
+import org.apache.spark.sql.execution.datasources.v2.BatchScanExec
+
+import java.nio.file.Files
 
 class GeoStatsSuite extends TestBaseScala {
   private val spark = sparkSession
@@ -211,6 +217,93 @@ class GeoStatsSuite extends TestBaseScala {
         .count() == getData.count())
   }
 
+  it("computes LOF from a geometry projected by a subquery") {
+    val places =
+      spark.range(20).selectExpr("id", "CAST(id * id AS DOUBLE) AS x", "CAST(id AS DOUBLE) AS y")
+    places.createOrReplaceTempView("computed_geometry_places")
+
+    val actual = spark.sql("""
+        SELECT id, ST_LocalOutlierFactor(geom, 4) AS sql_result
+        FROM (SELECT id, ST_Point(x, y) AS geom FROM computed_geometry_places)
+      """)
+    val expected = localOutlierFactor(places.withColumn("geometry", expr("ST_Point(x, y)")), 4)
+    assert(actual.join(expected, "id").where("abs(sql_result - lof) < 1e-9").count() == 20)
+  }
+
+  it("computes DBSCAN clusters from projected and inline geometries") {
+    // Keep the input column name in the scan, where it can collide with the planner's alias.
+    val points = spark
+      .range(5)
+      .toDF("PhysicalFunctionInput0")
+      .checkpoint()
+      .selectExpr(
+        "PhysicalFunctionInput0 AS id",
+        "IF(PhysicalFunctionInput0 = 4, 100D, CAST(PhysicalFunctionInput0 AS DOUBLE)) AS x")
+    points.createOrReplaceTempView("computed_dbscan_points")
+
+    val projected = points
+      .withColumn("geom", expr("ST_Point(x, 0D)"))
+      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.1), lit(3), lit(false)).as("result"))
+    val inline = spark.sql("""
+        SELECT id, ST_DBSCAN(ST_Point(x, 0D), 1.1, 3, false) AS result
+        FROM computed_dbscan_points
+      """)
+    for (df <- Seq(projected, inline)) {
+      val rows = df.select("id", "result.isCore", "result.cluster").orderBy("id").collect()
+      assert(rows.map(_.getLong(0)).toSeq == (0L until 5L))
+      assert(rows.map(_.getBoolean(1)).toSeq == Seq(false, true, true, false, false))
+      val clusters = rows.map(_.getLong(2))
+      assert(clusters.take(4).distinct.length == 1 && clusters.head != -1L)
+      assert(clusters.last == -1L)
+    }
+  }
+
+  it("prunes unused Parquet columns before computing LOF") {
+    val directory = Files.createTempDirectory("geostats-column-pruning")
+    try {
+      val coordinates = Seq("id", "IF(id = 4, 100D, CAST(id AS DOUBLE)) AS x", "0D AS y")
+      val payload = (0 until 16).map(i => s"id + $i AS payload$i")
+      val path = directory.resolve("points").toString
+      spark.range(5).selectExpr((coordinates ++ payload): _*).write.parquet(path)
+
+      val result = spark.read
+        .parquet(path)
+        .selectExpr("id", "ST_LocalOutlierFactor(ST_Point(x, y), 2) AS score")
+        .where("score > 10")
+      assert(result.collect().map(_.getLong(0)).toSeq == Seq(4L))
+
+      val plan = result.queryExecution.executedPlan
+      val scans = plan.collect {
+        case scan: FileSourceScanExec => scan.requiredSchema.fieldNames.toSet
+        case scan: BatchScanExec => scan.scan.readSchema().fieldNames.toSet
+      }
+      val inputs = plan.collect { case eval: EvalPhysicalFunctionExec =>
+        eval.child.output.map(_.name)
+      }
+      assert(
+        scans == Seq(Set("id", "x", "y")),
+        s"Parquet reads $scans, GeoStats receives $inputs")
+      assert(inputs.map(_.size) == Seq(2) && inputs.head.contains("id"), inputs)
+    } finally {
+      FileUtils.deleteDirectory(directory.toFile)
+    }
+  }
+
+  it("keeps distinct DBSCAN observations at the same computed location") {
+    val points = spark
+      .range(4)
+      .selectExpr("id", "IF(id < 2, 0D, CAST(id AS DOUBLE)) AS x")
+      .checkpoint()
+    val rows = points
+      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2, false) AS result")
+      .select("result.isCore", "result.cluster")
+      .collect()
+    val (core, noise) = rows.partition(_.getBoolean(0))
+    assert(core.length == 2 && core.map(_.getLong(1)).distinct.length == 1)
+    assert(core.head.getLong(1) != -1L)
+    assert(noise.length == 2 && noise.forall(_.getLong(1) == -1L))
+  }
+
   it("test lof on a geography column") {
     // The geometry column stays next to its geography
     val geographies = getData
@@ -288,6 +381,62 @@ class GeoStatsSuite extends TestBaseScala {
     }
     assert(
       exception.getMessage == "requirement failed: __isCore is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
+  }
+
+  it("keeps the GLocal focal field name when Spark inlines its input column") {
+    val weights =
+      "array(named_struct('neighbor', named_struct('other', -1, 'x', id + 5), 'value', 1D))"
+    val source = spark.range(5).selectExpr("CAST(id AS INT) AS id", "99 AS x").checkpoint()
+    val input = source.selectExpr("id + 5 AS x", s"$weights AS weights")
+    def scores(df: DataFrame) =
+      df.selectExpr("ST_GLocal(x, weights, true).G").collect().map(_.getDouble(0)).sorted
+    assert(scores(input).sameElements(scores(input.checkpoint())))
+  }
+
+  it("keeps the distance-band geometry field name when Spark inlines a nested geometry") {
+    val source = spark
+      .range(5)
+      .selectExpr(
+        "id",
+        "ST_Point(CAST(id + 100 AS DOUBLE), 0D) AS geom",
+        "named_struct('geom', ST_Point(CAST(id AS DOUBLE), 0D)) AS payload")
+      .checkpoint()
+    val input = source.selectExpr("id", "payload.geom AS geom")
+    val materialized = input.checkpoint()
+    for (function <- Seq(
+        "ST_BinaryDistanceBandColumn(geom, 2D, true, true, false, struct(id, geom))",
+        "ST_WeightedDistanceBandColumn(geom, 2D, -1D, true, true, 1D, false, struct(id, geom))")) {
+      def neighbors(df: DataFrame) =
+        df.selectExpr(
+          "id",
+          s"array_sort(transform($function, w -> struct(w.neighbor.id AS nid, ST_X(w.neighbor.geom) AS x, w.value))) AS neighbors")
+          .collect()
+          .sortBy(_.getLong(0))
+      val expected = neighbors(materialized)
+      assert(expected.map(_.getSeq[Any](1).size).sum == 19)
+      assert(neighbors(input).sameElements(expected))
+    }
+  }
+
+  it(
+    "keeps coincident observations and saved neighbor fields when pruning distance-band output") {
+    val points = spark
+      .range(3)
+      .selectExpr(
+        "id",
+        "IF(id < 2, 10, 20) AS label",
+        "ST_Point(IF(id < 2, 0D, 1D), 0D) AS geom",
+        "named_struct('label', -1, 'geom', ST_Point(-1D, 0D)) AS attributes")
+      .checkpoint()
+    val result = points.selectExpr(
+      "array_sort(transform(ST_BinaryDistanceBandColumn(geom, 1D, true, false, false, attributes), w -> w.neighbor.label)) AS labels")
+    val labels = result.orderBy("labels").collect().map(_.getSeq[Int](0)).toSeq
+    assert(labels == Seq(Seq(10, 10), Seq(10, 20), Seq(10, 20)))
+    val outputs = result.queryExecution.executedPlan.collect {
+      case eval: EvalPhysicalFunctionExec =>
+        eval.output.size
+    }
+    assert(outputs == Seq(1))
   }
 
   it("test ST_BinaryDistanceBandColumn") {

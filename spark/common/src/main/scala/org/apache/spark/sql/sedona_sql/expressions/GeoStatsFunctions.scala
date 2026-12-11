@@ -19,18 +19,20 @@
 package org.apache.spark.sql.sedona_sql.expressions
 
 import org.apache.sedona.core.utils.SedonaConf
-import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeightedDistanceBandColumn}
+import org.apache.sedona.stats.Weighting.addDistanceBandColumn
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
-import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
+import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocalWithNeighborField
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.catalyst.expressions.{Attribute, Expression}
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeReference, Expression, GetStructField}
 import org.apache.spark.sql.functions.{col, monotonically_increasing_id, struct}
 import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
 
 private[apache] case class ST_DBSCAN(children: Seq[Expression])
-    extends DataframePhysicalFunction {
+    extends RowIdentityPhysicalFunction {
+
+  override def projectableInputIndices: Set[Int] = Set(0)
 
   override def dataType: DataType =
     StructType(Seq(StructField("isCore", BooleanType), StructField("cluster", LongType)))
@@ -41,9 +43,10 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
 
-  override def transformDataframe(
+  override protected def transformDataframe(
       dataframe: DataFrame,
-      resultAttrs: Seq[Attribute]): DataFrame = {
+      resultAttrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame = {
     require(
       !dataframe.columns.contains("__isCore"),
       "__isCore is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
@@ -51,7 +54,7 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       !dataframe.columns.contains("__cluster"),
       "__cluster is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
 
-    val ret = dbscan(
+    dbscan(
       dataframe,
       getScalarValue[Double](1, "epsilon"),
       getScalarValue[Int](2, "minPts"),
@@ -59,17 +62,19 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       SedonaConf.fromActiveSession().getDBSCANIncludeOutliers,
       getScalarValue[Boolean](3, "useSpheroid"),
       "__isCore",
-      "__cluster")
+      "__cluster",
+      requiredOutput)
       .withColumn(getResultName(resultAttrs), struct(col("__isCore"), col("__cluster")))
       .drop("__isCore", "__cluster")
-
-    ret
-
   }
 }
 
 private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
     extends DataframePhysicalFunction {
+
+  override def supportsColumnPruning: Boolean = true
+
+  override def projectableInputIndices: Set[Int] = Set(0)
 
   override def dataType: DataType = DoubleType
 
@@ -102,8 +107,43 @@ private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
   }
 }
 
-private[apache] case class ST_GLocal(children: Seq[Expression])
-    extends DataframePhysicalFunction {
+/** These functions look up their first argument in each neighbor as well as in the input row. */
+private[apache] trait NeighborFieldFunction extends DataframePhysicalFunction {
+  def neighborField: Option[String]
+
+  private def fieldName(input: Expression): Option[String] = {
+    if (!input.resolved) None
+    else
+      PhysicalFunction.columnInput(input) match {
+        case a: AttributeReference => Some(a.name)
+        case field: GetStructField =>
+          Some(field.child.dataType.asInstanceOf[StructType](field.ordinal).name)
+        case _ => None
+      }
+  }
+
+  // Keep the name from analysis when Catalyst substitutes the expression that defined the
+  // column. The name in the neighbor struct survives that substitution.
+  protected final def retainNeighborField(newInput: Expression): Option[String] =
+    neighborField.orElse(
+      fieldName(children.head).filterNot(name => fieldName(newInput).contains(name)))
+
+  override def projectableInputIndices: Set[Int] =
+    if (neighborField.isDefined || fieldName(children.head).isDefined) Set(0) else Set.empty
+}
+
+private[apache] object ST_GLocal {
+  def apply(children: Seq[Expression]): ST_GLocal =
+    new ST_GLocal(children)
+}
+
+private[apache] case class ST_GLocal(children: Seq[Expression], neighborField: Option[String])
+    extends NeighborFieldFunction {
+  override def supportsColumnPruning: Boolean = true
+
+  def this(children: Seq[Expression]) = this(children, None)
+
+  override def projectableInputIndices: Set[Int] = super.projectableInputIndices + 1
 
   override def dataType: DataType = StructType(
     Seq(
@@ -123,18 +163,18 @@ private[apache] case class ST_GLocal(children: Seq[Expression])
   }
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
-    copy(children = newChildren)
+    copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
 
   override def transformDataframe(
       dataframe: DataFrame,
       resultAttrs: Seq[Attribute]): DataFrame = {
-    gLocal(
+    val x = getInputName(0, "x")
+    gLocalWithNeighborField(
       dataframe,
-      getInputName(0, "x"),
+      x,
       getInputName(1, "weights"),
-      0,
       getScalarValue[Boolean](2, "star"),
-      0.0)
+      neighborField.getOrElse(x))
       .withColumn(
         getResultName(resultAttrs),
         struct(col("G"), col("EG"), col("VG"), col("Z"), col("P")))
@@ -142,8 +182,49 @@ private[apache] case class ST_GLocal(children: Seq[Expression])
   }
 }
 
-private[apache] case class ST_BinaryDistanceBandColumn(children: Seq[Expression])
-    extends DataframePhysicalFunction {
+private[apache] trait DistanceBandFunction
+    extends NeighborFieldFunction
+    with RowIdentityPhysicalFunction {
+  protected final def withGeometryField(
+      dataframe: DataFrame,
+      index: Int,
+      requiredOutput: Option[Seq[String]])(
+      evaluate: (DataFrame, String, Seq[String], Option[Seq[String]]) => DataFrame): DataFrame = {
+    val attributes = getInputNames(index, "attributes")
+    val source = geometryColumnName
+    val field = neighborField.getOrElse(source)
+    require(attributes.nonEmpty, "attributes must have at least one column")
+    require(attributes.contains(field), "attributes must contain the geometry column")
+    if (source == field) evaluate(dataframe, source, attributes, requiredOutput)
+    else {
+      // Weighting uses the same name to read the input and construct the neighbor. Expose the
+      // computed geometry under that name for this call, preserving any existing column there.
+      val names = dataframe.columns
+      val resolver = dataframe.sparkSession.sessionState.conf.resolver
+      def rename(name: String): String =
+        if (name == source) field else if (resolver(name, field)) source else name
+      val result = evaluate(
+        dataframe.toDF(names.map(rename): _*),
+        field,
+        attributes,
+        requiredOutput.map(_.map(rename)))
+      val output = requiredOutput.getOrElse(names.toSeq)
+      result.toDF((output :+ result.columns.last): _*)
+    }
+  }
+}
+
+private[apache] object ST_BinaryDistanceBandColumn {
+  def apply(children: Seq[Expression]): ST_BinaryDistanceBandColumn =
+    new ST_BinaryDistanceBandColumn(children)
+}
+
+private[apache] case class ST_BinaryDistanceBandColumn(
+    children: Seq[Expression],
+    neighborField: Option[String])
+    extends DistanceBandFunction {
+  def this(children: Seq[Expression]) = this(children, None)
+
   override def dataType: DataType = ArrayType(
     StructType(
       Seq(StructField("neighbor", children(5).dataType), StructField("value", DoubleType))))
@@ -152,31 +233,39 @@ private[apache] case class ST_BinaryDistanceBandColumn(children: Seq[Expression]
     Seq(GeometryUDT(), DoubleType, BooleanType, BooleanType, BooleanType, children(5).dataType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
-    copy(children = newChildren)
+    copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
 
-  override def transformDataframe(
+  override protected def transformDataframe(
       dataframe: DataFrame,
-      resultAttrs: Seq[Attribute]): DataFrame = {
-    val attributeNames = getInputNames(5, "attributes")
-    require(attributeNames.nonEmpty, "attributes must have at least one column")
-    require(
-      attributeNames.contains(geometryColumnName),
-      "attributes must contain the geometry column")
-
-    addBinaryDistanceBandColumn(
-      dataframe,
-      getScalarValue[Double](1, "threshold"),
-      getScalarValue[Boolean](2, "includeZeroDistanceNeighbors"),
-      getScalarValue[Boolean](3, "includeSelf"),
-      geometryColumnName,
-      getScalarValue[Boolean](4, "useSpheroid"),
-      attributeNames,
-      getResultName(resultAttrs))
-  }
+      attrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame =
+    withGeometryField(dataframe, 5, requiredOutput) { (input, geometry, attributeNames, output) =>
+      addDistanceBandColumn(
+        input,
+        getScalarValue[Double](1, "threshold"),
+        binary = true,
+        alpha = -1.0,
+        getScalarValue[Boolean](2, "includeZeroDistanceNeighbors"),
+        getScalarValue[Boolean](3, "includeSelf"),
+        selfWeight = 1.0,
+        geometry,
+        getScalarValue[Boolean](4, "useSpheroid"),
+        attributeNames,
+        getResultName(attrs),
+        output)
+    }
 }
 
-private[apache] case class ST_WeightedDistanceBandColumn(children: Seq[Expression])
-    extends DataframePhysicalFunction {
+private[apache] object ST_WeightedDistanceBandColumn {
+  def apply(children: Seq[Expression]): ST_WeightedDistanceBandColumn =
+    new ST_WeightedDistanceBandColumn(children)
+}
+
+private[apache] case class ST_WeightedDistanceBandColumn(
+    children: Seq[Expression],
+    neighborField: Option[String])
+    extends DistanceBandFunction {
+  def this(children: Seq[Expression]) = this(children, None)
 
   override def dataType: DataType = ArrayType(
     StructType(
@@ -194,27 +283,25 @@ private[apache] case class ST_WeightedDistanceBandColumn(children: Seq[Expressio
       children(7).dataType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
-    copy(children = newChildren)
+    copy(children = newChildren, neighborField = retainNeighborField(newChildren.head))
 
-  override def transformDataframe(
+  override protected def transformDataframe(
       dataframe: DataFrame,
-      resultAttrs: Seq[Attribute]): DataFrame = {
-    val attributeNames = getInputNames(7, "attributes")
-    require(attributeNames.nonEmpty, "attributes must have at least one column")
-    require(
-      attributeNames.contains(geometryColumnName),
-      "attributes must contain the geometry column")
-
-    addWeightedDistanceBandColumn(
-      dataframe,
-      getScalarValue[Double](1, "threshold"),
-      getScalarValue[Double](2, "alpha"),
-      getScalarValue[Boolean](3, "includeZeroDistanceNeighbors"),
-      getScalarValue[Boolean](4, "includeSelf"),
-      getScalarValue[Double](5, "selfWeight"),
-      geometryColumnName,
-      getScalarValue[Boolean](6, "useSpheroid"),
-      attributeNames,
-      getResultName(resultAttrs))
-  }
+      attrs: Seq[Attribute],
+      requiredOutput: Option[Seq[String]]): DataFrame =
+    withGeometryField(dataframe, 7, requiredOutput) { (input, geometry, attributeNames, output) =>
+      addDistanceBandColumn(
+        input,
+        getScalarValue[Double](1, "threshold"),
+        binary = false,
+        getScalarValue[Double](2, "alpha"),
+        getScalarValue[Boolean](3, "includeZeroDistanceNeighbors"),
+        getScalarValue[Boolean](4, "includeSelf"),
+        getScalarValue[Double](5, "selfWeight"),
+        geometry,
+        getScalarValue[Boolean](6, "useSpheroid"),
+        attributeNames,
+        getResultName(attrs),
+        output)
+    }
 }
