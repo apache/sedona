@@ -185,6 +185,42 @@ public class FunctionEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testSetValuesWithGeomOnARasterWhoseCrsHasNoEpsgCode() throws Exception {
+    // The SRID of this raster is 0, and the raster has a CRS: the geometry is moved into it, and
+    // the raster keeps it. A geometry without an SRID is in EPSG:4326, as it is for a raster in an
+    // EPSG CRS.
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    GridCoverage2D raster = RasterEditors.setCrs(grid, CRS_WITHOUT_EPSG_CODE);
+    String wkt =
+        "POLYGON ((-95.998 39.002, -95.992 39.002, -95.992 39.007, -95.998 39.007, -95.998 39.002))";
+    Geometry moved = movedByHand(Constructors.geomFromWKT(wkt, 4326), raster);
+    double[] expected =
+        MapAlgebra.bandAsArray(PixelFunctionEditors.setValues(grid, 1, moved, -7, false, false), 1);
+    assertEquals(2860, Arrays.stream(expected).filter(value -> value == -7).count());
+
+    for (int srid : new int[] {4326, 0}) {
+      GridCoverage2D result =
+          PixelFunctionEditors.setValues(
+              raster, 1, Constructors.geomFromWKT(wkt, srid), -7, false, false);
+      assertArrayEquals("SRID " + srid, expected, MapAlgebra.bandAsArray(result, 1), 0d);
+      assertEquals(0, RasterAccessors.srid(result));
+      assertEquals(RasterAccessors.crs(raster, "wkt1"), RasterAccessors.crs(result, "wkt1"));
+    }
+  }
+
+  @Test
+  public void testSetValuesLeavesARasterWithoutACrsWithoutOne() throws Exception {
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON ((200 200, 700 200, 700 800, 200 800, 200 200))", 0);
+    GridCoverage2D result = PixelFunctionEditors.setValues(grid, 1, polygon, -7, false, false);
+    double[] values = MapAlgebra.bandAsArray(result, 1);
+    assertEquals(3000, Arrays.stream(values).filter(value -> value == -7).count());
+    assertEquals(0, RasterAccessors.srid(result));
+    assertNull(RasterAccessors.crs(result));
+  }
+
+  @Test
   public void testSetValuesWithRaster()
       throws IOException, FactoryException, ParseException, TransformException {
     GridCoverage2D raster =

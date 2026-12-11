@@ -239,6 +239,20 @@ The same change reaches the other APIs:
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
   Spark SQL, as documented, and `RS_AsGeoTiff` no longer writes a no-data value of `0` for a
   raster that has none.
+* **`RS_ZonalStats`, `RS_ZonalStatsAll`, `RS_Value`, `RS_Values` and `RS_SetValues` move a
+  geometry into the CRS of a raster whose CRS has no EPSG code**, such as a CRS that `RS_SetCRS`
+  set from a PROJ string. `RS_SRID` is 0 for such a raster, and these functions took that to
+  mean that the raster has no CRS: they returned `NULL` for a geometry inside the raster or
+  rejected it, and `RS_SetValues` returned a raster in EPSG:4326. They now treat it as any other
+  raster with a CRS. Three results change with that:
+    * A geometry without an SRID is read as EPSG:4326 for such a raster, as it is for a raster
+      in an EPSG CRS. `RS_Value`, `RS_Values` and `RS_SetValues` used to take its coordinates as
+      they are. Give the geometry in EPSG:4326, or in any other CRS with its SRID set.
+    * `RS_SetValues` returns a raster with the CRS of its input. For a raster without a CRS it
+      used to return a raster in EPSG:4326, and now returns a raster without a CRS.
+    * For a raster without a CRS, `RS_ZonalStats` and `RS_ZonalStatsAll` transform a zone whose
+      SRID is not 4326 to EPSG:4326, as the other three functions do. They used to take its
+      coordinates as they are.
 * **GeoPandas `set_crs`** defaults to `allow_override=False`, as GeoPandas does, so replacing an
   existing CRS needs `allow_override=True`.
 * **GeoPandas `fillna`** validates a replacement Series' index when Spark evaluates the result,

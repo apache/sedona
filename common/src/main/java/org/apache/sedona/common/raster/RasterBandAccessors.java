@@ -28,7 +28,6 @@ import javax.media.jai.RasterFactory;
 import org.apache.commons.math3.stat.StatUtils;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.apache.commons.math3.stat.descriptive.moment.StandardDeviation;
-import org.apache.sedona.common.Functions;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.coverage.GridSampleDimension;
@@ -370,18 +369,12 @@ public class RasterBandAccessors {
       throws FactoryException {
     RasterUtils.ensureBand(raster, band);
 
-    if (RasterAccessors.srid(raster) != roi.getSRID()) {
-      // implicitly converting roi geometry CRS to raster CRS
-      roi = RasterUtils.convertCRSIfNeeded(roi, raster.getCoordinateReferenceSystem());
-      // have to set the SRID as RasterUtils.convertCRSIfNeeded doesn't set it even though the
-      // geometry is in raster's CRS
-      roi = Functions.setSRID(roi, RasterAccessors.srid(raster));
-    }
-
-    // Whether the geometry reaches the raster is decided on the footprint the rasterizer decides
-    // it on. A geometry that passed a test on another footprint could be rejected below, by an
-    // exception that the lenient mode is there to avoid.
-    if (!Rasterization.intersects(raster, roi)) {
+    // The zone as it is in the raster's CRS is what selects the pixels, so it is what is tested, on
+    // the footprint the rasterizer decides it on. A zone that passed another test could be rejected
+    // below, by an exception that the lenient mode is there to avoid. The moved zone is handed on
+    // as it is, and not by its SRID: no SRID says that a geometry is in a CRS without an EPSG code.
+    Geometry zone = RasterUtils.transformToRasterCRS(raster, roi);
+    if (!Rasterization.reaches(raster, roi, zone)) {
       if (lenient) {
         return null;
       } else {
@@ -393,7 +386,7 @@ public class RasterBandAccessors {
     Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(raster, band);
     // Only the part of the raster that holds the pixels of the geometry is gone through.
-    Rasterization.Selection selection = Rasterization.select(roi, raster, allTouched);
+    Rasterization.Selection selection = Rasterization.selectInRasterCRS(zone, raster, allTouched);
     List<Double> pixelData = new ArrayList<>();
     if (selection != null) {
       int width = selection.mask.getWidth(), height = selection.mask.getHeight();

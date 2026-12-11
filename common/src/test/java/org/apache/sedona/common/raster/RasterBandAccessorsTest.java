@@ -220,6 +220,37 @@ public class RasterBandAccessorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testZonalStatsOnARasterWhoseCrsHasNoEpsgCode() throws Exception {
+    // The SRID of this raster is 0, so no SRID says of a zone that it is in the raster's CRS once
+    // it is moved there. A zone without an SRID is in EPSG:4326, as it is for a raster in an EPSG
+    // CRS.
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    GridCoverage2D raster = RasterEditors.setCrs(grid, CRS_WITHOUT_EPSG_CODE);
+    assertEquals(0, RasterAccessors.srid(raster));
+    String wkt =
+        "POLYGON ((-95.998 39.002, -95.992 39.002, -95.992 39.007, -95.998 39.007, -95.998 39.002))";
+    Geometry moved = movedByHand(Constructors.geomFromWKT(wkt, 4326), raster);
+    assertEquals(2860d, RasterBandAccessors.getZonalStats(grid, moved, 1, "count"), 0d);
+
+    for (int srid : new int[] {4326, 0}) {
+      Geometry zone = Constructors.geomFromWKT(wkt, srid);
+      for (String stat : new String[] {"count", "sum", "min", "max"}) {
+        Double expected = RasterBandAccessors.getZonalStats(grid, moved, 1, stat);
+        String label = stat + " of a zone with the SRID " + srid;
+        assertEquals(label, expected, RasterBandAccessors.getZonalStats(raster, zone, 1, stat));
+        // A zone on the raster is not rejected where a zone beside it is.
+        assertEquals(
+            label,
+            expected,
+            RasterBandAccessors.getZonalStats(raster, zone, 1, stat, false, true, false));
+      }
+      assertArrayEquals(
+          RasterBandAccessors.getZonalStatsAll(grid, moved, 1, false, true, true),
+          RasterBandAccessors.getZonalStatsAll(raster, zone, 1, false, true, true));
+    }
+  }
+
+  @Test
   public void testZonalStatsWithMultiPolygonAndAllNoDataValues()
       throws IOException, ParseException, FactoryException {
     GridCoverage2D raster = rasterFromGeoTiff(resourceFolder + "allNoData.tiff");
