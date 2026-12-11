@@ -1170,8 +1170,8 @@ object st_functions {
   def ST_DBSCAN(geom: Column, epsilon: Column, minPoints: Column, useSpheroid: Column): Column =
     wrapExpression[ST_DBSCAN](geom, epsilon, minPoints, useSpheroid)
 
-  def ST_LocalOutlierFactor(geom: Column, k: Column, useSpheroid: Column): Column =
-    wrapExpression[ST_LocalOutlierFactor](geom, k, useSpheroid)
+  def ST_LocalOutlierFactor(geom: Column, k: Column): Column =
+    wrapExpression[ST_LocalOutlierFactor](geom, k)
 
   def ST_GLocal(x: Column, weights: Column, star: Column): Column =
     wrapExpression[ST_GLocal](x, weights, star)

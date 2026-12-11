@@ -2194,8 +2194,19 @@ class TestDataFrameAPI(TestBase):
         )
 
         df.withColumn(
-            "localOutlierFactor", ST_LocalOutlierFactor("geometry", 2, False)
+            "localOutlierFactor", ST_LocalOutlierFactor("geometry", 2)
         ).collect()
+
+    @pytest.mark.skipif(
+        os.getenv("SPARK_REMOTE") is not None and pyspark.__version__ < "4.0.0",
+        reason="LOF requires checkpoint directory which is not available in Spark Connect mode before Spark 4.0.0",
+    )
+    def test_lof_geography(self):
+        df = self.spark.createDataFrame([{"id": 1, "x": 2, "y": 3}]).withColumn(
+            "geog", f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))")
+        )
+
+        df.withColumn("localOutlierFactor", ST_LocalOutlierFactor("geog", 2)).collect()
 
     def test_expand_address_df_api(self):
         input_df = (

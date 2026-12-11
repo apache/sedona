@@ -168,9 +168,15 @@ The same change reaches the other APIs:
 
 * The fourth argument of the Scala DataFrame functions `ST_KNN(a, b, k, useSphere)` is now
   `includeTieBreakers` as well.
-* `ST_LocalOutlierFactor(geometry, k, useSphere)`, `localOutlierFactor` and
-  `local_outlier_factor` raise an error when `useSphere` (`use_spheroid` in Python) is `true`.
-  Transform the geometries to a projected coordinate reference system first.
+* `ST_LocalOutlierFactor`, `localOutlierFactor` and `local_outlier_factor` no longer take
+  `useSphere` (`use_spheroid` in Python). Call `ST_LocalOutlierFactor(geometry, k)`: a call with
+  three arguments raises an error. To rank geometries in longitude and latitude on the sphere,
+  pass their geography, as shown on the page of
+  [ST_LocalOutlierFactor](../api/sql/Clustering-Functions/ST_LocalOutlierFactor.md).
+  Called without a column name, `localOutlierFactor` and `local_outlier_factor` now consider
+  geography columns as well: a dataframe with a geometry and a geography column needs the name,
+  unless one of them is named `geometry`, and a geography named `geometry` is now ranked on the
+  sphere.
 * In the RDD API, `JoinQuery.KNNJoinQuery` and `JoinQuery.JoinParams` no longer take a
   `DistanceMetric`. The classes `DistanceMetric`, `HaversineItemDistance` and `SpheroidDistance`
   are removed.

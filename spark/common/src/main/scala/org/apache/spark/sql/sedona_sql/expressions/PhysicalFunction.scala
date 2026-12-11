@@ -30,6 +30,13 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
 import scala.reflect.ClassTag
 
+object PhysicalFunction {
+
+  /** Native Spark wraps spatial columns to adapt their representation for Sedona expressions. */
+  def columnInput(input: Expression): Expression =
+    SpatialTypeSupport.unwrapGeographyInput(SpatialTypeSupport.unwrapGeometryInput(input))
+}
+
 /**
  * PhysicalFunctions are Functions that will be replaced with a Physical Node for their
  * evaluation.
@@ -52,8 +59,11 @@ trait PhysicalFunction
 
   protected final lazy val geometryColumnName = getInputName(0, "geometry")
 
+  /** Arguments that the executor reads from an input column and can evaluate in a projection. */
+  def projectableInputIndices: Set[Int] = Set.empty
+
   protected def getInputName(i: Int, fieldName: String): String =
-    SpatialTypeSupport.unwrapGeometryInput(children(i)) match {
+    PhysicalFunction.columnInput(children(i)) match {
       case ref: AttributeReference => ref.name
       case _ =>
         throw new IllegalArgumentException(

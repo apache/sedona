@@ -19,14 +19,14 @@
 
 # ST_GLocal
 
-Introduction: Runs Getis and Ord's G Local (Gi or Gi*) statistic on the geometry given the `weights` and `level`.
+Introduction: Computes Getis and Ord's local statistic for a numeric column using spatial weights. Set `star` to `true` for Gi* and include the focal observation in the weights.
 
 Getis and Ord's Gi and Gi* statistics are used to identify data points with locally high values (hot spots) and low
 values (cold spots) in a spatial dataset.
 
-The `ST_WeightedDistanceBand` and `ST_BinaryDistanceBand` functions can be used to generate the `weights` column.
+The `ST_WeightedDistanceBandColumn` and `ST_BinaryDistanceBandColumn` functions can generate the `weights` column. Each `neighbor` struct must have a field with the same name as the focal column. For a computed focal value, give it a column name in a subquery or with `withColumn` and use that name in the neighbor struct.
 
-Format: `ST_GLocal(geom: Geometry, weights: Struct, level: Int)`
+Format: `ST_GLocal(x: Integer or Double, weights: Array<Struct>, star: Boolean)`
 
 Return type: `Struct<G: Double, EG: Double, VG: Double, Z: Double, P: Double>`
 

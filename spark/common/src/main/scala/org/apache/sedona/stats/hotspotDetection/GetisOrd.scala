@@ -69,7 +69,15 @@ object GetisOrd {
       weights: String = "weights",
       permutations: Int = 0,
       star: Boolean = false,
-      islandWeight: Double = 0.0): DataFrame = {
+      islandWeight: Double = 0.0): DataFrame =
+    gLocalWithNeighborField(dataframe, x, weights, star, x)
+
+  private[apache] def gLocalWithNeighborField(
+      dataframe: DataFrame,
+      x: String,
+      weights: String,
+      star: Boolean,
+      neighborField: String): DataFrame = {
 
     val removeSelf = f.lit(if (star) 0.0 else 1.0)
 
@@ -81,11 +89,11 @@ object GetisOrd {
     dataframe
       .withColumn(
         "G",
-        arraySum(
-          f.transform(
-            f.col(weights),
-            weight =>
-              weight("value") * weight("neighbor")(x))) / (sumOfAllY - removeSelf * f.col(x)))
+        arraySum(f.transform(
+          f.col(weights),
+          weight =>
+            weight("value") * weight("neighbor")(neighborField))) / (sumOfAllY - removeSelf * f
+          .col(x)))
       .withColumn("W", arraySum(f.transform(f.col(weights), weight => weight.getField("value"))))
       .withColumn("EG", f.col("W") / (countOfAllY - removeSelf))
       .withColumn("Y1", (sumOfAllY - removeSelf * f.col(x)) / (countOfAllY - removeSelf))

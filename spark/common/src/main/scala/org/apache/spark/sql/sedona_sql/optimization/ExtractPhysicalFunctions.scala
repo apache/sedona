@@ -23,7 +23,6 @@ import org.apache.spark.sql.catalyst.plans.logical._
 import org.apache.spark.sql.catalyst.rules.Rule
 import org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction
 import org.apache.spark.sql.sedona_sql.plans.logical.EvalPhysicalFunction
-import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
 import scala.collection.mutable
 
@@ -33,7 +32,6 @@ import scala.collection.mutable
  */
 object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
   private var physicalFunctionResultCount = 0
-  private var physicalFunctionInputCount = 0
 
   private def collectPhysicalFunctionsFromExpressions(
       expressions: Seq[Expression]): Seq[PhysicalFunction] = {
@@ -68,26 +66,33 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
    * columns, for instance one that CollapseProject inlined, is evaluated into a column of its own
    * below the function.
    */
-  private def projectComputedInputs(eval: EvalPhysicalFunction): LogicalPlan = {
+  private def projectComputedInputs(
+      eval: EvalPhysicalFunction,
+      function: PhysicalFunction): LogicalPlan = {
+    val columnInputs = function.projectableInputIndices
+    val resolver = conf.resolver
+    val names = Iterator.from(0).map(i => s"physicalFunctionInput$i").filterNot { name =>
+      eval.child.output.exists(attr => resolver(attr.name, name))
+    }
     val aliases = mutable.ArrayBuffer[Alias]()
-    val newInputs = eval.function.children.map { input =>
-      if (input.references.nonEmpty && !SpatialTypeSupport
-          .unwrapGeometryInput(input)
-          .isInstanceOf[Attribute]) {
-        physicalFunctionInputCount += 1
-        val alias = Alias(input, f"physicalFunctionInput$physicalFunctionInputCount")()
-        aliases += alias
-        alias.toAttribute
-      } else {
-        input
-      }
+    val newInputs = function.children.zipWithIndex.map {
+      case (input, i) if columnInputs.contains(i) && input.references.nonEmpty =>
+        PhysicalFunction.columnInput(input) match {
+          case _: AttributeReference => input
+          case value =>
+            val alias = Alias(value, names.next())()
+            aliases += alias
+            if (value eq input) alias.toAttribute
+            else input.withNewChildren(Seq(alias.toAttribute))
+        }
+      case (input, _) => input
     }
 
     if (aliases.isEmpty) {
       eval
     } else {
       eval.copy(
-        function = eval.function.withNewChildren(newInputs),
+        function = function.withNewChildren(newInputs),
         child = Project(eval.child.output ++ aliases, eval.child))
     }
   }
@@ -113,7 +118,8 @@ object ExtractPhysicalFunctions extends Rule[LogicalPlan] {
     if (physicalFunctions.isEmpty) {
       // If there aren't any, we are done.
       plan match {
-        case e: EvalPhysicalFunction => projectComputedInputs(e)
+        case e @ EvalPhysicalFunction(function: PhysicalFunction, _, _) =>
+          projectComputedInputs(e, function)
         case _ => plan
       }
     } else {
