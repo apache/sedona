@@ -26,11 +26,20 @@ that can be used to perform spatial analysis on these dataframes. The stats modu
 is designed to be used with the core module and the viz module to provide a
 complete set of geospatial analysis tools.
 
-## Using DBSCAN
+## Spark Connect
 
-The Python DBSCAN API uses `ST_DBSCAN` and supports classic PySpark and Spark
-Connect. The Spark server must have Sedona SQL functions registered. Spark Connect
-requires Spark 4.0 or later and a checkpoint directory configured on the server.
+The Python functions on this page also run on Spark Connect.
+
+- The Spark Connect server needs the Sedona jar of the same release and the setting
+  `spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions`.
+- DBSCAN and the local outlier factor need a checkpoint directory on the server. On Spark 4.0 and
+  later, set `spark.checkpoint.dir` on the server. On Spark 3.5, the application that starts the
+  server must set the checkpoint directory.
+- On Spark Connect, a function that returns a DataFrame does its work when an action runs on that
+  DataFrame, such as `collect` or `count`. It does the work again at each action.
+- An error in an argument, such as a negative `epsilon`, also appears at the action, not at the call.
+
+## Using DBSCAN
 
 The DBSCAN function is provided at `org.apache.sedona.stats.clustering.DBSCAN.dbscan` in scala/java and `sedona.stats.clustering.dbscan.dbscan` in python.
 
@@ -58,20 +67,23 @@ The output is the input DataFrame with the cluster label added to each row. Outl
 The LOF function is provided at `org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor` in scala/java and `sedona.stats.outlier_detection.local_outlier_factor.local_outlier_factor` in python.
 
 The function annotates a dataframe with a column containing the local outlier factor for each data record.
-The dataframe should contain at least one `GeometryType` column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and neither is named 'geometry', the
 column name must be provided.
+
+Geometries are ranked and measured by their distance in the plane, in the units of the coordinates.
+Geographies are ranked and measured by their distance on the sphere, in meters. Their nearest rows
+are found by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.
 
 ### Parameters
 
 names in parentheses are python variable names
 
-- dataframe - dataframe containing the point geometries
+- dataframe - dataframe containing the point geometries or geographies
 - k - number of nearest neighbors that will be considered for the LOF calculation
-- geometry - name of the geometry column
+- geometry - name of the geometry or geography column
 - handleTies (handle_ties) - whether to handle ties in the k-distance calculation. Default is false
-- useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
 
 The output is the input DataFrame with the lof added to each row.
 

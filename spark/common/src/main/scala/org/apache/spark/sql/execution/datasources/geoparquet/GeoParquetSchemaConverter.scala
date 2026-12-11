@@ -25,7 +25,7 @@ import org.apache.parquet.schema.OriginalType._
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName._
 import org.apache.parquet.schema.Type.Repetition._
 import org.apache.spark.sql.execution.datasources.geoparquet.internal.{PortableSQLConf, ParquetSchemaConverter, SparkToParquetSchemaConverter}
-import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types._
 
 /**
@@ -55,7 +55,7 @@ class GeoParquetToSparkSchemaConverter(
     parameters: Map[String, String]) {
 
   private val geoParquetMetaData: GeoParquetMetaData =
-    GeoParquetUtils.parseGeoParquetMetaData(keyValueMetaData, parameters)
+    GeoParquetUtils.parseGeoParquetMetaData(keyValueMetaData)
 
   /**
    * Cached SRID values per geometry column, computed once from CRS metadata to avoid repeated
@@ -101,6 +101,88 @@ class GeoParquetToSparkSchemaConverter(
     sridCache.getOrElse(columnName, 0)
   }
 
+  def getNativeSrid(columnName: String): Int = {
+    geoParquetMetaData.columns.get(columnName) match {
+      case Some(metadata) => GeoParquetNativeCrs.readSrid(columnName, metadata.crs)
+      case None if GeoParquetUtils.isLegacyMode(parameters) => 0
+      case None =>
+        throw new IllegalArgumentException(
+          s"Missing GeoParquet metadata for native column '$columnName'")
+    }
+  }
+
+  /**
+   * Returns the SRID of the geometry column stored in `field`. A column of the GEOMETRY logical
+   * type carries its CRS on the type, which GeoParquet 2.0 makes the source of truth. A CRS there
+   * that names no EPSG code falls back to the GeoParquet metadata, as does a column stored as
+   * plain binary.
+   *
+   * @param field
+   *   Parquet field of the geometry column
+   * @param native
+   *   whether the column is read as a native Spark geometry, whose type must name the SRID. A
+   *   column read as GeometryUDT accepts a CRS without an EPSG code as SRID 0.
+   * @param column
+   *   whether `field` is a column of the file. The GeoParquet metadata names the columns of a
+   *   file and none of the fields within them, so a field within a column takes nothing from the
+   *   entry of a column of its name.
+   */
+  def geometrySrid(
+      field: Type,
+      native: Boolean = SpatialTypeSupport.usesNativeTypes,
+      column: Boolean): Int = {
+    val name = field.getName
+    ParquetGeospatialTypes.describe(field) match {
+      case Some(described) =>
+        val unknown = ParquetGeospatialTypes.isUnknownCrs(described.crs)
+        val declared = ParquetGeospatialTypes.crsToSrid(described.crs, keyValueMetaData)
+        val srid = if (declared != 0 || unknown || !column) declared else getSrid(name)
+        if (native && srid == 0 && !unknown) GeoParquetNativeCrs.rejectUnrepresentable(name)
+        srid
+      case None if !column => 0
+      case None => if (native) getNativeSrid(name) else getSrid(name)
+    }
+  }
+
+  /**
+   * Returns the SRID of the geography column stored in `field`, a column of the GEOGRAPHY logical
+   * type, by the rules of [[geometrySrid]]. Sedona computes on a sphere, as Spark's native
+   * geography type does, so a column whose edges follow another algorithm is rejected.
+   *
+   * @param field
+   *   Parquet field of the geography column
+   * @param native
+   *   whether the column is read as a native Spark geography, whose type takes the SRID of a
+   *   geographic CRS only. A column read as GeographyUDT accepts any CRS, an unknown one as SRID
+   *   0.
+   * @param column
+   *   whether `field` is a column of the file, as for [[geometrySrid]]
+   */
+  def geographySrid(
+      field: Type,
+      native: Boolean = SpatialTypeSupport.usesNativeTypes,
+      column: Boolean): Int = {
+    val name = field.getName
+    val described = ParquetGeospatialTypes
+      .describe(field)
+      .filter(_.isGeography)
+      .getOrElse(
+        throw new IllegalArgumentException(s"Column '$name' is not a Parquet GEOGRAPHY column"))
+    described.edges.filter(_ != ParquetGeospatialTypes.DEFAULT_EDGES).foreach { edges =>
+      throw new GeoParquetColumnMismatchException(
+        s"Column '$name' is a Parquet GEOGRAPHY column whose edges follow the $edges " +
+          "algorithm. Sedona reads geographies with spherical edges only. To read the WKB of " +
+          "the column, give the reader a schema in which the column is binary")
+    }
+    val unknown = ParquetGeospatialTypes.isUnknownCrs(described.crs)
+    val declared = ParquetGeospatialTypes.crsToSrid(described.crs, keyValueMetaData)
+    val srid = if (declared != 0 || unknown || !column) declared else getSrid(name)
+    if (native && !SpatialTypeSupport.supportsGeographySrid(srid)) {
+      GeoParquetNativeCrs.rejectUnrepresentableGeography(name)
+    }
+    srid
+  }
+
   /**
    * Returns true if TIMESTAMP_NTZ type is enabled in this ParquetToSparkSchemaConverter.
    */
@@ -111,22 +193,34 @@ class GeoParquetToSparkSchemaConverter(
   /**
    * Converts Parquet [[MessageType]] `parquetSchema` to a Spark SQL [[StructType]].
    */
-  def convert(parquetSchema: MessageType): StructType = convert(parquetSchema.asGroupType())
+  def convert(parquetSchema: MessageType): StructType =
+    convert(parquetSchema.asGroupType(), asStored = false, columns = true)
 
-  private def convert(parquetSchema: GroupType): StructType = {
+  /**
+   * @param columns
+   *   whether the fields of `parquetSchema` are the columns of the file, and not the fields of a
+   *   column of it
+   */
+  private def convert(
+      parquetSchema: GroupType,
+      asStored: Boolean,
+      columns: Boolean): StructType = {
     val fields = parquetSchema.getFields.asScala.map { field =>
       field.getRepetition match {
         case OPTIONAL =>
-          StructField(field.getName, convertFieldWithGeo(field), nullable = true)
+          val dataType = convertFieldWithGeo(field, asStored, columns)
+          StructField(field.getName, dataType, nullable = true)
 
         case REQUIRED =>
-          StructField(field.getName, convertFieldWithGeo(field), nullable = false)
+          val dataType = convertFieldWithGeo(field, asStored, columns)
+          StructField(field.getName, dataType, nullable = false)
 
         case REPEATED =>
           // A repeated field that is neither contained by a `LIST`- or `MAP`-annotated group nor
           // annotated by `LIST` or `MAP` should be interpreted as a required list of required
           // elements where the element type is the type of the field.
-          val arrayType = ArrayType(convertFieldWithGeo(field), containsNull = false)
+          val arrayType =
+            ArrayType(convertFieldWithGeo(field, asStored, columns), containsNull = false)
           StructField(field.getName, arrayType, nullable = false)
       }
     }
@@ -136,16 +230,57 @@ class GeoParquetToSparkSchemaConverter(
 
   /**
    * Converts a Parquet [[Type]] to a Spark SQL [[DataType]].
+   *
+   * @param asStored
+   *   whether a geometry or geography column converts to the binary type that it is stored in.
+   *   The conversion then reads nothing of what such a column states, its CRS or its edges, so it
+   *   cannot fail for a column that the schema of a reader may still accept.
+   * @param column
+   *   whether `parquetType` is a column of the file, as for [[geometrySrid]]
    */
-  def convertFieldWithGeo(parquetType: Type): DataType = parquetType match {
-    case t: PrimitiveType => convertPrimitiveField(t)
-    case t: GroupType => convertGroupField(t.asGroupType())
-  }
+  def convertFieldWithGeo(
+      parquetType: Type,
+      asStored: Boolean = false,
+      column: Boolean = false): DataType =
+    parquetType match {
+      case t: PrimitiveType => convertPrimitiveField(t, asStored, column)
+      case t: GroupType => convertGroupField(t.asGroupType(), asStored)
+    }
 
-  private def isGeometryField(fieldName: String): Boolean =
-    geoParquetMetaData.columns.contains(fieldName)
+  /**
+   * Whether `field` stores geometries. The logical type of the Parquet format decides for a
+   * column that has one, so a GEOGRAPHY column is not a geometry column even when the GeoParquet
+   * metadata lists it, as GeoParquet 2.0 does. A column without such a type is a geometry column
+   * when the GeoParquet metadata names it.
+   */
+  def isGeometryColumn(field: Type): Boolean =
+    ParquetGeospatialTypes.describe(field) match {
+      case Some(column) => !column.isGeography
+      case None => geoParquetMetaData.columns.contains(field.getName)
+    }
 
-  private def convertPrimitiveField(field: PrimitiveType): DataType = {
+  /**
+   * The Spark type of a column that stores geometries or geographies, None for any other field.
+   * Schema inference uses it to convert these columns alone, so that a column of a type this
+   * converter does not handle cannot fail a read that takes its type from elsewhere.
+   */
+  def geospatialType(field: Type, asStored: Boolean = false, column: Boolean): Option[DataType] =
+    field match {
+      case primitive: PrimitiveType
+          if primitive.getPrimitiveTypeName == BINARY && primitive.getOriginalType == null =>
+        val isGeometry = isGeometryColumn(primitive)
+        if (!isGeometry && ParquetGeospatialTypes.describe(primitive).isEmpty) None
+        else if (asStored) Some(BinaryType)
+        else if (isGeometry) {
+          Some(SpatialTypeSupport.geometryType(geometrySrid(primitive, column = column)))
+        } else Some(SpatialTypeSupport.geographyType(geographySrid(primitive, column = column)))
+      case _ => None
+    }
+
+  private def convertPrimitiveField(
+      field: PrimitiveType,
+      asStored: Boolean,
+      column: Boolean): DataType = {
     val typeName = field.getPrimitiveTypeName
     val originalType = field.getOriginalType
 
@@ -216,9 +351,9 @@ class GeoParquetToSparkSchemaConverter(
       case BINARY =>
         originalType match {
           case UTF8 | ENUM | JSON => StringType
-          case null if isGeometryField(field.getName) => GeometryUDT()
-          case null if assumeBinaryIsString => StringType
-          case null => BinaryType
+          case null =>
+            geospatialType(field, asStored, column).getOrElse(
+              if (assumeBinaryIsString) StringType else BinaryType)
           case BSON => BinaryType
           case DECIMAL => makeDecimalType()
           case _ => illegalType()
@@ -235,8 +370,8 @@ class GeoParquetToSparkSchemaConverter(
     }
   }
 
-  private def convertGroupField(field: GroupType): DataType = {
-    Option(field.getOriginalType).fold(convert(field): DataType) {
+  private def convertGroupField(field: GroupType, asStored: Boolean): DataType = {
+    Option(field.getOriginalType).fold(convert(field, asStored, columns = false): DataType) {
       // A Parquet list is represented as a 3-level structure:
       //
       //   <list-repetition> group <name> (LIST) {
@@ -261,11 +396,11 @@ class GeoParquetToSparkSchemaConverter(
           s"Invalid list type $field")
 
         if (isElementTypeWithGeo(repeatedType, field.getName)) {
-          ArrayType(convertFieldWithGeo(repeatedType), containsNull = false)
+          ArrayType(convertFieldWithGeo(repeatedType, asStored), containsNull = false)
         } else {
           val elementType = repeatedType.asGroupType().getType(0)
           val optional = elementType.isRepetition(OPTIONAL)
-          ArrayType(convertFieldWithGeo(elementType), containsNull = optional)
+          ArrayType(convertFieldWithGeo(elementType, asStored), containsNull = optional)
         }
 
       // scalastyle:off
@@ -286,8 +421,8 @@ class GeoParquetToSparkSchemaConverter(
         val valueType = keyValueType.getType(1)
         val valueOptional = valueType.isRepetition(OPTIONAL)
         MapType(
-          convertFieldWithGeo(keyType),
-          convertFieldWithGeo(valueType),
+          convertFieldWithGeo(keyType, asStored),
+          convertFieldWithGeo(valueType, asStored),
           valueContainsNull = valueOptional)
 
       case _ =>
@@ -617,6 +752,9 @@ class SparkToGeoParquetSchemaConverter(
           }
           .named(field.name)
 
+      case dt if SpatialTypeSupport.isGeometry(dt) =>
+        convertField(field.copy(dataType = BinaryType))
+
       case udt: UserDefinedType[_] =>
         convertField(field.copy(dataType = udt.sqlType))
 
@@ -628,6 +766,24 @@ class SparkToGeoParquetSchemaConverter(
 }
 
 private[sql] object GeoParquetSchemaConverter {
+  // GeoParquet stores geometry as WKB binary, regardless of Spark's spatial representation. A
+  // geography is stored in a binary column as well, of whichever of its types it is.
+  def physicalSchema(schema: StructType): StructType =
+    physicalType(schema).asInstanceOf[StructType]
+
+  /** The type that `dataType` is stored in, which is binary for a geometry or a geography. */
+  def physicalType(dataType: DataType): DataType = dataType match {
+    case dt if SpatialTypeSupport.isGeometry(dt) => BinaryType
+    case dt if SpatialTypeSupport.isGeography(dt) => BinaryType
+    case StructType(fields) =>
+      StructType(fields.map(f => f.copy(dataType = physicalType(f.dataType))))
+    case ArrayType(elementType, containsNull) =>
+      ArrayType(physicalType(elementType), containsNull)
+    case MapType(keyType, valueType, containsNull) =>
+      MapType(physicalType(keyType), physicalType(valueType), containsNull)
+    case other => other
+  }
+
   def checkFieldName(name: String): Unit = {
     // ,;{}()\n\t= and space are special characters in Parquet schema
     ParquetSchemaConverter.checkConversionRequirement(

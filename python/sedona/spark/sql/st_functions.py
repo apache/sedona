@@ -3162,16 +3162,16 @@ def ST_DBSCAN(
 def ST_LocalOutlierFactor(
     geometry: ColumnOrName,
     k: Union[ColumnOrName, int],
-    use_spheroid: Optional[Union[ColumnOrName, bool]] = False,
 ) -> Column:
-    """Calculate the local outlier factor on the given geometry column.
+    """Calculate the local outlier factor on the given geometry or geography column.
 
-    :param geometry: Geometry column or name.
+    Geometries are ranked and measured by their distance in the plane, in the units of the coordinates. Geographies
+    are ranked and measured by their distance on the sphere, in meters, and the whole table has to fit in memory.
+
+    :param geometry: Geometry or geography column or name.
     :type geometry: ColumnOrName
     :param k: Number of nearest neighbors to use for the LOF calculation.
     :type k: Union[ColumnOrName, int]
-    :param use_spheroid: Whether to measure distances on a spherical model of the earth. Default is False.
-    :type use_spheroid: Optional[Union[ColumnOrName, bool]], optional
     :return: Local outlier factor of the point as a double. Values substantially above 1 indicate an outlier.
     :rtype: Column
     """
@@ -3179,10 +3179,7 @@ def ST_LocalOutlierFactor(
     if isinstance(k, int):
         k = lit(k)
 
-    if isinstance(use_spheroid, bool):
-        use_spheroid = lit(use_spheroid)
-
-    return _call_st_function("ST_LocalOutlierFactor", (geometry, k, use_spheroid))
+    return _call_st_function("ST_LocalOutlierFactor", (geometry, k))
 
 
 @validate_argument_types

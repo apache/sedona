@@ -34,6 +34,12 @@ Format:
 ST_Transform (A: Geometry, SourceCRS: String, TargetCRS: String)
 ```
 
+```
+ST_Transform (A: Geometry, TargetCRS: String)
+```
+
+If `SourceCRS` is not specified, the CRS is taken from the SRID of the geometry (see [ST_SRID](ST_SRID.md)).
+
 Return type: `Geometry`
 
 Since: `v1.2.0`

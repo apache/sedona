@@ -45,7 +45,10 @@ case class JoinQueryDetection(
     distance: Option[Expression] = None,
     // True when the join key columns are GeographyUDT (independent of `isGeography`,
     // which means "use spheroid distance"). Currently only ST_Contains is supported.
-    geographyShape: Boolean = false)
+    geographyShape: Boolean = false,
+    // The include_tie_breakers argument of ST_KNN, or None when the call does not have it and
+    // the session's spark.sedona.join.knn.includeTieBreakers setting decides.
+    includeTieBreakers: Option[Boolean] = None)
 
 /**
  * Plans `RangeJoinExec` for inner joins on spatial relationships ST_Contains(a, b) and
@@ -648,7 +651,9 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   condition,
                   Some(distance)))
 
-            // ST_KNN
+            // ST_KNN ranks geometries by their distance in the plane and geographies by their
+            // distance on the sphere; `planGeographyKNNJoin` plans the geography case. The
+            // optional fourth argument, include_tie_breakers, is the same for both.
             case ST_KNN(Seq(leftShape, rightShape, k)) =>
               Some(
                 JoinQueryDetection(
@@ -659,10 +664,10 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   spatialPredicate = SpatialPredicate.KNN,
                   isGeography = false,
                   extraCondition,
-                  Some(k)))
+                  Some(k),
+                  geographyShape = isGeographyInput(leftShape) || isGeographyInput(rightShape)))
 
-            case ST_KNN(Seq(leftShape, rightShape, k, useSpheroid)) =>
-              val useSpheroidUnwrapped = useSpheroid.eval().asInstanceOf[Boolean]
+            case ST_KNN(Seq(leftShape, rightShape, k, includeTieBreakers)) =>
               Some(
                 JoinQueryDetection(
                   left,
@@ -670,9 +675,11 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   leftShape,
                   rightShape,
                   spatialPredicate = SpatialPredicate.KNN,
-                  isGeography = useSpheroidUnwrapped,
+                  isGeography = false,
                   extraCondition,
-                  Some(k)))
+                  Some(k),
+                  geographyShape = isGeographyInput(leftShape) || isGeographyInput(rightShape),
+                  includeTieBreakers = Some(knnIncludeTieBreakers(includeTieBreakers))))
 
             case _ => None
           }
@@ -681,7 +688,12 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
 
       val sedonaConf = new SedonaConf(sparkSession.conf)
 
-      if ((broadcastLeft || broadcastRight) && sedonaConf.getUseIndex) {
+      val geographyKNNDetection = queryDetection.filter(detection =>
+        detection.geographyShape && detection.spatialPredicate == SpatialPredicate.KNN)
+
+      if (geographyKNNDetection.isDefined) {
+        planGeographyKNNJoin(geographyKNNDetection.get, joinType, broadcastLeft, broadcastRight)
+      } else if ((broadcastLeft || broadcastRight) && sedonaConf.getUseIndex) {
         queryDetection match {
           case Some(detection) =>
             planBroadcastJoin(
@@ -696,7 +708,8 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
               detection.isGeography,
               detection.extraCondition,
               detection.distance,
-              detection.geographyShape)
+              detection.geographyShape,
+              detection.includeTieBreakers)
           case _ =>
             Nil
         }
@@ -716,6 +729,7 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   isGeography,
                   extraCondition,
                   None,
+                  _,
                   _)) =>
             planSpatialJoin(
               left,
@@ -734,7 +748,8 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   isGeography,
                   extraCondition,
                   Some(distance),
-                  _)) =>
+                  _,
+                  includeTieBreakers)) =>
             Option(spatialPredicate) match {
               case Some(SpatialPredicate.KNN) =>
                 planKNNJoin(
@@ -743,9 +758,9 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
                   Seq(leftShape, rightShape),
                   joinType,
                   distance,
-                  isGeography,
                   condition.get,
-                  extraCondition)
+                  extraCondition,
+                  includeTieBreakers)
               case Some(predicate) =>
                 planDistanceJoin(
                   left,
@@ -830,15 +845,76 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
     }
   }
 
+  /**
+   * Plans ST_KNN over geographies as a broadcast join. ST_KNN cannot be evaluated one pair at a
+   * time, so unlike the other geography predicates it has no row-by-row fallback: a join that
+   * cannot be planned here is rejected with an error that says how to make it plannable.
+   */
+  private def planGeographyKNNJoin(
+      detection: JoinQueryDetection,
+      joinType: JoinType,
+      broadcastLeft: Boolean,
+      broadcastRight: Boolean): Seq[SparkPlan] = {
+    if (joinType != Inner) {
+      throw new UnsupportedOperationException(
+        s"ST_KNN on geography supports inner joins only, but the join type is $joinType")
+    }
+    if (!broadcastLeft && !broadcastRight) {
+      throw new UnsupportedOperationException(
+        "ST_KNN on geography requires a broadcast join. Add a broadcast hint to one side of " +
+          "the join, or raise sedona.join.autoBroadcastJoinThreshold so that the smaller side " +
+          "is broadcast automatically.")
+    }
+
+    val k = detection.distance.get
+    val kValue: Int = k.eval().asInstanceOf[Int]
+    require(kValue >= 1, "The number of neighbors (k) must be equal or greater than 1.")
+
+    // The first argument of ST_KNN is the query shape and the second is the object shape.
+    val queryShape = detection.leftShape
+    val objectShape = detection.rightShape
+    val querySide =
+      matchExpressionsToPlans(queryShape, objectShape, detection.left, detection.right) match {
+        case Some((_, _, false)) => LeftSide
+        case Some((_, _, true)) => RightSide
+        case None =>
+          throw new UnsupportedOperationException(
+            "The two geographies of ST_KNN must come from different sides of the join")
+      }
+
+    BroadcastGeographyKNNJoinExec(
+      planLater(detection.left),
+      planLater(detection.right),
+      queryShape,
+      objectShape,
+      broadcastSide = if (broadcastLeft) LeftSide else RightSide,
+      querySide,
+      k,
+      detection.extraCondition,
+      detection.includeTieBreakers) :: Nil
+  }
+
+  /**
+   * The value of the include_tie_breakers argument of ST_KNN. Like k, it is a property of the
+   * join and not of a pair of rows, so it has to be a constant.
+   */
+  private def knnIncludeTieBreakers(argument: Expression): Boolean = {
+    val value = if (argument.foldable) argument.eval() else null
+    require(
+      value != null,
+      "The include_tie_breakers argument of ST_KNN must be a constant true or false")
+    value.asInstanceOf[Boolean]
+  }
+
   private def planKNNJoin(
       left: LogicalPlan,
       right: LogicalPlan,
       children: Seq[Expression],
       joinType: JoinType,
       distance: Expression,
-      isGeography: Boolean,
       condition: Expression,
-      extraCondition: Option[Expression] = None): Seq[SparkPlan] = {
+      extraCondition: Option[Expression] = None,
+      includeTieBreakers: Option[Boolean] = None): Seq[SparkPlan] = {
 
     if (joinType != Inner) {
       return Nil
@@ -870,9 +946,9 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
       joinType,
       distance,
       spatialPredicate = null,
-      isGeography,
       condition,
-      extraCondition) :: Nil
+      extraCondition,
+      includeTieBreakers) :: Nil
   }
 
   private def planDistanceJoin(
@@ -946,7 +1022,8 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
       isGeography: Boolean,
       extraCondition: Option[Expression],
       distance: Option[Expression],
-      geographyShape: Boolean = false): Seq[SparkPlan] = {
+      geographyShape: Boolean = false,
+      includeTieBreakers: Option[Boolean] = None): Seq[SparkPlan] = {
 
     val broadcastSide = joinType match {
       case Inner if broadcastLeft => Some(LeftSide)
@@ -991,9 +1068,9 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
             k = distance.get,
             useApproximate = false,
             spatialPredicate,
-            isGeography,
             condition = null,
-            extraCondition = extraCondition) :: Nil
+            extraCondition = extraCondition,
+            includeTieBreakers = includeTieBreakers) :: Nil
         } else {
           // broadcast is on object side
           return BroadcastObjectSideKNNJoinExec(
@@ -1006,9 +1083,9 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
             k = distance.get,
             useApproximate = false,
             spatialPredicate,
-            isGeography,
             condition = null,
-            extraCondition = extraCondition) :: Nil
+            extraCondition = extraCondition,
+            includeTieBreakers = includeTieBreakers) :: Nil
         }
       }
     }

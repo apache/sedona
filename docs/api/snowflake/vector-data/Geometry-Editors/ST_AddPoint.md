@@ -25,7 +25,7 @@ Introduction: RETURN Linestring with additional point at the given index, if pos
 
 Format: `ST_AddPoint(geom: geometry, point: geometry, position: integer)`
 
-Format: `ST_AddPoint(geom: geometry, point: geometry)`
+Use position `-1` to append the point at the end of the line.
 
 Return type: `Geometry`
 
@@ -34,7 +34,7 @@ SQL example:
 ```sql
 SELECT ST_AddPoint(ST_GeomFromText('LINESTRING(0 0, 1 1, 1 0)'), ST_GeomFromText('Point(21 52)'), 1)
 
-SELECT ST_AddPoint(ST_GeomFromText('Linestring(0 0, 1 1, 1 0)'), ST_GeomFromText('Point(21 52)'))
+SELECT ST_AddPoint(ST_GeomFromText('Linestring(0 0, 1 1, 1 0)'), ST_GeomFromText('Point(21 52)'), -1)
 ```
 
 Output:

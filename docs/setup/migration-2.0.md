@@ -96,6 +96,91 @@ so queries that use it fail until rewritten:
   `RS_SetBandNoDataValue(raster, band, value)`, which declares the new value and leaves the pixels
   as they are.
 
+## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
+
+The `use_spheroid` argument of `ST_KNN(a, b, k, use_spheroid)` is removed. `ST_KNN` ranks
+geometries by their distance in the plane, in the units of the coordinates.
+
+!!!warning
+    A query that still passes the argument does not fail. The fourth argument of `ST_KNN` is now
+    `include_tie_breakers`, which says whether the join also returns the objects that are as near
+    as the k-th nearest one. In Sedona 1.x `ST_KNN(a, b, k, true)` ranked the neighbors on the
+    sphere. In Sedona 2.0 it ranks them in the plane and returns ties. Find every call of
+    `ST_KNN` with four arguments and rewrite it.
+
+* `ST_KNN(a, b, k, false)` becomes `ST_KNN(a, b, k)`. Left as it is, it ranks the neighbors in
+  the plane as before, and it returns no ties, whatever
+  `spark.sedona.join.knn.includeTieBreakers` is set to.
+* `ST_KNN(a, b, k, true)` ranked the neighbors by their distance on the sphere, in meters. Use the
+  Geography type for that: convert the geometries to geographies in the join condition.
+
+Before:
+
+```sql
+SELECT *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(q.geom, o.geom, 3, true)
+```
+
+In Sedona 2.0:
+
+```sql
+SELECT /*+ BROADCAST(o) */ *
+FROM queries AS q
+JOIN objects AS o
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(q.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(o.geom, 4326)),
+    3)
+```
+
+A table that already has a geography column needs no conversion: `ST_KNN(q.geog, o.geog, 3)`. See
+[ST_KNN on Geography](../api/sql/NearestNeighbourSearching.md#st_knn-on-geography) for the rules
+and a complete example. The rewritten query differs from the old one in these ways:
+
+* Neighbors are found across the antimeridian and around the poles.
+* For lines and polygons the distance is the shortest distance on the sphere between the two.
+  The removed option measured between their centroids.
+* A geography `ST_KNN` join is a broadcast join, so one side must fit in memory. Add a broadcast
+  hint to the smaller side, as above, or set `sedona.join.autoBroadcastJoinThreshold`.
+* `ST_SetSRID(geom, 4326)` is for geometries that have no SRID and whose coordinates are WGS84
+  longitude and latitude. It sets the SRID and leaves the coordinates as they are. On Spark 4.2
+  and later `ST_GeomToGeography` fails for a geometry without an SRID, because a geography
+  there must have the SRID of a geographic coordinate reference system. Leave it out when the
+  geometries have SRID 4326.
+* Geometries in another coordinate reference system must be transformed to WGS84 first, as in
+  `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`. This also holds for
+  another system in longitude and latitude, which can have another datum or prime meridian.
+* On Spark 4.2 and later a geography takes longitudes from -180 to 180 only, and
+  `ST_GeomToGeography` fails for a longitude above 180.
+
+When neither table fits in memory, transform both sides with `ST_Transform` to a projected
+coordinate reference system that suits the area of the data, and call `ST_KNN(a, b, k)`. The
+neighbors are then ranked by their distance in that projection.
+
+The removed option searched an index in degrees for a distance in meters. It could return a
+farther neighbor when a nearer one was on the other side of the antimeridian, or was written
+with longitudes from 0 to 360 where the query used -180 to 180. It could also measure the
+distance to every object of a searched partition for one query.
+
+The same change reaches the other APIs:
+
+* The fourth argument of the Scala DataFrame functions `ST_KNN(a, b, k, useSphere)` is now
+  `includeTieBreakers` as well.
+* `ST_LocalOutlierFactor`, `localOutlierFactor` and `local_outlier_factor` no longer take
+  `useSphere` (`use_spheroid` in Python). Call `ST_LocalOutlierFactor(geometry, k)`: a call with
+  three arguments raises an error. To rank geometries in longitude and latitude on the sphere,
+  pass their geography, as shown on the page of
+  [ST_LocalOutlierFactor](../api/sql/Clustering-Functions/ST_LocalOutlierFactor.md).
+  Called without a column name, `localOutlierFactor` and `local_outlier_factor` now consider
+  geography columns as well: a dataframe with a geometry and a geography column needs the name,
+  unless one of them is named `geometry`, and a geography named `geometry` is now ranked on the
+  sphere.
+* In the RDD API, `JoinQuery.KNNJoinQuery` and `JoinQuery.JoinParams` no longer take a
+  `DistanceMetric`. The classes `DistanceMetric`, `HaversineItemDistance` and `SpheroidDistance`
+  are removed.
+
 ## Other behaviour changes
 
 * **WKB output keeps M.** `ST_AsBinary`, `ST_AsEWKB` and `ST_AsHEXEWKB` now write the M
@@ -106,11 +191,79 @@ so queries that use it fail until rewritten:
 * **Mixed coordinate layouts are rejected.** Serializing a polygon or multi-geometry whose parts
   mix XY, XYZ, XYM or XYZM (for example from `ST_Collect`) now raises an error instead of
   corrupting ordinates. Normalize the parts to one layout, or use a `GeometryCollection`.
+* **Distance filters in meters no longer skip GeoParquet files.** `ST_DistanceSphere`,
+  `ST_DistanceSpheroid` and `ST_DWithin` with `useSpheroid` set to `true` on a geometry column
+  are applied to every row of a GeoParquet dataset, and of a STAC collection. They used to skip
+  files by a planar bounding box, which could lose rows across the antimeridian and for
+  geometries that are not points. Store the column as a geography column and filter it with `ST_DWithin`
+  to skip data by a distance in meters, or read the geometry column as geographies in the query,
+  as in `ST_DWithin(ST_GeomToGeography(geom), ...)`. See
+  [Filter by a distance](../api/sql/Optimizer.md#filter-by-a-distance).
+* **Lines select pixels as GDAL does.** This changes `RS_AsRaster`, `RS_ZonalStats`,
+  `RS_ZonalStatsAll`, `RS_Clip` and `RS_SetValues`. Sedona 1.x traced a line the same way
+  whatever `allTouched` was. From 1.7.1 to 1.9.0 it sampled the line every 0.2 pixels, which
+  selected most of the pixels the line passes through. Sedona 1.9.1 walked the line from pixel to
+  pixel and selected every pixel it passes through. In 2.0 `allTouched` decides, and neither value
+  gives the 1.9.1 result for every line. See
+  [RS_AsRaster](../api/sql/Raster-Operators/RS_AsRaster.md).
+    * With `false`, the default, a line selects one pixel in each pixel column or row between the
+      two ends of a segment, as GDAL, rasterio and SedonaDB do by default. That is fewer pixels,
+      and a line and its reverse can select different ones.
+    * With `true`, a line selects the pixels GDAL selects with `ALL_TOUCHED`. These are the pixels
+      the line passes through, as in 1.9.1, except where the line meets a pixel only at a point on
+      the pixel's edge. Where the line crosses a pixel corner exactly, 2.0 also selects the pixel
+      after that corner in pixel order. Sedona 1.9.1 selected only the pixels the line runs
+      through, so 2.0 can select one more pixel at each such corner. Where the line ends on a grid
+      line, 2.0 can leave out the pixel beyond that end, which 1.9.1 selected.
+    * For example, `LINESTRING (2.5 2.5, 9.5 9.5)` on a north-up raster with pixels of size 1
+      crosses seven pixel corners. It selects 8 pixels in 1.9.1, with either value of
+      `allTouched`. In 2.0 it selects 8 by default and 15 with `allTouched = true`. Pass
+      `allTouched = true` to keep selecting the pixels under a line, and expect counts that differ
+      from 1.9.1 for lines that pass through pixel corners.
+    * A segment that crosses the raster with both of its ends outside the raster selected nothing
+      from 1.7.1 to 1.9.1. It now selects the pixels it crosses, with either value of
+      `allTouched`.
+* **`RS_Intersects`, `RS_Contains` and `RS_Within` compare a raster and a point in the raster's
+  CRS** when the two are in different CRSs. They used to transform both to WGS84, where a raster
+  was the quadrilateral through its four corners. The sides of a raster are curves in longitude
+  and latitude, so results change for points near the sides of a raster in a conic, azimuthal or
+  polar projection, and a point inside a raster around a pole is now found. So are the points in
+  a projected raster wider than 180 degrees of longitude, such as a Web Mercator raster of the
+  whole world, which was taken for a raster across the antimeridian. Results for a smaller raster
+  in a UTM zone or in Web Mercator change little or not at all. A join on one of these predicates
+  used to return nothing for most of a raster around a pole or wider than 180 degrees, and now
+  returns the points in all of it. A point in longitude and latitude with a longitude outside -180
+  to 180 degrees, such as 184.93 degrees west in NAD27, is in no raster: the way from another
+  datum to WGS84 used to take it to 175.07 degrees east. A line or a polygon is still compared
+  with a raster in WGS84. See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
   Spark SQL, as documented, and `RS_AsGeoTiff` no longer writes a no-data value of `0` for a
   raster that has none.
+* **`RS_ZonalStats`, `RS_ZonalStatsAll`, `RS_Value`, `RS_Values` and `RS_SetValues` move a
+  geometry into the CRS of a raster whose CRS has no EPSG code**, such as a CRS that `RS_SetCRS`
+  set from a PROJ string. `RS_SRID` is 0 for such a raster, and these functions took that to
+  mean that the raster has no CRS: they returned `NULL` for a geometry inside the raster or
+  rejected it, and `RS_SetValues` returned a raster in EPSG:4326. They now treat it as any other
+  raster with a CRS. Three results change with that:
+    * A geometry without an SRID is read as EPSG:4326 for such a raster, as it is for a raster
+      in an EPSG CRS. `RS_Value`, `RS_Values` and `RS_SetValues` used to take its coordinates as
+      they are. Give the geometry in EPSG:4326, or in any other CRS with its SRID set.
+    * `RS_SetValues` returns a raster with the CRS of its input. For a raster without a CRS it
+      used to return a raster in EPSG:4326, and now returns a raster without a CRS.
+    * For a raster without a CRS, `RS_ZonalStats` and `RS_ZonalStatsAll` transform a zone whose
+      SRID is not 4326 to EPSG:4326, as the other three functions do. They used to take its
+      coordinates as they are.
+* **`RS_CRS` returns `'0'` for a raster without a CRS**, in every format. It used to return
+  `NULL`, which took the row with it in `RS_SetCRS(a, RS_CRS(b))`.
+    * Test for a raster without a CRS with `RS_CRS(rast) = '0'` in place of
+      `RS_CRS(rast) IS NULL`.
+    * `RS_SetCRS(rast, '0')` removes the CRS of a raster, as `RS_SetSRID(rast, 0)` does. It used
+      to raise an error.
+    * The `crs` column of the `geotiff.metadata` and `netcdf.metadata` readers is `'0'` where it
+      was `NULL`: for a file without a CRS, and for a NetCDF file whose grid mapping is not
+      translated.
 * **GeoPandas `set_crs`** defaults to `allow_override=False`, as GeoPandas does, so replacing an
   existing CRS needs `allow_override=True`.
 * **GeoPandas `fillna`** validates a replacement Series' index when Spark evaluates the result,

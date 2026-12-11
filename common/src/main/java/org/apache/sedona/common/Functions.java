@@ -295,7 +295,7 @@ public class Functions {
       newCoords[1] = new Coordinate(minX, maxY, minZ);
       newCoords[2] = new Coordinate(maxX, maxY, maxZ);
       newCoords[3] = new Coordinate(maxX, minY, maxZ);
-      newCoords[4] = newCoords[0];
+      newCoords[4] = new Coordinate(newCoords[0]);
       return geometry.getFactory().createPolygon(newCoords);
     }
     return Constructors.polygonFromEnvelope(minX, minY, maxX, maxY, geometry.getFactory());
@@ -1123,20 +1123,58 @@ public class Functions {
   }
 
   public static boolean isClosed(Geometry geometry) {
-    if (geometry instanceof Circle
-        || geometry instanceof MultiPoint
-        || geometry instanceof MultiPolygon
-        || geometry instanceof Point
-        || geometry instanceof Polygon) {
-      return true;
-    } else if (geometry instanceof LineString) {
-      return ((LineString) geometry).isClosed();
-    } else if (geometry instanceof MultiLineString) {
-      return ((MultiLineString) geometry).isClosed();
-    } else if (geometry instanceof GeometryCollection) {
+    // As in PostGIS: an empty geometry is not closed, a multi-geometry or collection is closed
+    // when every member is (so an empty member makes it not closed), and line ends and polygon
+    // rings must also match in Z when the geometry has Z.
+    if (geometry == null) {
       return false;
     }
-    return false;
+    // Collections are handled before isEmpty(), which would walk the members again at every
+    // level of nesting. This visits each member at most once and stops at the first one that is
+    // not closed.
+    if (geometry instanceof GeometryCollection) {
+      int numGeometries = geometry.getNumGeometries();
+      if (numGeometries == 0) {
+        return false;
+      }
+      for (int i = 0; i < numGeometries; i++) {
+        if (!isClosed(geometry.getGeometryN(i))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    if (geometry.isEmpty()) {
+      return false;
+    }
+    if (geometry instanceof LineString) {
+      return endsMatch((LineString) geometry);
+    }
+    if (geometry instanceof Polygon) {
+      Polygon polygon = (Polygon) geometry;
+      if (!endsMatch(polygon.getExteriorRing())) {
+        return false;
+      }
+      for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
+        if (!endsMatch(polygon.getInteriorRingN(i))) {
+          return false;
+        }
+      }
+      return true;
+    }
+    // Points and circles
+    return true;
+  }
+
+  /**
+   * Whether a line ends where it starts. Unlike {@link LineString#isClosed()}, which compares X and
+   * Y only, this also compares Z when the coordinates have it. M is not compared.
+   */
+  private static boolean endsMatch(LineString line) {
+    if (line.isEmpty()) {
+      return false;
+    }
+    return line.getCoordinateN(0).equals3D(line.getCoordinateN(line.getNumPoints() - 1));
   }
 
   public static boolean isRing(Geometry geometry) {
@@ -1169,7 +1207,16 @@ public class Functions {
       isValidOp.setSelfTouchingRingFormingHoleValid(false);
     }
 
-    return isValidOp.isValid();
+    try {
+      return isValidOp.isValid();
+    } catch (RuntimeException e) {
+      // JTS throws on some inputs instead of reporting them invalid, e.g. coordinates near
+      // Double.MAX_VALUE that overflow its orientation test. A geometry that cannot be validated
+      // is not valid, and one bad row must not fail the query. isValidReason and isValidDetail
+      // report the error.
+      log.debug("Geometry validation failed, reporting the geometry as invalid", e);
+      return false;
+    }
   }
 
   public static boolean isValidTrajectory(Geometry geom) {
@@ -2955,16 +3002,23 @@ public class Functions {
   }
 
   public static ValidDetail isValidDetail(Geometry geom, int flag) {
+    if (geom == null) {
+      return null;
+    }
     IsValidOp isValidOp = getIsValidOpObject(geom, flag);
 
-    if (isValidOp.isValid()) {
-      return new ValidDetail(true, null, null);
-    } else {
-      TopologyValidationError error = isValidOp.getValidationError();
-      String reason = error.toString();
-      Geometry location = geom.getFactory().createPoint(error.getCoordinate());
-      return new ValidDetail(false, reason, location);
+    try {
+      if (isValidOp.isValid()) {
+        return new ValidDetail(true, null, null);
+      }
+    } catch (RuntimeException e) {
+      // The validator threw before it found a location
+      return new ValidDetail(false, validationFailureReason(e), null);
     }
+    TopologyValidationError error = isValidOp.getValidationError();
+    String reason = error.toString();
+    Geometry location = geom.getFactory().createPoint(error.getCoordinate());
+    return new ValidDetail(false, reason, location);
   }
 
   public static String isValidReason(Geometry geom) {
@@ -2972,14 +3026,30 @@ public class Functions {
   }
 
   public static String isValidReason(Geometry geom, int flag) {
+    if (geom == null) {
+      return null;
+    }
     IsValidOp isValidOp = getIsValidOpObject(geom, flag);
 
-    if (isValidOp.isValid()) {
-      return "Valid Geometry";
-    } else {
-      TopologyValidationError error = isValidOp.getValidationError();
-      return error.toString();
+    try {
+      if (isValidOp.isValid()) {
+        return "Valid Geometry";
+      }
+    } catch (RuntimeException e) {
+      return validationFailureReason(e);
     }
+    TopologyValidationError error = isValidOp.getValidationError();
+    return error.toString();
+  }
+
+  /**
+   * The reason reported for a geometry the validator throws on (see {@link #isValid(Geometry,
+   * int)}), in the form GEOS reports it, e.g. "IllegalArgumentException: Segment vertex does not
+   * intersect ring".
+   */
+  private static String validationFailureReason(RuntimeException e) {
+    String type = e.getClass().getSimpleName();
+    return e.getMessage() == null ? type : type + ": " + e.getMessage();
   }
 
   /**

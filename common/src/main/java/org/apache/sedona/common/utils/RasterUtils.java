@@ -35,12 +35,9 @@ import java.awt.image.WritableRaster;
 import java.util.*;
 import javax.media.jai.RasterFactory;
 import javax.media.jai.RenderedImageAdapter;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.commons.math3.stat.descriptive.rank.Median;
-import org.apache.sedona.common.Functions;
 import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.raster.RasterAccessors;
-import org.apache.sedona.common.raster.RasterEditors;
 import org.apache.sedona.common.raster.RasterPredicates;
 import org.geotools.api.coverage.SampleDimensionType;
 import org.geotools.api.coverage.grid.GridEnvelope;
@@ -587,6 +584,26 @@ public class RasterUtils {
     }
   }
 
+  /**
+   * What RS_CRS returns for a raster without a CRS, and what RS_SetCRS takes to leave a raster
+   * without one.
+   */
+  public static final String NO_CRS = "0";
+
+  /**
+   * Whether a raster with this CRS has a CRS. A raster without one carries GeoTools' wildcard CRS:
+   * RS_MakeEmptyRaster without an SRID, RS_SetSRID(raster, 0) and RS_SetCRS(raster, '0') give it,
+   * and so does a file that states no CRS. A local CRS is a CRS. It has no place on the globe
+   * either, but the raster was given it.
+   *
+   * @param crs the CRS of a raster
+   * @return false for null and for the wildcard CRS
+   */
+  public static boolean hasCRS(CoordinateReferenceSystem crs) {
+    return crs != null
+        && !(crs instanceof DefaultEngineeringCRS && ((DefaultEngineeringCRS) crs).isWildcard());
+  }
+
   public static Geometry convertCRSIfNeeded(
       Geometry geometry, CoordinateReferenceSystem targetCRS) {
     int geomSRID = geometry.getSRID();
@@ -633,40 +650,6 @@ public class RasterUtils {
       return geometry;
     }
     return convertCRSIfNeeded(geometry, targetCRS);
-  }
-
-  /**
-   * If the raster has a CRS, then it transforms the geom to the raster's CRS. If any of the inputs,
-   * raster or geom doesn't have a CRS, it defaults to 4326.
-   *
-   * @param raster
-   * @param geom
-   * @return
-   * @throws FactoryException
-   */
-  public static Pair<GridCoverage2D, Geometry> setDefaultCRSAndTransform(
-      GridCoverage2D raster, Geometry geom) throws FactoryException {
-    int rasterSRID = RasterAccessors.srid(raster);
-    int geomSRID = Functions.getSRID(geom);
-
-    if (rasterSRID == 0) {
-      raster = RasterEditors.setSrid(raster, 4326);
-      rasterSRID = RasterAccessors.srid(raster);
-    }
-
-    if (geomSRID == 0) {
-      geom = Functions.setSRID(geom, 4326);
-      geomSRID = Functions.getSRID(geom);
-    }
-
-    if (rasterSRID != geomSRID) {
-      // implicitly converting roi geometry CRS to raster CRS
-      geom = convertCRSIfNeeded(geom, raster.getCoordinateReferenceSystem());
-      // have to set the SRID as RasterUtils.convertCRSIfNeeded doesn't set it even though the
-      // geometry is in raster's CRS
-      geom = Functions.setSRID(geom, RasterAccessors.srid(raster));
-    }
-    return Pair.of(raster, geom);
   }
 
   /**

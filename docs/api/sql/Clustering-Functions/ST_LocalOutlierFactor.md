@@ -26,25 +26,53 @@ based on how close a record is to its `k` nearest neighbors vs how close those n
 neighbors. Values substantially less than `1` imply that the record is an inlier, while values greater than `1` imply that
 the record is an outlier.
 
-!!!Note
-    ST_LocalOutlierFactor has a useSphere parameter rather than a useSpheroid parameter. This function thus uses a spherical model of the earth rather than an ellipsoidal model when calculating distance.
+The function takes a geometry or a geography column:
+
+- Geometries are ranked and measured by their distance in the plane, in the units of the coordinates.
+- Geographies are ranked and measured by their distance on the sphere, in meters. Each row is matched with its nearest rows by a broadcast `ST_KNN` join of the table with itself, so the whole table has to fit in memory.
+
+The spatial argument can be a column or an expression computed from input columns. To rank longitude and latitude coordinates on the sphere, convert the geometry to a geography.
 
 ![ST_LocalOutlierFactor](../../../image/ST_LocalOutlierFactor/ST_LocalOutlierFactor.svg "ST_LocalOutlierFactor")
 
-Format: `ST_LocalOutlierFactor(geometry: Geometry, k: Int, useSphere: Boolean)`
+Format:
+
+`ST_LocalOutlierFactor(geometry: Geometry, k: Int)`
+
+`ST_LocalOutlierFactor(geography: Geography, k: Int)`
 
 Return type: `Double`
 
-Since: `v1.7.1`
+Since: `v1.7.1`. Geographies since `v2.0.0`.
+
+!!!warning
+    Before `v2.0.0`, the function took a third argument, `useSphere`. It is removed, and a call with three arguments raises an error. See [Migrating to Sedona 2.0](../../../setup/migration-2.0.md#st_knn-use_spheroid).
 
 SQL Example
 
 ```sql
-SELECT ST_LocalOutlierFactor(geometry, 5, true)
+SELECT ST_LocalOutlierFactor(geometry, 5)
 ```
 
 Output:
 
 ```
 1.0009256283408587
+```
+
+For points in longitude and latitude, compute a geography and pass it to LOF. LOF receives only the observation ID and the computed geography. The table `places` has 12 points between 70 and 72 degrees north.
+
+```sql
+WITH locations AS (
+  SELECT id, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog
+  FROM places
+)
+SELECT id, ST_LocalOutlierFactor(geog, 4) AS lof
+FROM locations
+```
+
+Output, for the row at `POINT (3.879 70.074)`:
+
+```
+1.302791139998933
 ```

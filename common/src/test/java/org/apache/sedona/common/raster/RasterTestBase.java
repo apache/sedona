@@ -39,11 +39,13 @@ import org.geotools.coverage.grid.GridCoverageFactory;
 import org.geotools.gce.geotiff.GeoTiffReader;
 import org.geotools.gce.geotiff.GeoTiffWriter;
 import org.geotools.geometry.Position2D;
+import org.geotools.geometry.jts.JTS;
 import org.geotools.geometry.jts.ReferencedEnvelope;
 import org.geotools.referencing.CRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.junit.Assert;
 import org.junit.Before;
+import org.locationtech.jts.geom.Geometry;
 
 public class RasterTestBase {
   String arc =
@@ -53,6 +55,43 @@ public class RasterTestBase {
       System.getProperty("user.dir") + "/../spark/common/src/test/resources/";
 
   protected static final double FP_TOLERANCE = 1E-4;
+
+  /**
+   * A Lambert conformal conic CRS that no EPSG code stands for. A raster in it has a CRS, and its
+   * SRID is 0 as the SRID of a raster without a CRS is.
+   */
+  protected static final String CRS_WITHOUT_EPSG_CODE =
+      "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+
+  /**
+   * A raster without a CRS of 100 by 100 pixels of size 10, with its lower left corner at (0, 0).
+   * Its pixels are numbered from 1, row by row. In {@link #CRS_WITHOUT_EPSG_CODE} it is a square
+   * kilometre from 96 degrees west and 39 degrees north.
+   */
+  protected static GridCoverage2D numberedGridWithoutACrs() throws FactoryException {
+    double[] numbers = new double[100 * 100];
+    for (int i = 0; i < numbers.length; i++) {
+      numbers[i] = i + 1;
+    }
+    return RasterConstructors.makeNonEmptyRaster(
+        1, "d", 100, 100, 0, 1000, 10, -10, 0, 0, 0, new double[][] {numbers});
+  }
+
+  /**
+   * A geometry given in longitude and latitude as it is in the CRS of a raster, without an SRID.
+   * GeoTools moves it here, and none of the raster functions has a part in it, so that it is what
+   * to compare them with on the same grid without a CRS.
+   */
+  protected static Geometry movedByHand(Geometry lonLat, GridCoverage2D raster)
+      throws FactoryException, TransformException {
+    Geometry moved =
+        JTS.transform(
+            lonLat,
+            CRS.findMathTransform(
+                DefaultGeographicCRS.WGS84, raster.getCoordinateReferenceSystem(), true));
+    moved.setSRID(0);
+    return moved;
+  }
 
   protected GridCoverage2D oneBandRaster;
   protected GridCoverage2D multiBandRaster;

@@ -28,7 +28,7 @@ For polygon geometries, the `allTouched` parameter (Since `v1.7.1`) determines h
 
 A polygon never selects a pixel it touches only on the pixel's boundary, whichever edge that is. A polygon aligned with grid lines selects only pixels inside it.
 
-Point geometries select the single pixel containing the point under the half-open rule, regardless of `allTouched`. Line rasterization follows the cells entered by its segments rather than requiring a pixel-centre intersection. A point or line lying on an internal grid edge selects the pixel after it in pixel order; one lying on the raster's last edge selects none. A neighboring pixel contacted only at a line endpoint is not selected unless the segment enters it.
+Point geometries select the single pixel containing the point under the half-open rule, regardless of `allTouched`. A point or line lying on an internal grid edge selects the pixel after it in pixel order; one lying on the raster's last edge selects none. When `allTouched` is false, a line selects the pixels GDAL selects by default: each segment selects the pixels that contain its two ends and one pixel in every pixel column between them, or in every pixel row when the ends are more rows apart than columns. That is fewer pixels than the segment passes through, it can include a pixel the segment does not pass through, and a line and its reverse can select different pixels. When `allTouched` is true, a line selects the pixels GDAL selects with `ALL_TOUCHED`: every pixel a segment passes through, and a pixel it meets only at a single point when that point belongs to the pixel under the half-open rule. Both rules are described for [RS_AsRaster](../Raster-Operators/RS_AsRaster.md). Whether a coordinate lies on a grid line is decided in decimal, as described for [RS_AsRaster](../Raster-Operators/RS_AsRaster.md).
 
 ![RS_ZonalStats_allTouched](../../../image/RS_ZonalStats_allTouched/RS_ZonalStats_allTouched.svg "RS_ZonalStats_allTouched")
 
@@ -43,7 +43,7 @@ Point geometries select the single pixel containing the point under the half-ope
 - `max`: Maximum value in the region.
 
 !!!note
-    If the coordinate reference system (CRS) of the input `zone` geometry differs from that of the `raster`, then `zone` will be transformed to match the CRS of the `raster` before computation.
+    If the coordinate reference system (CRS) of the input `zone` geometry differs from that of the `raster`, then `zone` will be transformed to match the CRS of the `raster` before computation. If the `raster` or `zone` doesn't have a CRS then it will default to `4326/WGS84`.
 
     The following conditions will throw an `IllegalArgumentException` if they are not met:
 

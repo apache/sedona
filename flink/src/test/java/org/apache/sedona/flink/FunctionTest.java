@@ -1687,6 +1687,15 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testIsClosedForNull() {
+    // ST_GeometryN returns null for an index past the end
+    Table table =
+        tableEnv.sqlQuery(
+            "SELECT ST_IsClosed(ST_GeometryN(ST_GeomFromWKT('POINT (1 2)'), 2)) AS is_closed");
+    assertFalse((boolean) first(table).getField(0));
+  }
+
+  @Test
   public void testIsRingForRing() {
     Table polygonTable = createPolygonTable(1);
     Table linestringTable =
@@ -3435,7 +3444,7 @@ public class FunctionTest extends TestBase {
                         .select(call(Functions.ST_AsEWKT.class.getSimpleName(), $("geom"))))
                 .getField(0);
     String expected =
-        "POLYGON ((0 0, -2 0.0000000000000002, -1.0000000000000002 -0.9999999999999999, -2.0000000000000004 -1.9999999999999998, -0.0000000000000002 -2, -1.0000000000000002 -0.9999999999999999, 0 0))";
+        "POLYGON ((0 0, -2 0.00000000000000024492935982947064, -1.0000000000000002 -0.9999999999999999, -2.0000000000000004 -1.9999999999999998, -0.00000000000000024492935982947064 -2, -1.0000000000000002 -0.9999999999999999, 0 0))";
     assertEquals(expected, actual);
 
     actual =
@@ -3451,7 +3460,7 @@ public class FunctionTest extends TestBase {
                         .select(call(Functions.ST_AsEWKT.class.getSimpleName(), $("geom"))))
                 .getField(0);
     expected =
-        "POLYGON ((0.0700679430157733 0.5247497074078575, 2 0, 1.2974088252118154 1.227340882196042, 2.5247497074078575 1.9299320569842267, 0.5948176504236309 2.454681764392084, 1.2974088252118154 1.227340882196042, 0.0700679430157733 0.5247497074078575))";
+        "POLYGON ((0.07006794301577335 0.5247497074078575, 2 0, 1.2974088252118154 1.227340882196042, 2.5247497074078575 1.9299320569842267, 0.5948176504236309 2.454681764392084, 1.2974088252118154 1.227340882196042, 0.07006794301577335 0.5247497074078575))";
     assertEquals(expected, actual);
 
     actual =
@@ -3463,7 +3472,7 @@ public class FunctionTest extends TestBase {
                         .select(call(Functions.ST_AsEWKT.class.getSimpleName(), $("geom"))))
                 .getField(0);
     expected =
-        "POLYGON ((0.0700679430157733 0.5247497074078575, 2 0, 1.2974088252118154 1.227340882196042, 2.5247497074078575 1.9299320569842267, 0.5948176504236309 2.454681764392084, 1.2974088252118154 1.227340882196042, 0.0700679430157733 0.5247497074078575))";
+        "POLYGON ((0.07006794301577335 0.5247497074078575, 2 0, 1.2974088252118154 1.227340882196042, 2.5247497074078575 1.9299320569842267, 0.5948176504236309 2.454681764392084, 1.2974088252118154 1.227340882196042, 0.07006794301577335 0.5247497074078575))";
     assertEquals(expected, actual);
   }
 

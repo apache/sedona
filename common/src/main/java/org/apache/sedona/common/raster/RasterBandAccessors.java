@@ -28,7 +28,6 @@ import javax.media.jai.RasterFactory;
 import org.apache.commons.math3.stat.StatUtils;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.apache.commons.math3.stat.descriptive.moment.StandardDeviation;
-import org.apache.sedona.common.Functions;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.coverage.GridSampleDimension;
@@ -370,16 +369,12 @@ public class RasterBandAccessors {
       throws FactoryException {
     RasterUtils.ensureBand(raster, band);
 
-    if (RasterAccessors.srid(raster) != roi.getSRID()) {
-      // implicitly converting roi geometry CRS to raster CRS
-      roi = RasterUtils.convertCRSIfNeeded(roi, raster.getCoordinateReferenceSystem());
-      // have to set the SRID as RasterUtils.convertCRSIfNeeded doesn't set it even though the
-      // geometry is in raster's CRS
-      roi = Functions.setSRID(roi, RasterAccessors.srid(raster));
-    }
-
-    // checking if the raster contains the geometry
-    if (!RasterPredicates.rsIntersects(raster, roi)) {
+    // The zone as it is in the raster's CRS is what selects the pixels, so it is what is tested, on
+    // the footprint the rasterizer decides it on. A zone that passed another test could be rejected
+    // below, by an exception that the lenient mode is there to avoid. The moved zone is handed on
+    // as it is, and not by its SRID: no SRID says that a geometry is in a CRS without an EPSG code.
+    Geometry zone = RasterUtils.transformToRasterCRS(raster, roi);
+    if (!Rasterization.reaches(raster, roi, zone)) {
       if (lenient) {
         return null;
       } else {
@@ -389,33 +384,33 @@ public class RasterBandAccessors {
     }
 
     Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
-    String datatype = RasterBandAccessors.getBandType(raster, band);
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(raster, band);
-    // Adding an arbitrary value '150' for the pixels that are under the geometry.
-    GridCoverage2D rasterizedGeom =
-        RasterConstructors.asRasterWithRasterExtent(roi, raster, datatype, allTouched, 150, null);
-    Raster rasterizedData = RasterUtils.getRaster(rasterizedGeom.getRenderedImage());
-    int width = RasterAccessors.getWidth(rasterizedGeom),
-        height = RasterAccessors.getHeight(rasterizedGeom);
-    double[] rasterizedPixelData =
-        rasterizedData.getSamples(0, 0, width, height, 0, (double[]) null);
-    double[] rasterPixelData =
-        rasterData.getSamples(0, 0, width, height, band - 1, (double[]) null);
-
+    // Only the part of the raster that holds the pixels of the geometry is gone through.
+    Rasterization.Selection selection = Rasterization.selectInRasterCRS(zone, raster, allTouched);
     List<Double> pixelData = new ArrayList<>();
+    if (selection != null) {
+      int width = selection.mask.getWidth(), height = selection.mask.getHeight();
+      double[] rasterizedPixelData =
+          selection.mask.getSamples(0, 0, width, height, 0, (double[]) null);
+      // The mask is placed from the raster's first pixel: the image of a raster whose grid range
+      // does not start at zero, such as a GeoTools crop, does not start at (0, 0) either.
+      double[] rasterPixelData =
+          rasterData.getSamples(
+              rasterData.getMinX() + selection.x,
+              rasterData.getMinY() + selection.y,
+              width,
+              height,
+              band - 1,
+              (double[]) null);
 
-    for (int k = 0; k < rasterPixelData.length; k++) {
-
-      // Pixels with a value of 0 in the rasterizedPixelData are skipped during computation,
-      // as they fall outside the geometry specified by 'roi'.
-      // The region of interest defined by 'roi' contains pixel values of 150,
-      // as initialized when constructing the raster via
-      // RasterConstructors.asRasterWithRasterExtent.
-      if (rasterizedPixelData[k] == 0
-          || (excludeNoData && RasterUtils.isNoData(rasterPixelData[k], noDataValue))) {
-        continue;
-      } else {
-        pixelData.add(rasterPixelData[k]);
+      for (int k = 0; k < rasterPixelData.length; k++) {
+        // Pixels with a value of 0 in the mask fall outside the geometry specified by 'roi'.
+        if (rasterizedPixelData[k] == 0
+            || (excludeNoData && RasterUtils.isNoData(rasterPixelData[k], noDataValue))) {
+          continue;
+        } else {
+          pixelData.add(rasterPixelData[k]);
+        }
       }
     }
 

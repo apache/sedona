@@ -18,9 +18,13 @@
  */
 package org.apache.sedona.stats.outlierDetection
 
+import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
-import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSphere}
-import org.apache.spark.sql.{Column, DataFrame, SparkSession, functions => f}
+import org.apache.sedona.stats.SpatialRowHash
+import org.apache.spark.sql.sedona_sql.expressions.st_functions.ST_Distance
+import org.apache.spark.sql.sedona_sql.expressions.st_predicates.ST_KNN
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.spark.sql.{DataFrame, functions => f}
 
 object LocalOutlierFactor {
 
@@ -29,21 +33,24 @@ object LocalOutlierFactor {
 
   /**
    * Annotates a dataframe with a column containing the local outlier factor for each data record.
-   * The dataframe should contain at least one GeometryType column. Rows must be unique. If one
-   * geometry column is present it will be used automatically. If two are present, the one named
-   * 'geometry' will be used. If more than one are present and neither is named 'geometry', the
-   * column name must be provided.
+   * The dataframe should contain at least one geometry or geography column. Rows must be unique.
+   * If one such column is present it will be used automatically. If two are present, the one
+   * named 'geometry' will be used. If more than one are present and neither is named 'geometry',
+   * the column name must be provided.
+   *
+   * Geometries are ranked and measured by their distance in the plane, in the units of the
+   * coordinates. Geographies are ranked and measured by their distance on the sphere, in meters.
+   * The nearest geographies are found by a broadcast join of the dataframe with itself, so the
+   * whole dataframe has to fit in memory.
    *
    * @param dataframe
-   *   dataframe containing the point geometries
+   *   dataframe containing the point geometries or geographies
    * @param k
    *   number of nearest neighbors that will be considered for the LOF calculation
    * @param geometry
-   *   name of the geometry column
+   *   name of the geometry or geography column
    * @param handleTies
    *   whether to handle ties in the k-distance calculation. Default is false
-   * @param useSphere
-   *   whether to use a cartesian or spheroidal distance calculation. Default is false
    * @param resultColumnName
    *   the name of the column containing the lof for each row. Default is "lof"
    *
@@ -55,48 +62,94 @@ object LocalOutlierFactor {
       k: Int = 20,
       geometry: String = null,
       handleTies: Boolean = false,
-      useSphere: Boolean = false,
       resultColumnName: String = "lof"): DataFrame = {
 
     if (k < 1)
       throw new IllegalArgumentException("k must be a positive integer")
 
-    val prior: String = if (handleTies) {
-      val prior =
-        SparkSession.getActiveSession.get.conf
-          .get("spark.sedona.join.knn.includeTieBreakers", "false")
-      SparkSession.getActiveSession.get.conf.set("spark.sedona.join.knn.includeTieBreakers", true)
-      prior
-    } else "false" // else case to make compiler happy
-
-    val distanceFunction: (Column, Column) => Column =
-      if (useSphere) ST_DistanceSphere else ST_Distance
-    val useSpheroidString = if (useSphere) "True" else "False" // for the SQL expression
-
     val geometryColumn =
-      if (geometry == null) getGeometryColumnName(dataframe.schema) else geometry
+      if (geometry == null) getGeometryColumnName(dataframe.schema, includeGeography = true)
+      else geometry
 
-    val KNNFunction = "ST_KNN"
+    // withColumnRenamed below decides which column the name stands for, and it renames none
+    // where the name matches no column. Ask it here, so that the column that is checked is the
+    // column that is used.
+    val probeName = Iterator
+      .from(0)
+      .map(i => s"__geometry$i")
+      .find(name => !dataframe.schema.fieldNames.contains(name))
+      .get
+    val named = dataframe
+      .withColumnRenamed(geometryColumn, probeName)
+      .schema
+      .fields
+      .filter(_.name == probeName)
+    if (named.isEmpty)
+      throw new IllegalArgumentException(s"The dataframe has no column named $geometryColumn.")
+    if (named.length > 1)
+      throw new IllegalArgumentException(
+        s"The name $geometryColumn matches more than one column of the dataframe.")
+    val isGeography = SpatialTypeSupport.isGeography(named.head.dataType)
+    if (!isGeography && !SpatialTypeSupport.isGeometry(named.head.dataType))
+      throw new IllegalArgumentException(
+        s"Column $geometryColumn is of type ${named.head.dataType.simpleString}. The local " +
+          "outlier factor takes a geometry or a geography column.")
+
+    // Without handleTies, the tie setting of the session of the dataframe decides. The answer is
+    // passed to the join, so that the join and the trimming below follow the same one.
+    val includesTies =
+      handleTies || new SedonaConf(dataframe.sparkSession.conf).isIncludeTieBreakersInKNNJoins
 
     // Store original contents, prep necessary columns
     val formattedDataframe = dataframe
       .withColumn(CONTENTS_COLUMN_NAME, f.struct("*"))
-      .withColumn(ID_COLUMN_NAME, f.sha2(f.to_json(f.col(CONTENTS_COLUMN_NAME)), 256))
-      .withColumnRenamed(geometryColumn, "geometry")
+      .withColumn(
+        ID_COLUMN_NAME,
+        SpatialRowHash.hash(f.col(CONTENTS_COLUMN_NAME), dataframe.schema))
+      // Under a name that no column has, so that a column named geometry can stay next to it
+      .withColumnRenamed(geometryColumn, probeName)
+
+    // A KNN join on geographies runs only as a broadcast join
+    val objects =
+      if (isGeography) f.broadcast(formattedDataframe).alias("r")
+      else formattedDataframe.alias("r")
+
+    // Without ties the join finds k + 1 rows, and the row itself should be one of them. Where
+    // more than k + 1 rows are at distance zero, as with shapes that overlap, the join can leave
+    // the row itself out, and k + 1 other rows remain. Keep the k nearest of them.
+    val found = f.col("found")
+    val nearest =
+      if (includesTies) found
+      else f.when(f.size(found) > k, f.slice(f.array_sort(found), 1, k)).otherwise(found)
 
     val kDistanceDf = formattedDataframe
       .alias("l")
       .join(
-        formattedDataframe.alias("r"),
+        objects,
         // k + 1 because we are not counting the row matching to itself
-        f.expr(f"$KNNFunction(l.geometry, r.geometry, $k + 1, $useSpheroidString)") && f.col(
-          f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
+        ST_KNN(
+          f.col(s"l.$probeName"),
+          f.col(s"r.$probeName"),
+          f.lit(k + 1),
+          f.lit(includesTies)) && f
+          .col(f"l.$ID_COLUMN_NAME") =!= f.col(f"r.$ID_COLUMN_NAME"))
       .groupBy(f"l.$ID_COLUMN_NAME")
       .agg(
-        f.first("l.geometry").alias("geometry"),
+        f.first(s"l.$probeName").alias("geometry"),
         f.first(f"l.$CONTENTS_COLUMN_NAME").alias(CONTENTS_COLUMN_NAME),
-        f.max(distanceFunction(f.col("l.geometry"), f.col("r.geometry"))).alias("k_distance"),
-        f.collect_list(f"r.$ID_COLUMN_NAME").alias("neighbors"))
+        // Distance first, so that the sort above orders by distance and then by row
+        f.collect_list(
+          f.struct(
+            ST_Distance(f.col(s"l.$probeName"), f.col(s"r.$probeName")).alias("distance"),
+            f.col(f"r.$ID_COLUMN_NAME").alias("id")))
+          .alias("found"))
+      .withColumn("found", nearest)
+      .select(
+        f.col(ID_COLUMN_NAME),
+        f.col("geometry"),
+        f.col(CONTENTS_COLUMN_NAME),
+        f.array_max(f.col("found.distance")).alias("k_distance"),
+        f.col("found.id").alias("neighbors"))
       .checkpoint()
 
     val lrdDf = kDistanceDf
@@ -117,9 +170,7 @@ object LocalOutlierFactor {
         f.col("b_id"),
         f.col(CONTENTS_COLUMN_NAME),
         f.array_max(
-          f.array(
-            f.col("b_k_distance"),
-            distanceFunction(f.col("a_geometry"), f.col("b_geometry"))))
+          f.array(f.col("b_k_distance"), ST_Distance(f.col("a_geometry"), f.col("b_geometry"))))
           .alias("rd"))
       .groupBy("a_id")
       .agg(
@@ -143,9 +194,6 @@ object LocalOutlierFactor {
         (f.sum("b_lrd") / (f.count("b_lrd") * f.first("a_lrd"))).alias(resultColumnName))
       .select(f.col(f"$CONTENTS_COLUMN_NAME.*"), f.col(resultColumnName))
 
-    if (handleTies)
-      SparkSession.getActiveSession.get.conf
-        .set("spark.sedona.join.knn.includeTieBreakers", prior)
     ret
   }
 

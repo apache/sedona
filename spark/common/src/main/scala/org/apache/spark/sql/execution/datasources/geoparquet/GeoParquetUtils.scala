@@ -20,10 +20,13 @@ package org.apache.spark.sql.execution.datasources.geoparquet
 
 import org.apache.hadoop.fs.{FileStatus, Path}
 import org.apache.parquet.hadoop.ParquetFileWriter
+import org.apache.parquet.schema.{GroupType, MessageType}
 import org.apache.spark.sql.{AnalysisException, SparkSession}
 import org.apache.spark.sql.execution.datasources.geoparquet.internal.PortableSQLConf
 import org.apache.spark.sql.types.StructType
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 
+import scala.collection.JavaConverters._
 import scala.language.existentials
 
 object GeoParquetUtils {
@@ -43,8 +46,7 @@ object GeoParquetUtils {
     val parquetOptions = new internal.ParquetOptions(parameters, conf)
     val shouldMergeSchemas = parquetOptions.mergeSchema
     val mergeRespectSummaries = conf.isParquetSchemaRespectSummaries
-    val filesByType = splitFiles(files)
-    val filesToTouch =
+    def filesToMerge(filesByType: FileTypes): Seq[FileStatus] =
       if (shouldMergeSchemas) {
         val needMerged: Seq[FileStatus] =
           if (mergeRespectSummaries) {
@@ -66,7 +68,51 @@ object GeoParquetUtils {
           .orElse(filesByType.data.headOption)
           .toSeq
       }
-    GeoParquetFileFormat.mergeSchemasInParallel(parameters, filesToTouch, sparkSession)
+    val filesByType = splitFiles(files)
+    val (geometrySchema, corruptFiles) =
+      if (SpatialTypeSupport.usesNativeTypes && !isLegacyMode(parameters)) {
+        val geometryFiles =
+          if (filesByType.data.nonEmpty) filesByType.data else filesToMerge(filesByType)
+        GeoParquetFileFormat.mergeGeometrySchemasInParallel(
+          parameters,
+          geometryFiles,
+          sparkSession)
+      } else (None, Set.empty[String])
+    // The read skips the files that turned out to be corrupt, so they have no say in the schema
+    val filesToTouch = filesToMerge(
+      if (corruptFiles.isEmpty) filesByType
+      else splitFiles(files.filterNot(file => corruptFiles(file.getPath.toString))))
+    val inferred = GeoParquetFileFormat.mergeSchemasInParallel(
+      parameters,
+      filesToTouch,
+      sparkSession,
+      geometryColumns = geometrySchema)
+    geometrySchema match {
+      case None => inferred
+      case Some(geometryFields) =>
+        val resolver = sparkSession.sessionState.conf.resolver
+        inferred.map(schema =>
+          StructType(schema.fields.map { field =>
+            geometryFields.fields.find(geometry => resolver(geometry.name, field.name)) match {
+              case Some(geometry) if SpatialTypeSupport.isGeography(geometry.dataType) =>
+                // A geography column of the files. Only a GEOGRAPHY column is one, so a binary
+                // column of the same name is not taken for one, as it is for a geometry column.
+                if (!SpatialTypeSupport.isGeography(field.dataType)) {
+                  throw new IllegalArgumentException(
+                    s"Incompatible GeoParquet geography column '${field.name}'")
+                }
+                field.copy(dataType = geometry.dataType)
+              case Some(geometry)
+                  if field.dataType == org.apache.spark.sql.types.BinaryType ||
+                    SpatialTypeSupport.isGeometry(field.dataType) =>
+                field.copy(dataType = geometry.dataType)
+              case Some(_) =>
+                throw new IllegalArgumentException(
+                  s"Incompatible GeoParquet geometry column '${field.name}'")
+              case None => field
+            }
+          }))
+    }
   }
 
   case class FileTypes(
@@ -112,28 +158,47 @@ object GeoParquetUtils {
     parameters.getOrElse("legacyMode", "false").toBoolean
 
   /**
-   * Parse GeoParquet file metadata from Parquet file metadata. Legacy parquet files do not
-   * contain GeoParquet file metadata, so we'll simply return an empty GeoParquetMetaData object
-   * when legacy mode is enabled.
+   * Parse GeoParquet file metadata from Parquet file metadata. The `geo` entry is optional for a
+   * file that stores its geometries in the GEOMETRY and GEOGRAPHY logical types of the Parquet
+   * format, and legacy parquet files never have one, so an absent entry yields an empty
+   * GeoParquetMetaData object. Use [[requireGeoParquet]] to reject files that are not GeoParquet.
    * @param keyValueMetaData
    *   Parquet file metadata
-   * @param parameters
-   *   user provided parameters for reading GeoParquet files
    * @return
    *   GeoParquetMetaData object
    */
   def parseGeoParquetMetaData(
+      keyValueMetaData: java.util.Map[String, String]): GeoParquetMetaData =
+    GeoParquetMetaData
+      .parseKeyValueMetaData(keyValueMetaData)
+      .getOrElse(GeoParquetMetaData(None, "", Map.empty))
+
+  /**
+   * Fails unless the file is GeoParquet: it has GeoParquet metadata, or a column of the GEOMETRY
+   * or GEOGRAPHY logical type, which GeoParquet 2.0 readers accept without metadata. Legacy mode
+   * reads plain Parquet files and skips the check.
+   * @param keyValueMetaData
+   *   Parquet file metadata
+   * @param parquetSchema
+   *   schema of the Parquet file
+   * @param parameters
+   *   user provided parameters for reading GeoParquet files
+   */
+  def requireGeoParquet(
       keyValueMetaData: java.util.Map[String, String],
-      parameters: Map[String, String]): GeoParquetMetaData = {
-    val isLegacyMode = GeoParquetUtils.isLegacyMode(parameters)
-    GeoParquetMetaData.parseKeyValueMetaData(keyValueMetaData).getOrElse {
-      if (isLegacyMode) {
-        GeoParquetMetaData(None, "", Map.empty)
-      } else {
-        throw new IllegalArgumentException("GeoParquet file does not contain valid geo metadata")
-      }
+      parquetSchema: MessageType,
+      parameters: Map[String, String]): Unit = {
+    if (!isLegacyMode(parameters) && !keyValueMetaData.containsKey("geo") &&
+      !hasGeospatialColumn(parquetSchema)) {
+      throw new IllegalArgumentException("GeoParquet file does not contain valid geo metadata")
     }
   }
+
+  private def hasGeospatialColumn(group: GroupType): Boolean =
+    group.getFields.asScala.exists {
+      case nested: GroupType => hasGeospatialColumn(nested)
+      case field => ParquetGeospatialTypes.describe(field).isDefined
+    }
 }
 
 /**
@@ -143,3 +208,12 @@ object GeoParquetUtils {
  */
 private[geoparquet] class GeoParquetNoInputFilesException(message: String)
     extends AnalysisException(message)
+
+/**
+ * Raised for a file that stores a column in a way that the schema of the read does not take: a
+ * GEOGRAPHY column for a geometry column, for example, or another SRID than the type of the
+ * column names. Such a file is a sound one, and a read that left it out would return a part of
+ * the data as if it were all of it. A scan that ignores corrupt files leaves out a file for a
+ * RuntimeException or an IOException, so this is neither of the two.
+ */
+class GeoParquetColumnMismatchException(message: String) extends Exception(message)

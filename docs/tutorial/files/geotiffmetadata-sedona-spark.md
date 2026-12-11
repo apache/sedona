@@ -111,7 +111,7 @@ Each row represents one GeoTIFF file with the following columns:
 | `height` | Int | Image height in pixels |
 | `numBands` | Int | Number of bands |
 | `srid` | Int | EPSG code (0 if unknown) |
-| `crs` | String | Coordinate Reference System as WKT |
+| `crs` | String | Coordinate Reference System as WKT; `'0'` if the file has no CRS, as [RS_CRS](../../api/sql/Raster-Operators/RS_CRS.md) returns for a raster without one |
 | `geoTransform` | Struct | Affine transform parameters |
 | `cornerCoordinates` | Struct | Bounding box |
 | `bands` | Array[Struct] | Per-band metadata |

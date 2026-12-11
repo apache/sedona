@@ -266,8 +266,8 @@ column. Output row order is unspecified.
 **Ties follow Sedona configuration, not GeoPandas' all-ties guarantee.**
 `spark.sedona.join.knn.includeTieBreakers` defaults to `false`, choosing one
 nearest candidate with unspecified tie selection. Setting it to `true`
-includes equidistant candidates, but distinct rows with identical candidate
-geometries can still be omitted. This API does not change the session setting.
+includes every equidistant candidate, also distinct rows with identical
+geometries. This API does not change the session setting.
 
 Only `how="inner"`, `exclusive=False`, default suffixes, unique flat string
 columns and single-level indexes are supported. Duplicate index values are

@@ -29,11 +29,11 @@ Return type: `Geometry`
 SQL example:
 
 ```sql
-SELECT ST_AsText(ST_GeomFromEWKT('SRID=4269;POINT(40.7128 -74.0060)'))
+SELECT SEDONA.ST_SRID(SEDONA.ST_GeomFromEWKT('SRID=4269;POINT(1 2)'));
 ```
 
 Output:
 
 ```
-POINT(40.7128 -74.006)
+4269
 ```

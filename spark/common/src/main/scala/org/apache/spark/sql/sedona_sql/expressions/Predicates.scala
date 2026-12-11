@@ -19,6 +19,7 @@
 package org.apache.spark.sql.sedona_sql.expressions
 
 import org.apache.sedona.common.Predicates
+import org.apache.sedona.common.S2Geography.Geography
 import org.apache.sedona.sql.utils.GeometrySerializer
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
@@ -399,17 +400,35 @@ private[apache] case class ST_3DDWithin(inputExpressions: Seq[Expression])
 }
 
 /**
- * Test if leftGeometry is one of the k nearest neighbors (KNN) of rightGeometry based on
- * approximate distance metric.
+ * Test if leftGeometry is one of the k nearest neighbors (KNN) of rightGeometry.
+ *
+ * Geometries are ranked by their distance in the plane, and geographies by their distance on the
+ * sphere. There is no use_spheroid flag: for a distance on the sphere, the columns are
+ * geographies. The optional fourth argument, include_tie_breakers, says whether the join also
+ * returns the objects that are as near as the k-th nearest one.
  *
  * @param inputExpressions
  */
 private[apache] case class ST_KNN(inputExpressions: Seq[Expression])
     extends InferredExpression(
       inferrableFunction3(Predicates.knn),
-      inferrableFunction4(Predicates.knn)) {
+      inferrableFunction4(Predicates.knn),
+      inferrableFunction3(GeographyKnnPredicate.knn),
+      inferrableFunction4(GeographyKnnPredicate.knn)) {
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }
+}
+
+/**
+ * ST_KNN over geographies is only meaningful as a join condition, where the join strategy
+ * implements it. Like the geometry overloads, it cannot be evaluated one pair at a time.
+ */
+private object GeographyKnnPredicate {
+  def knn(query: Geography, neighbor: Geography, k: Int): Boolean =
+    throw new UnsupportedOperationException("KNN predicate is not supported")
+
+  def knn(query: Geography, neighbor: Geography, k: Int, includeTieBreakers: Boolean): Boolean =
+    throw new UnsupportedOperationException("KNN predicate is not supported")
 }

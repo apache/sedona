@@ -139,17 +139,23 @@ jobs:
       - name: Download JAI libraries
         run: |
           PYSPARK_PATH=$(python3 -c "import pyspark; print(pyspark.__path__[0])")
-          wget --retry-connrefused --waitretry=10 --read-timeout=20 --timeout=15 --tries=5 "https://repo.osgeo.org/repository/release/javax/media/jai_core/${JAI_CORE_VERSION}/jai_core-${JAI_CORE_VERSION}.jar"
-          wget --retry-connrefused --waitretry=10 --read-timeout=20 --timeout=15 --tries=5 "https://repo.osgeo.org/repository/release/javax/media/jai_codec/${JAI_CODEC_VERSION}/jai_codec-${JAI_CODEC_VERSION}.jar"
-          wget --retry-connrefused --waitretry=10 --read-timeout=20 --timeout=15 --tries=5 "https://repo.osgeo.org/repository/release/javax/media/jai_imageio/${JAI_IMAGEIO_VERSION}/jai_imageio-${JAI_IMAGEIO_VERSION}.jar"
-          mv -v "jai_core-${JAI_CORE_VERSION}.jar" "${PYSPARK_PATH}/jars"
-          mv -v "jai_codec-${JAI_CODEC_VERSION}.jar" "${PYSPARK_PATH}/jars"
-          mv -v "jai_imageio-${JAI_IMAGEIO_VERSION}.jar" "${PYSPARK_PATH}/jars"
+          download_jai() {
+            local artifact="$1"
+            local version="$2"
+            local jar="${artifact}-${version}.jar"
+            curl --fail --location --retry 4 --retry-all-errors --connect-timeout 15 \
+              --max-time 120 --retry-max-time 300 \
+              --output "${PYSPARK_PATH}/jars/${jar}" \
+              "https://repo.osgeo.org/repository/release/javax/media/${artifact}/${version}/${jar}"
+          }
+          download_jai jai_core "$JAI_CORE_VERSION"
+          download_jai jai_codec "$JAI_CODEC_VERSION"
+          download_jai jai_imageio "$JAI_IMAGEIO_VERSION"
           echo "PYSPARK_PATH=${PYSPARK_PATH}" >> "$GITHUB_ENV"
       - name: Build Sedona libraries
         run: |
           SPARK_COMPAT_VERSION="${SPARK_VERSION:0:3}"
-          mvn -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dgeotools
+          ./.github/workflows/scripts/mvn_with_download_retry.sh -q clean install -DskipTests -Dspark="${SPARK_COMPAT_VERSION}" -Dscala="${SCALA_VERSION:0:4}" -Dgeotools
       - name: Copy Sedona JARs to PySpark
         run: |
           find spark-shaded/target -name 'sedona-*.jar' -exec cp {} "${PYSPARK_PATH}/jars/" \;

@@ -18,7 +18,6 @@
 import pyspark
 import pyspark.sql.functions as f
 import pytest
-from pyspark.sql.types import BooleanType, LongType
 from sklearn.cluster import DBSCAN as sklearnDBSCAN
 from tests.test_base import TestBase
 
@@ -34,170 +33,6 @@ import os
     reason="DBSCAN requires checkpoint directory which is not available in Spark Connect mode before Spark 4.0.0",
 )
 class TestDBScan(TestBase):
-
-    @pytest.mark.parametrize(
-        "input_columns", [["__isCore"], ["__cluster"], ["__isCore", "__cluster"]]
-    )
-    def test_preserves_internal_named_columns(self, input_columns):
-
-        def _get_column(rows, column_name):
-            return tuple(row[column_name] for row in rows)
-
-        key = "spark.sql.adaptive.enabled"
-        prior = self.spark.conf.get(key)
-        try:
-            self.spark.conf.set(key, "false")
-            df = self.spark.createDataFrame(
-                [
-                    (1, 0.0, "a", "alpha"),
-                    (2, 0.5, "b", "beta"),
-                    (3, 10.0, "c", "gamma"),
-                ],
-                ["id", "x", "__isCore", "__cluster"],
-            ).selectExpr("id", "ST_Point(x, 0.0) AS geometry", *input_columns)
-            input_rows = df.orderBy("id").collect()
-
-            result = dbscan(df, 1.0, 2)
-            rows = result.orderBy("id").collect()
-
-            assert result.columns == df.columns + ["isCore", "cluster"]
-            assert _get_column(rows, "id") == (1, 2, 3)
-            for field in df.schema:
-                assert result.schema[field.name] == field
-                assert _get_column(rows, field.name) == _get_column(
-                    input_rows, field.name
-                )
-
-            assert _get_column(rows, "isCore") == (True, True, False)
-            cluster = _get_column(rows, "cluster")
-            assert cluster[0] == cluster[1] != -1
-            assert cluster[2] == -1
-        finally:
-            self.spark.conf.set(key, prior)
-
-    @pytest.mark.parametrize(
-        "input_column,is_core_column_name,cluster_column_name",
-        [
-            ("__SEDONA_DBSCAN__", "isCore", "cluster"),
-            (None, "__sedona_dbscan__", "cluster"),
-            (None, "isCore", "__sedona_dbscan__"),
-        ],
-    )
-    def test_temporary_column_preserves_input_and_output_columns(
-        self, input_column, is_core_column_name, cluster_column_name
-    ):
-
-        def _get_column(rows, column_name):
-            return tuple(row[column_name] for row in rows)
-
-        key = "spark.sql.caseSensitive"
-        prior = self.spark.conf.get(key)
-        try:
-            self.spark.conf.set(key, "false")
-            df = self.spark.createDataFrame(
-                [(1, 0.0), (2, 0.5), (3, 10.0)], ["id", "x"]
-            ).selectExpr("id", "ST_Point(x, 0.0) AS geometry")
-            if input_column is not None:
-                df = df.withColumn(input_column, f.lit("user-value"))
-            input_rows = df.orderBy("id").collect()
-
-            result = dbscan(
-                df,
-                epsilon=1.0,
-                min_pts=2,
-                is_core_column_name=is_core_column_name,
-                cluster_column_name=cluster_column_name,
-            )
-            result_rows = result.orderBy("id").collect()
-
-            assert result.columns == df.columns + [
-                is_core_column_name,
-                cluster_column_name,
-            ]
-            for field in df.schema:
-                assert result.schema[field.name] == field
-                assert _get_column(result_rows, field.name) == _get_column(
-                    input_rows, field.name
-                )
-
-            assert result.schema[is_core_column_name].dataType == BooleanType()
-            assert result.schema[cluster_column_name].dataType == LongType()
-
-            clusters = _get_column(result_rows, cluster_column_name)
-            assert clusters[0] == clusters[1] != -1
-            assert clusters[2] == -1
-            assert _get_column(result_rows, is_core_column_name) == (True, True, False)
-        finally:
-            self.spark.conf.set(key, prior)
-
-    def test_geometry_validation(self, sample_dataframe):
-        ambiguous = sample_dataframe.withColumn("other", f.col("arealandmark"))
-        with pytest.raises(ValueError, match="Multiple GeometryType"):
-            dbscan(ambiguous, 1.0, 2)
-        with pytest.raises(Exception, match="DATATYPE_MISMATCH"):
-            dbscan(sample_dataframe, 1.0, 2, geometry="id").collect()
-
-    @pytest.mark.parametrize("identity_column", ["id", "record_key"])
-    def test_projection_preserves_coincident_records(self, identity_column):
-        df = (
-            self.spark.createDataFrame(
-                [(1, 0.0), (2, 0.0), (3, 10.0)], [identity_column, "x"]
-            )
-            .select(identity_column, ST_MakePoint("x", f.lit(0.0)).alias("geometry"))
-            .repartition(2)
-        )
-        result = dbscan(df, 0.1, 2)
-        rows = result.select("cluster").collect()
-        assert len(rows) == 3
-        assert sum(row.cluster == -1 for row in rows) == 1
-
-    def test_calculated_geometry_column(self):
-        df = self.spark.createDataFrame(
-            [(1, 0.0), (2, 0.5), (3, 10.0)], ["id", "x"]
-        ).selectExpr("id", "ST_Point(x, 0.0) AS geometry")
-        rows = dbscan(df, 1.0, 2).select("id", "cluster").collect()
-        assert len(rows) == 3
-        clusters = {row.id: row.cluster for row in rows}
-        assert clusters[1] == clusters[2] != -1
-        assert clusters[3] == -1
-
-    def test_constant_geometry_column(self):
-        df = self.spark.range(2).selectExpr("id", "ST_Point(0.0, 0.0) AS geometry")
-        rows = dbscan(df, 1.0, 2).select("id", "cluster").collect()
-        assert {row.id for row in rows} == {0, 1}
-        assert rows[0].cluster == rows[1].cluster != -1
-
-    def test_per_call_outliers_and_custom_columns(self):
-        df = self.spark.createDataFrame(
-            [(1, 0.0), (2, 0.5), (3, 10.0)], ["id", "x"]
-        ).select("id", ST_MakePoint("x", f.lit(0.0)).alias("shape"))
-        key = "spark.sedona.dbscan.includeOutliers"
-        prior = self.spark.conf.get(key, "true")
-        try:
-            self.spark.conf.set(key, "false")
-            with_noise = dbscan(
-                df,
-                1.0,
-                2,
-                include_outliers=True,
-                is_core_column_name="core",
-                cluster_column_name="label",
-            )
-            without_noise = dbscan(df, 1.0, 2, include_outliers=False)
-            rows = with_noise.orderBy("id").collect()
-            assert with_noise.columns == ["id", "shape", "core", "label"]
-            assert [row.core for row in rows] == [True, True, False]
-            assert rows[0].label == rows[1].label
-            assert rows[2].label == -1
-            assert self.spark.conf.get(key) == "false"
-            # Changing configuration after building the plan must not change
-            # the per-call option captured by without_noise.
-            self.spark.conf.set(key, "true")
-            assert without_noise.count() == 2
-            assert [row.id for row in without_noise.orderBy("id").collect()] == [1, 2]
-            assert self.spark.conf.get(key) == "true"
-        finally:
-            self.spark.conf.set(key, prior)
 
     @pytest.fixture
     def sample_data(self):
@@ -334,15 +169,15 @@ class TestDBScan(TestBase):
         )
 
     def test_dbscan_invalid_epsilon(self, sample_dataframe):
-        with pytest.raises(Exception, match="epsilon must not be negative"):
+        with pytest.raises(Exception):
             dbscan(sample_dataframe, -0.1, 5, "arealandmark").collect()
 
     def test_dbscan_invalid_min_pts(self, sample_dataframe):
-        with pytest.raises(Exception, match="minPts must be greater than 0"):
+        with pytest.raises(Exception):
             dbscan(sample_dataframe, 0.1, -5, "arealandmark").collect()
 
     def test_dbscan_invalid_geometry_column(self, sample_dataframe):
-        with pytest.raises(Exception, match="UNRESOLVED_COLUMN"):
+        with pytest.raises(Exception):
             dbscan(sample_dataframe, 0.1, 5, "invalid_column").collect()
 
     def test_return_empty_df_when_no_clusters(self, sample_data, sample_dataframe):

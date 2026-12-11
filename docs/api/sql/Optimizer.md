@@ -414,6 +414,8 @@ Sedona supports spatial predicate push-down for GeoParquet files. When spatial f
 to determine if all data in the file will be discarded by the spatial predicate. This optimization could reduce the number of files scanned
 when the queried GeoParquet dataset was partitioned by spatial proximity.
 
+Within a GeoParquet 2.0 file, Sedona also skips row groups. It reads the bounding box that the geospatial statistics of a row group have for the geometry column, and skips the row group by the test that it applies to the `bbox` of a file. A file of geometries that are sorted by spatial proximity is therefore read in part, also when it is the only file of the dataset. This applies on Spark 4.1 and later. A GeoParquet 1.1 file has no such statistics, and all row groups of a file that is not skipped are read. Sedona writes the statistics for GeoParquet 2.0 files, see [Write GeoParquet 2.0](../../tutorial/files/geoparquet-sedona-spark.md#write-geoparquet-20).
+
 To maximize the performance of Sedona GeoParquet filter pushdown, we suggest that you sort the data by their geohash values (see [ST_GeoHash](Geometry-Output/ST_GeoHash.md)) and then save as a GeoParquet file. An example is as follows:
 
 ```
@@ -434,6 +436,90 @@ We can compare the metrics of querying the GeoParquet dataset with or without th
 | ![Scan geoparquet without spatial predicate](../../image/scan-parquet-without-spatial-pred.png) | ![Scan geoparquet with spatial predicate](../../image/scan-parquet-with-spatial-pred.png) |
 
 Spatial predicate push-down to GeoParquet is enabled by default. Users can manually disable it by setting the Spark configuration `spark.sedona.geoparquet.spatialFilterPushDown` to `false`.
+
+A file is always scanned when a column of the read has values of another SRID in the file than the schema of the read gives that column, whether the filter is on that column or not: the read of such a file fails as it does without the filter. This applies on Spark 4.2 and later, where the type of a column names its SRID.
+
+### Filter by a distance
+
+[ST_DWithin](Predicates/ST_DWithin.md) and a comparison of [ST_Distance](Measurement-Functions/ST_Distance.md) with a constant, by `<` or `<=`, skip files and row groups when the distance is one on the plane, in the units of the coordinates. A file or a row group is read when its bounding box is within that distance of the bounding box of the geometry of the query.
+
+A distance in meters between two geometries skips no file and no row group. This is so for [ST_DistanceSphere](Measurement-Functions/ST_DistanceSphere.md), [ST_DistanceSpheroid](Measurement-Functions/ST_DistanceSpheroid.md) and `ST_DWithin` with `useSpheroid` set to `true`. They measure between the centroids of the two geometries, on a sphere or a spheroid and across the antimeridian. The bounding box of a file or a row group is one of a plane and does not bound that distance, so Sedona applies such a predicate to every row.
+
+!!!tip
+    To filter a GeoParquet dataset by a distance in meters, store the column as a geography column and filter it with `ST_DWithin`. This is the recommended way. The filter skips row groups by a bounding box on the sphere, see [Push geography predicates to GeoParquet](#push-geography-predicates-to-geoparquet), and it measures the shortest distance between the two geographies, not the distance between their centroids.
+
+Write the geometry column of a dataset of longitudes and latitudes as a geography column once, to GeoParquet 2.0 files. This needs Spark 4.1 or later.
+
+=== "Spark 4.2 and later"
+
+    ```python
+    (
+        df.selectExpr("*", "ST_GeogFromWKB(ST_AsBinary(geom)) AS geog")
+        .write.format("geoparquet")
+        .option("geoparquet.version", "2.0.0")
+        .save(path)
+    )
+    ```
+
+=== "Spark 4.1"
+
+    ```python
+    (
+        df.selectExpr("*", "ST_GeomToGeography(geom) AS geog")
+        .write.format("geoparquet")
+        .option("geoparquet.version", "2.0.0")
+        .save(path)
+    )
+    ```
+
+On Spark 4.2 and later a geography column is of Spark's native geography type, which names the SRID of the column. `ST_GeogFromWKB` with one argument is Spark's function there, and gives a geography of SRID 4326. [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) gives a geography of the SRID of its geometry, in a column whose type names no SRID, and a GeoParquet file does not take such a column.
+
+Then filter the geography column:
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+#### A dataset that is stored as geometries
+
+A query can also read a geometry column as geographies, with [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md), and Sedona skips files and row groups for it:
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+This is the way to filter a dataset by a distance in meters without writing it again, on every Spark version and for GeoParquet 1.x files as well. It keeps the rows that the same filter on a geography column keeps: the distance is the shortest one between the two geographies. The coordinates of the column have to be longitudes and latitudes.
+
+Sedona reads the planar bounding box of the geometry column for this filter: the `bbox` of a file, and the box of a row group of a GeoParquet 2.0 file on Spark 4.1 and later. The edges of a geography leave the planar box of its vertices towards the poles, so Sedona makes the box larger by that before it compares it with the geography of the query. A geography column skips more, because its boxes are those of the geographies. A file or a row group is always read when its planar box spans half of all longitudes or more, as that of geometries on both sides of the antimeridian does, when the box reaches a pole, and when its bounds are no longitudes and latitudes.
+
+[ST_Intersects](Predicates/ST_Intersects.md), [ST_Contains](Predicates/ST_Contains.md), [ST_Within](Predicates/ST_Within.md) and [ST_Equals](Predicates/ST_Equals.md) between `ST_GeomToGeography(geom)` and a geography of the query skip data in the same way.
+
+On Spark 4.2 and later a geography has an SRID, and `ST_GeomToGeography` fails for a geometry whose SRID is not that of a geographic coordinate reference system, such as a geometry column that has no SRID. Set the SRID in the query, as in `ST_GeomToGeography(ST_SetSRID(geom, 4326))`. The filter is pushed down for that as well. It is pushed down only where every geometry is known to have one SRID that a geography takes. With another SRID, such as 3857, the query fails as it does without the filter, and for a column of more than one SRID every file is read.
+
+## Push geography predicates to GeoParquet
+
+A predicate between a geography column and a geography of the query skips row groups of GeoParquet 2.0 files. Sedona reads the bounding box that the geospatial statistics of a row group have for the column, and skips the row group when the geography of the query is outside of that box. The box is one on the sphere: it covers the edges of the geographies and not only their vertices, and it can cross the antimeridian.
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+The predicates are these, with the column as either argument:
+
+| Predicate | A row group is read when its box |
+| --- | --- |
+| [ST_Intersects](Predicates/ST_Intersects.md), [ST_Contains](Predicates/ST_Contains.md), [ST_Within](Predicates/ST_Within.md), [ST_Equals](Predicates/ST_Equals.md) | has a point in common with the box of the geography of the query |
+| [ST_DWithin](Predicates/ST_DWithin.md) with a distance that is a constant | has a point in common with that box, made larger by the distance |
+
+A row group is always read when it has no such box, which is the case for a file that was written without these statistics. So is every row group of a file in which a column of the read has values of another SRID than the schema of the read gives that column, whether the filter is on that column or not: the read of such a file fails as it does without the filter. Sedona writes them for GeoParquet 2.0 files, see [Write GeoParquet 2.0](../../tutorial/files/geoparquet-sedona-spark.md#write-geoparquet-20). Whole files are not skipped by their GeoParquet metadata, which has no bounding box for a geography column, so the footer of every file is read.
+
+This needs Spark 4.1 or later, whose Parquet library has the `GEOGRAPHY` logical type and its statistics. It is enabled by default, and `spark.sedona.geoparquet.spatialFilterPushDown` set to `false` turns it off. Sort the data by location before writing it, as for a geometry column, so that the geographies of a row group are close to each other.
 
 ## Box2D filter pushdown
 

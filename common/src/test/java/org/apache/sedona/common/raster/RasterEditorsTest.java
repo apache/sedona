@@ -4364,6 +4364,36 @@ public class RasterEditorsTest extends RasterTestBase {
     Assert.assertTrue(crsWkt.contains("Lambert_Conformal_Conic"));
   }
 
+  @Test
+  public void testSetCrsToNoCrs() throws FactoryException {
+    // '0' is what RS_CRS returns for a raster without a CRS, and it leaves a raster without one,
+    // as RS_SetSRID(raster, 0) does. The grid stays as it is.
+    GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 10, 10, 3, 7, 1, -1, 0, 0, 4326);
+    assertEquals(4326, RasterAccessors.srid(raster));
+
+    for (String noCrs : new String[] {"0", " 0 "}) {
+      GridCoverage2D result = RasterEditors.setCrs(raster, noCrs);
+      assertEquals(0, RasterAccessors.srid(result));
+      assertEquals("0", RasterAccessors.crs(result));
+      assertFalse(RasterUtils.hasCRS(result.getCoordinateReferenceSystem()));
+      double[] expected = RasterAccessors.metadata(raster);
+      expected[8] = 0;
+      Assert.assertArrayEquals(expected, RasterAccessors.metadata(result), 0d);
+    }
+  }
+
+  @Test
+  public void testSetCrsFromTheCrsOfAnotherRaster() throws FactoryException {
+    // RS_SetCRS(a, RS_CRS(b)) gives a the CRS of b, also when b has none.
+    GridCoverage2D without = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 0, 1);
+    GridCoverage2D with = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 0, 1, -1, 0, 0, 4326);
+
+    GridCoverage2D cleared = RasterEditors.setCrs(with, RasterAccessors.crs(without));
+    assertEquals("0", RasterAccessors.crs(cleared));
+    GridCoverage2D set = RasterEditors.setCrs(without, RasterAccessors.crs(with));
+    assertEquals(4326, RasterAccessors.srid(set));
+  }
+
   @Test(expected = IllegalArgumentException.class)
   public void testSetCrsWithInvalidString() throws FactoryException {
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 0, 1);

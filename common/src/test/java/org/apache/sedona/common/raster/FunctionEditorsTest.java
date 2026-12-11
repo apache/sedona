@@ -21,6 +21,7 @@ package org.apache.sedona.common.raster;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.util.Arrays;
 import org.apache.sedona.common.Constructors;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
@@ -65,16 +66,18 @@ public class FunctionEditorsTest extends RasterTestBase {
     Geometry geom = Constructors.geomFromWKT(polygon, 0);
     GridCoverage2D result = PixelFunctionEditors.setValues(emptyRaster, 1, geom, 10, false, false);
     actual = MapAlgebra.bandAsArray(result, 1);
-    // The line (2 -8, 7 -8) ends exactly on the pixel column boundary x = 7; the cell to the
-    // right is touched only at that point and is not burned (GH-3120), matching GDAL.
+    // Without allTouched a line burns the cells its ends are in and the integer line between
+    // them, and an end on a grid line is in the cell after it. The three lines end on the column
+    // lines x = 8, x = 7 and x = 5 and burn the cell after that line as well, as in GDAL
+    // (GH-3322).
     expected =
         new double[] {
           0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 10.0, 10.0,
-          10.0, 0.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0,
+          10.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0,
           10.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 10.0, 0.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0,
-          0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 0.0, 10.0, 0.0,
+          0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0, 0.0,
           0.0, 0.0, 0.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 10.0, 10.0, 10.0, 10.0,
-          10.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+          10.0, 10.0, 10.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         };
     assertArrayEquals(actual, expected, 0.0);
 
@@ -107,10 +110,16 @@ public class FunctionEditorsTest extends RasterTestBase {
 
     GridCoverage2D result = PixelFunctionEditors.setValues(raster, 1, geom, 10, true, false);
 
-    Geometry point = Constructors.geomFromWKT("POINT (236698.272 4204794.5)", 26918);
+    // The polygon's upper-left corner (236722, 4204770) is in pixel (548, 549) of this raster: row
+    // 549 starts at y = 4204771.0155. With allTouched that pixel is set, and the pixel above it,
+    // which the polygon does not reach, keeps its value.
+    Geometry point = Constructors.geomFromWKT("POINT (236698.272 4204770.5)", 26918);
     double actual = PixelFunctions.value(result, point, 1);
     double expected = 10.0;
     assertEquals(expected, actual, 0d);
+    point = Constructors.geomFromWKT("POINT (236698.272 4204794.5)", 26918);
+    assertEquals(
+        PixelFunctions.value(raster, point, 1), PixelFunctions.value(result, point, 1), 0d);
 
     result = PixelFunctionEditors.setValues(raster, 1, geom, 10, false);
 
@@ -126,6 +135,25 @@ public class FunctionEditorsTest extends RasterTestBase {
     point = Constructors.geomFromWKT("POINT (241800 4199660)", 26918);
     actual = PixelFunctions.value(result, point, 1);
     assertEquals(expected, actual, 0d);
+  }
+
+  @Test
+  public void testSetValuesWithGeomOnDecimalGrid()
+      throws ParseException, FactoryException, TransformException {
+    // The geometry is rasterized onto a mask cropped to it, and the mask is placed on the raster
+    // at the cell its origin falls in. The origin is on a grid line of the raster, and the cell
+    // index of a coordinate on a grid line, computed in floating point, can come out just short of
+    // it: 2.999999999999999 for row line 3 of this raster. The mask then lands one row early.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "d", 6, 6, 0, 0.7, 1, -0.1, 0, 0, 4326);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (1.5 0.35, 4.5 0.35)", 4326);
+    double[] expected = new double[36];
+    Arrays.fill(expected, 3 * 6 + 1, 3 * 6 + 5, 10);
+    for (boolean allTouched : new boolean[] {false, true}) {
+      GridCoverage2D result =
+          PixelFunctionEditors.setValues(raster, 1, line, 10, allTouched, false);
+      assertArrayEquals(expected, MapAlgebra.bandAsArray(result, 1), 0d);
+    }
   }
 
   @Test
@@ -154,6 +182,42 @@ public class FunctionEditorsTest extends RasterTestBase {
     point = Constructors.geomFromWKT("POINT (-77.9549 37.9357)", 0);
     actual = PixelFunctions.value(result, point, 1);
     assertEquals(expected, actual, 0d);
+  }
+
+  @Test
+  public void testSetValuesWithGeomOnARasterWhoseCrsHasNoEpsgCode() throws Exception {
+    // The SRID of this raster is 0, and the raster has a CRS: the geometry is moved into it, and
+    // the raster keeps it. A geometry without an SRID is in EPSG:4326, as it is for a raster in an
+    // EPSG CRS.
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    GridCoverage2D raster = RasterEditors.setCrs(grid, CRS_WITHOUT_EPSG_CODE);
+    String wkt =
+        "POLYGON ((-95.998 39.002, -95.992 39.002, -95.992 39.007, -95.998 39.007, -95.998 39.002))";
+    Geometry moved = movedByHand(Constructors.geomFromWKT(wkt, 4326), raster);
+    double[] expected =
+        MapAlgebra.bandAsArray(PixelFunctionEditors.setValues(grid, 1, moved, -7, false, false), 1);
+    assertEquals(2860, Arrays.stream(expected).filter(value -> value == -7).count());
+
+    for (int srid : new int[] {4326, 0}) {
+      GridCoverage2D result =
+          PixelFunctionEditors.setValues(
+              raster, 1, Constructors.geomFromWKT(wkt, srid), -7, false, false);
+      assertArrayEquals("SRID " + srid, expected, MapAlgebra.bandAsArray(result, 1), 0d);
+      assertEquals(0, RasterAccessors.srid(result));
+      assertEquals(RasterAccessors.crs(raster, "wkt1"), RasterAccessors.crs(result, "wkt1"));
+    }
+  }
+
+  @Test
+  public void testSetValuesLeavesARasterWithoutACrsWithoutOne() throws Exception {
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON ((200 200, 700 200, 700 800, 200 800, 200 200))", 0);
+    GridCoverage2D result = PixelFunctionEditors.setValues(grid, 1, polygon, -7, false, false);
+    double[] values = MapAlgebra.bandAsArray(result, 1);
+    assertEquals(3000, Arrays.stream(values).filter(value -> value == -7).count());
+    assertEquals(0, RasterAccessors.srid(result));
+    assertEquals("0", RasterAccessors.crs(result));
   }
 
   @Test
@@ -206,14 +270,14 @@ public class FunctionEditorsTest extends RasterTestBase {
         Constructors.geomFromWKT("LINESTRING(1 -1, 1 -4, 2 -2, 3 -3, 4 -4, 5 -4, 6 -6)", 0);
     GridCoverage2D raster = PixelFunctionEditors.setValues(emptyRaster, 1, geom, 4235, false);
     double[] actual = MapAlgebra.bandAsArray(raster, 1);
-    // Every vertex of this polyline lands exactly on a pixel corner. Cells the line only touches
-    // at such a corner point are not burned (GH-3120): (1, 0) was an artifact of the traversal
-    // running past a segment that ends on a corner, and (0, 3) is only poked at its top-left
-    // corner by the two segments meeting there.
+    // Every vertex of this polyline lands exactly on a pixel corner, and is in the pixel after the
+    // corner. Without allTouched each segment burns the integer line between the pixels of its two
+    // ends, as GDAL does (GH-3322): (0, 3), the pixel of the vertex (1 -4), is one of them, and
+    // so is (1, 2), which the segment from (1 -4) to (2 -2) does not pass through.
     double[] expected =
         new double[] {
-          4235.0, 0.0, 0.0, 0.0, 4235.0, 4235.0, 0.0, 0.0, 4235.0, 0.0, 4235.0, 0.0, 0.0, 0.0, 0.0,
-          4235.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
+          4235.0, 0.0, 0.0, 0.0, 4235.0, 4235.0, 0.0, 0.0, 4235.0, 4235.0, 4235.0, 0.0, 4235.0, 0.0,
+          0.0, 4235.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         };
     assertArrayEquals(expected, actual, 0.1d);
 
@@ -243,13 +307,16 @@ public class FunctionEditorsTest extends RasterTestBase {
         };
     assertArrayEquals(expected, actual, 0.1d);
 
-    // Polygon
+    // Polygon. In pixels it is the triangle (0, 0), (5, 5), (3, 0), and the raster ends at x = 4.
+    // The centre of pixel (3, 2), at (3.5, 2.5), is inside it: the right edge crosses that row's
+    // centre line at x = 4. That intercept is at the raster's edge and used to be dropped, which
+    // left the pixel out (GH-3595).
     geom = Constructors.geomFromWKT("POLYGON((1 -1, 3 -3, 6 -6, 4 -1, 1 -1))", 0);
     raster = PixelFunctionEditors.setValues(emptyRaster, 1, geom, 255, false);
     actual = MapAlgebra.bandAsArray(raster, 1);
     expected =
         new double[] {
-          255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 0.0, 0.0, 0.0, 0.0,
+          255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 255.0, 0.0, 0.0, 255.0, 255.0, 0.0, 0.0, 0.0,
           255.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0
         };
     assertArrayEquals(expected, actual, 0.1d);

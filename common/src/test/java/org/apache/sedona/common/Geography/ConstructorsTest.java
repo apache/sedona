@@ -367,6 +367,83 @@ public class ConstructorsTest {
     assertEquals(geom.toString(), got.toString(new PrecisionModel(PrecisionModel.FIXED)));
   }
 
+  @Test
+  public void orientedPolygonIsTheSideItsRingIsDrawnAround() throws Exception {
+    // A ring near 10 degrees south. Drawn eastwards it has the north on its left: the northern
+    // hemisphere and a band of the southern one, which is more than half the globe.
+    Geometry eastwards =
+        org.apache.sedona.common.Constructors.geomFromWKT(
+            "POLYGON ((0 -10, 90 -10, 180 -10, -90 -10, 0 -10))", 4326);
+    S2Point northPole = S2LatLng.fromDegrees(90, 0).toPoint();
+    S2Point southPole = S2LatLng.fromDegrees(-90, 0).toPoint();
+
+    Geography north = Constructors.geomToS2Geography(eastwards, true);
+    assertEquals(4326, north.getSRID());
+    assertTrue(north.region().contains(northPole));
+    assertFalse(north.region().contains(southPole));
+    assertTrue(north.region().getRectBound().lng().isFull());
+    assertEquals(90, north.region().getRectBound().latHi().degrees(), 1e-9);
+    assertTrue(((PolygonGeography) north).polygon.getArea() > 2 * Math.PI);
+
+    // The same ring drawn westwards has the south on its left.
+    Geography south = Constructors.geomToS2Geography(eastwards.reverse(), true);
+    assertTrue(south.region().contains(southPole));
+    assertFalse(south.region().contains(northPole));
+    assertEquals(-90, south.region().getRectBound().latLo().degrees(), 1e-9);
+
+    // Without the orientation a ring has its smaller side, whichever way it is drawn.
+    for (Geometry ring : new Geometry[] {eastwards, eastwards.reverse()}) {
+      Geography smaller = Constructors.geomToS2Geography(ring, false);
+      assertTrue(smaller.region().contains(southPole));
+      assertFalse(smaller.region().contains(northPole));
+    }
+  }
+
+  @Test
+  public void orientedPolygonHasItsHoles() throws Exception {
+    // The shell runs counterclockwise and the hole clockwise, so the polygon is on the left of
+    // both.
+    Geometry geom =
+        org.apache.sedona.common.Constructors.geomFromWKT(
+            "POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0), (4 4, 4 6, 6 6, 6 4, 4 4))", 4326);
+    for (boolean oriented : new boolean[] {true, false}) {
+      Geography geography = Constructors.geomToS2Geography(geom, oriented);
+      assertTrue(geography.region().contains(S2LatLng.fromDegrees(2, 2).toPoint()));
+      assertFalse(geography.region().contains(S2LatLng.fromDegrees(5, 5).toPoint()));
+      assertFalse(geography.region().contains(S2LatLng.fromDegrees(20, 20).toPoint()));
+    }
+  }
+
+  @Test
+  public void orientedRingThatIsNoLoopHasNoInside() throws Exception {
+    // A ring that runs up a meridian and down it again. It encloses nothing, and it is no loop for
+    // S2, which does not take a vertex twice. Such a ring is an empty polygon, with the orientation
+    // as without it.
+    Geometry upAndDown =
+        org.apache.sedona.common.Constructors.geomFromWKT(
+            "POLYGON ((10 0, 10 5, 10 10, 10 5, 10 0))", 4326);
+    for (boolean oriented : new boolean[] {true, false}) {
+      Geography geography = Constructors.geomToS2Geography(upAndDown, oriented);
+      assertTrue(((PolygonGeography) geography).polygon.isEmpty());
+      assertTrue(geography.region().getRectBound().isEmpty());
+    }
+  }
+
+  @Test
+  public void orientedPointsAndLinesAreAsWithoutTheOrientation() throws Exception {
+    for (String wkt :
+        new String[] {
+          "POINT (10 20)",
+          "LINESTRING (1 2, 3 4, 5 6)",
+          "GEOMETRYCOLLECTION (POINT (10 20), POLYGON ((10 10, 20 10, 20 20, 10 10)))"
+        }) {
+      Geometry geom = org.apache.sedona.common.Constructors.geomFromWKT(wkt, 4326);
+      assertEquals(
+          Constructors.geomToS2Geography(geom, false).region().getRectBound(),
+          Constructors.geomToS2Geography(geom, true).region().getRectBound());
+    }
+  }
+
   private static void assertPolygonRingsEqual(Geometry expected, Geometry actual) {
     assertEquals(expected.getGeometryType(), actual.getGeometryType());
     assertEquals(expected.getNumGeometries(), actual.getNumGeometries());

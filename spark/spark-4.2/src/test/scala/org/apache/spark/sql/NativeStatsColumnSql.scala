@@ -16,25 +16,9 @@
  * specific language governing permissions and limitations
  * under the License.
  */
-package org.apache.sedona.core.enums;
+package org.apache.spark.sql
 
-/**
- * The DistanceMetric enum represents the different distance metrics that can be used in the
- * application.
- */
-public enum DistanceMetric {
-  /** The Euclidean distance metric, also known as straight line distance. */
-  EUCLIDEAN,
-
-  /**
-   * The Haversine distance metric, which measures the shortest distance between two points on the
-   * surface of a sphere.
-   */
-  HAVERSINE,
-
-  /**
-   * The Spheroid distance metric, which measures the shortest distance between two points on the
-   * surface of a spheroid.
-   */
-  SPHEROID
+/** Access the native Column SQL rendering for session-free analyzer tests. */
+object NativeStatsColumnSql {
+  def sql(column: Column): String = column.node.sql
 }

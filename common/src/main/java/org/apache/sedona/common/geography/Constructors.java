@@ -341,6 +341,20 @@ public class Constructors {
    * internally when S2 objects are needed (e.g., for predicate operations).
    */
   static Geography geomToS2Geography(Geometry geom) {
+    return geomToS2Geography(geom, false);
+  }
+
+  /**
+   * Convert a JTS Geometry to an S2 Geography by building S2 shapes directly.
+   *
+   * @param geom the geometry, in longitude and latitude
+   * @param oriented whether a polygon is the side its rings are drawn around: what is on the left
+   *     of a shell that runs counterclockwise and of a hole that runs clockwise. Such a polygon can
+   *     be larger than half the globe. Without it every ring is turned to its smaller side,
+   *     whichever way it is drawn.
+   * @return the geography
+   */
+  public static Geography geomToS2Geography(Geometry geom, boolean oriented) {
     if (geom == null) {
       return null;
     }
@@ -354,11 +368,11 @@ public class Constructors {
     } else if (geom instanceof MultiLineString) {
       geography = mLineToGeog((MultiLineString) geom);
     } else if (geom instanceof Polygon) {
-      geography = polyToGeog((Polygon) geom);
+      geography = polyToGeog((Polygon) geom, oriented);
     } else if (geom instanceof MultiPolygon) {
-      geography = mPolyToGeog((MultiPolygon) geom);
+      geography = mPolyToGeog((MultiPolygon) geom, oriented);
     } else if (geom instanceof GeometryCollection) {
-      geography = geomCollToGeog((GeometryCollection) geom);
+      geography = geomCollToGeog((GeometryCollection) geom, oriented);
     } else {
       throw new UnsupportedOperationException(
           "Geometry type is not supported: " + geom.getClass().getSimpleName());
@@ -442,17 +456,19 @@ public class Constructors {
     return new PolylineGeography(vectorLayer.getPolylines());
   }
 
-  private static Geography polyToGeog(Polygon geom) throws IllegalArgumentException {
+  private static Geography polyToGeog(Polygon geom, boolean oriented)
+      throws IllegalArgumentException {
     // Construct S2 polygon (parity handles holes automatically)
-    S2Polygon s2poly = toS2Polygon(geom);
+    S2Polygon s2poly = toS2Polygon(geom, oriented);
     return new PolygonGeography(s2poly);
   }
 
-  private static Geography mPolyToGeog(MultiPolygon geom) throws IllegalArgumentException {
+  private static Geography mPolyToGeog(MultiPolygon geom, boolean oriented)
+      throws IllegalArgumentException {
     final List<S2Polygon> polys = new ArrayList<>();
     for (int i = 0; i < geom.getNumGeometries(); i++) {
       Polygon p = (Polygon) geom.getGeometryN(i);
-      S2Polygon s2 = toS2Polygon(p);
+      S2Polygon s2 = toS2Polygon(p, oriented);
       if (s2 != null && !s2.isEmpty()) polys.add(s2);
     }
 
@@ -460,11 +476,11 @@ public class Constructors {
         Geography.GeographyKind.MULTIPOLYGON, Collections.unmodifiableList(polys));
   }
 
-  private static Geography geomCollToGeog(GeometryCollection geom) {
+  private static Geography geomCollToGeog(GeometryCollection geom, boolean oriented) {
     List<Geography> features = new ArrayList<>();
     for (int i = 0; i < geom.getNumGeometries(); i++) {
       Geometry g = geom.getGeometryN(i);
-      Geography sub = geomToS2Geography(g);
+      Geography sub = geomToS2Geography(g, oriented);
       if (sub != null) features.add(sub);
     }
     return new GeographyCollection(features);
@@ -490,8 +506,14 @@ public class Constructors {
     return points;
   }
 
-  /** Convert a JTS LinearRing to a normalized S2Loop. Returns null if < 3 distinct vertices. */
-  private static S2Loop toS2Loop(LinearRing ring) throws IllegalArgumentException {
+  /**
+   * Convert a JTS LinearRing to an S2Loop. Returns null if < 3 distinct vertices.
+   *
+   * @param normalize whether the loop is turned to the smaller of its two sides. Without it the
+   *     loop keeps the side on the left of the ring as it is drawn.
+   */
+  private static S2Loop toS2Loop(LinearRing ring, boolean normalize)
+      throws IllegalArgumentException {
     Coordinate[] coords = ring.getCoordinates();
     if (coords == null || coords.length < 4) { // JTS rings usually have first==last
       return null;
@@ -505,19 +527,27 @@ public class Constructors {
     }
 
     S2Loop loop = new S2Loop(pts);
-    loop.normalize(); // ensure area <= 2π; orientation consistent for S2
+    if (normalize) {
+      loop.normalize(); // ensure area <= 2π; orientation consistent for S2
+    }
     return loop;
   }
 
-  private static S2Polygon toS2Polygon(Polygon poly) throws IllegalArgumentException {
+  private static S2Polygon toS2Polygon(Polygon poly, boolean oriented)
+      throws IllegalArgumentException {
     List<S2Loop> loops = new ArrayList<>();
-    S2Loop shell = toS2Loop((LinearRing) poly.getExteriorRing());
+    S2Loop shell = toS2Loop((LinearRing) poly.getExteriorRing(), !oriented);
     if (shell != null) loops.add(shell);
     for (int i = 0; i < poly.getNumInteriorRing(); i++) {
-      S2Loop hole = toS2Loop((LinearRing) poly.getInteriorRingN(i));
+      S2Loop hole = toS2Loop((LinearRing) poly.getInteriorRingN(i), !oriented);
       if (hole != null) loops.add(hole);
     }
     if (loops.isEmpty()) return null;
+    if (oriented && loops.size() == 1 && loops.get(0).isValid()) {
+      // One ring that is a loop as it stands is the polygon: the builder would make the same of
+      // it. Any other ring goes through the builder.
+      return new S2Polygon(loops.get(0));
+    }
     // Now feed those loops into S2Builder + S2PolygonLayer:
     S2Builder builder = new S2Builder.Builder().build();
     S2PolygonLayer polyLayer = new S2PolygonLayer();

@@ -18,9 +18,12 @@
  */
 package org.apache.spark.sql.execution.datasources.geoparquet
 
+import java.util.Locale
+
 import scala.util.control.NonFatal
 
 import org.apache.spark.sql.sedona_sql.UDT.Box2DUDT
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.{DoubleType, FloatType, StructType}
 import org.datasyslab.proj4sedona.core.Proj
 import org.datasyslab.proj4sedona.parser.CRSSerializer
@@ -43,13 +46,17 @@ import org.json4s.{DefaultFormats, Extraction, JArray, JField, JInt, JNothing, J
  *   null, Some(value) if the crs is present and not null.
  * @param covering
  *   Object containing bounding box column names to help accelerate spatial data retrieval
+ * @param edges
+ *   How the edges of the geometries are interpreted. None stands for planar edges, which a
+ *   geometry column has. A geography column has "spherical" edges.
  */
 case class GeometryFieldMetaData(
     encoding: String,
     geometryTypes: Seq[String],
     bbox: Option[Seq[Double]],
     crs: Option[JValue] = None,
-    covering: Option[Covering] = None)
+    covering: Option[Covering] = None,
+    edges: Option[String] = None)
 
 case class Covering(bbox: CoveringBBox)
 
@@ -81,9 +88,18 @@ object GeoParquetMetaData {
   val VERSION = "1.1.0"
 
   /**
-   * Configuration key for overriding the version field in GeoParquet file metadata.
+   * Configuration key for the GeoParquet version to write. A 2.x version stores geometries in the
+   * Parquet GEOMETRY logical type. Any other value is written to the file metadata as given, with
+   * geometries in plain binary columns.
    */
   val GEOPARQUET_VERSION_KEY = "geoparquet.version"
+
+  /**
+   * Whether a file of this GeoParquet version stores its geometries in the geospatial logical
+   * types of the Parquet format, which is what GeoParquet 2 requires.
+   */
+  def usesGeospatialTypes(version: String): Boolean =
+    version.trim.takeWhile(_ != '.') == "2"
 
   /**
    * Configuration key for setting the CRS of the geometries in GeoParquet column metadata. This
@@ -186,7 +202,9 @@ object GeoParquetMetaData {
    *   The CRS field from GeoParquet column metadata.
    * @return
    *   The SRID corresponding to the CRS. Returns 4326 for omitted CRS, 0 for null or unrecognized
-   *   CRS, and the EPSG code for PROJJSON with an EPSG identifier.
+   *   CRS, and the EPSG code for PROJJSON with an EPSG identifier. An identifier of another
+   *   authority, such as ESRI, gives the SRID that Spark's registry of coordinate reference
+   *   systems assigns to it, which Spark has since 4.2.
    */
   def extractSridFromCrs(crs: Option[JValue]): Int = {
     crs match {
@@ -200,31 +218,99 @@ object GeoParquetMetaData {
         // GeoParquet uses a declared top-level PROJJSON identifier as the SRID.
         // Reading the identifier directly also supports CRS objects that omit the
         // optional definition fields that a projection engine would need.
-        val idSrid = identifierSrid(projjson \ "id")
-        if (idSrid != 0) {
-          idSrid
-        } else {
-          projjson \ "ids" match {
-            case JArray(ids) => ids.iterator.map(identifierSrid).find(_ != 0).getOrElse(0)
-            case _ => 0
-          }
-        }
+        sridIdentifier(projjson).map(_._2).getOrElse(0)
     }
+  }
+
+  /**
+   * Whether the CRS of a PROJJSON object is a geographic one, with longitudes and latitudes as
+   * its coordinates. The `type` of the object says so. An unknown CRS, which is null, and an
+   * object without a type that this method knows are taken for geographic ones: there is nothing
+   * to tell that they are not.
+   */
+  private[geoparquet] def isGeographicCrs(projjson: JValue): Boolean = projjson \ "type" match {
+    case JString("ProjectedCRS") | JString("DerivedProjectedCRS") | JString("EngineeringCRS") |
+        JString("VerticalCRS") | JString("TemporalCRS") | JString("ParametricCRS") =>
+      false
+    case JString("GeodeticCRS") =>
+      // Geocentric coordinates are distances from the centre of the earth
+      projjson \ "coordinate_system" \ "subtype" != JString("Cartesian")
+    case JString("BoundCRS") => isGeographicCrs(projjson \ "source_crs")
+    case JString("CompoundCRS") =>
+      projjson \ "components" match {
+        case JArray(horizontal :: _) => isGeographicCrs(horizontal)
+        case _ => true
+      }
+    case _ => true
+  }
+
+  /** What a message calls the CRS of a PROJJSON object: its name, or else its identifier. */
+  private[geoparquet] def crsName(projjson: JValue): String =
+    (projjson \ "name", projjson \ "id" \ "authority", projjson \ "id" \ "code") match {
+      case (JString(name), _, _) => name
+      case (_, JString(authority), JInt(code)) => s"$authority:$code"
+      case (_, JString(authority), JString(code)) => s"$authority:$code"
+      case _ => "a CRS without a name"
+    }
+
+  /**
+   * The identifier of a PROJJSON object that gives its SRID, together with that SRID: `id` when
+   * it names a known CRS, otherwise the first entry of `ids` that does. None when no identifier
+   * names a known CRS.
+   */
+  private[geoparquet] def sridIdentifier(projjson: JValue): Option[(JValue, Int)] = {
+    val identifiers = (projjson \ "id") +: (projjson \ "ids" match {
+      case JArray(ids) => ids
+      case _ => Nil
+    })
+    identifiers.iterator
+      .map(identifier => identifier -> identifierSrid(identifier))
+      .find(_._2 != 0)
   }
 
   private def identifierSrid(identifier: JValue): Int = {
     val authority = identifier \ "authority"
     val code = identifier \ "code"
-    authority match {
-      case JString(value) if value.equalsIgnoreCase("EPSG") => positiveInt(code)
-      case JString(value) if value.equalsIgnoreCase("OGC") =>
-        code match {
-          case JString(codeValue) if codeValue.equalsIgnoreCase("CRS84") => DEFAULT_SRID
-          case _ => 0
-        }
+    (authority, code) match {
+      case (JString(value), _) if value.equalsIgnoreCase("EPSG") => positiveInt(code)
+      case (JString(value), JString(codeValue))
+          if value.equalsIgnoreCase("OGC") && codeValue.equalsIgnoreCase("CRS84") =>
+        DEFAULT_SRID
+      case (JString(value), _) => registeredSrid(value, code)
       case _ => 0
     }
   }
+
+  /**
+   * SRID of a CRS of an authority other than EPSG, such as ESRI:102100. Spark has a registry of
+   * such identifiers since 4.2, which is also where Sedona uses Spark's native spatial types. The
+   * SRID is 0 when Spark has no registry or the registry does not know the identifier.
+   *
+   * The code of such an identifier is never taken as the SRID on its own. Sedona reads an SRID as
+   * an EPSG code, and another authority can use the number of an EPSG code for a different
+   * system: ESRI:4812 is not EPSG:4812. Spark's registry gives every SRID one owner and leaves
+   * such identifiers out.
+   */
+  private def registeredSrid(authority: String, code: JValue): Int = {
+    val codeText = code match {
+      case JInt(value) => Some(value.toString)
+      case JString(value) if value.trim.nonEmpty => Some(value.trim)
+      case _ => None
+    }
+    codeText
+      .flatMap { text =>
+        SpatialTypeSupport.registeredSrid(s"${authority.trim.toUpperCase(Locale.ROOT)}:$text")
+      }
+      .getOrElse(0)
+  }
+
+  /**
+   * SRID of a CRS given as an `authority:code` pair, 0 when neither Sedona nor Spark's registry
+   * of coordinate reference systems knows it.
+   */
+  private[geoparquet] def identifierSrid(authority: String, code: String): Int =
+    identifierSrid(
+      JObject(JField("authority", JString(authority)), JField("code", JString(code))))
 
   private def positiveInt(value: JValue): Int = {
     value match {

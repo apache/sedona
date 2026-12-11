@@ -18,6 +18,7 @@
  */
 package org.apache.spark.sql.sedona_sql.io.stac
 
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.sql.TestBaseScala
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.types._
@@ -114,6 +115,33 @@ class StacDataSourceTest extends TestBaseScala {
 
     val rowCount = dfSelect.count()
     assert(rowCount == 3)
+  }
+
+  it("select SQL with a filter on the geography of the geometry") {
+    // The filter for the geography of a geometry column is one for the bounding boxes of
+    // GeoParquet. A STAC service and the extent of a collection are compared on the plane, so
+    // Spark applies the predicate, and a planar predicate beside it is still pushed down.
+    val dfStac = sparkSession.read.format("stac").load(STAC_COLLECTION_LOCAL)
+    val near = "ST_DWithin(ST_GeomToGeography(ST_SetSRID(geometry, 4326)), " +
+      "ST_GeogFromWKT('POINT (172.93 1.35)', 4326), 100000.0)"
+    val window =
+      "ST_Intersects(ST_GeomFromText('POLYGON((17 10, 18 10, 18 11, 17 11, 17 10))'), geometry)"
+
+    val byDistance = dfStac.where(near)
+    assert(
+      byDistance.queryExecution.executedPlan.toString().contains("PushedSpatialFilters -> None"))
+    val expected = withConf(Map("spark.sedona.stac.spatialFilterPushDown" -> "false")) {
+      sparkSession.read.format("stac").load(STAC_COLLECTION_LOCAL).where(near).count()
+    }
+    assert(expected > 0)
+    assert(byDistance.count() == expected)
+
+    val both = dfStac.where(s"$window AND $near")
+    assert(
+      both.queryExecution.executedPlan
+        .toString()
+        .contains("PushedSpatialFilters -> LeafFilter(geometry,INTERSECTS," +
+          "POLYGON ((17 10, 18 10, 18 11, 17 11, 17 10))),"))
   }
 
   it("select SQL with both spatial and temporal filters") {
@@ -316,7 +344,7 @@ class StacDataSourceTest extends TestBaseScala {
       StructField("type", StringType, nullable = false),
       StructField("id", StringType, nullable = false),
       StructField("bbox", ArrayType(DoubleType, containsNull = true), nullable = true),
-      StructField("geometry", new GeometryUDT(), nullable = true),
+      StructField("geometry", SpatialTypeSupport.geometryType, nullable = true),
       StructField("title", StringType, nullable = true),
       StructField("description", StringType, nullable = true),
       StructField("datetime", TimestampType, nullable = true),

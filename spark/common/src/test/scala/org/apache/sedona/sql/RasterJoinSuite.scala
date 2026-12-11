@@ -246,6 +246,457 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
   }
 
+  describe("raster around the north pole") {
+    // A square of 2,000 km around the pole in EPSG:3413. Its outline runs through every
+    // longitude, so the area it lies in in WGS84 is everything north of its corners, which are
+    // near 77 degrees north. The first four points are inside the raster, 132 km or more from its
+    // sides, and the last is more than 1,300 km outside it.
+    it("points in the raster's CRS, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(20, 20, -1000000, 1000000, 100000, 3413),
+        "RS_MakeEmptyRaster(1, 'B', 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413)",
+        Seq(
+          "POINT (867972 0)",
+          "POINT (-383228 383228)",
+          "POINT (383228 -383228)",
+          "POINT (383228 383228)",
+          "POINT (2349829 -2349829)"),
+        3413,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The same five points. In longitude and latitude the pole and the points around it are
+    // north of the straight lines between the raster's four corners.
+    it("points in longitude and latitude, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(20, 20, -1000000, 1000000, 100000, 3413),
+        "RS_MakeEmptyRaster(1, 'B', 20, 20, -1000000, 1000000, 100000, -100000, 0, 0, 3413)",
+        Seq("POINT (45 82)", "POINT (180 85)", "POINT (0 85)", "POINT (90 85)", "POINT (0 60)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
+  }
+
+  describe("raster wider than half the globe") {
+    // Web Mercator from 100 degrees west to 100 degrees east, and from 83 degrees south to 41
+    // degrees north. The envelope of such a raster in longitude and latitude is wider than 180
+    // degrees, which is also what the envelope of a raster across the antimeridian looks like.
+    // The first four points are inside the raster, and the last is 50 degrees east of it.
+    it("points in the raster's CRS, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857)",
+        Seq(
+          "POINT (0 0)",
+          "POINT (10018754 3503550)",
+          "POINT (-10018754 -8399738)",
+          "POINT (-11020630 1118890)",
+          "POINT (16697924 0)"),
+        3857,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The same five points in longitude and latitude.
+    it("points in longitude and latitude, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857)",
+        Seq("POINT (0 0)", "POINT (90 30)", "POINT (-90 -60)", "POINT (-99 10)", "POINT (150 0)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The same places, and one more outside the raster. Whichever of them the predicate
+    // accepts, a join returns the same rows as a filter.
+    it("points in longitude and latitude: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -11131949, 5000000, 222638.98, 3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11131949, 5000000, 222638.98, -222638.98, 0, 0, 3857)",
+        Seq(
+          "POINT (0 0)",
+          "POINT (90 30)",
+          "POINT (-90 -60)",
+          "POINT (-99 10)",
+          "POINT (150 0)",
+          "POINT (-150 -69)"),
+        4326)
+      assert(accepted.nonEmpty)
+    }
+  }
+
+  describe("raster in longitude and latitude that counts longitudes from 0 to 360") {
+    // A tile from 230 to 240 degrees east and from the equator to 10 degrees north. The predicate
+    // compares its coordinates with those of a geometry in longitude and latitude as numbers. The
+    // first four points are in the tile, and the last is the first one counted from -180 to 180.
+    it("points in the same coordinates, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, 230, 10, 0.1, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 230, 10, 0.1, -0.1, 0, 0, 4326)",
+        Seq(
+          "POINT (235 5)",
+          "POINT (230.5 0.5)",
+          "POINT (239.5 9.5)",
+          "POINT (232 8)",
+          "POINT (-125 5)"),
+        4326,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // The middle of the tile in Web Mercator, at 125 degrees west and at 235 degrees east, which
+    // is 6,000 km past the end of the usual world. In WGS84, where a join looks for a point,
+    // both are at 125 degrees west, so neither is in the tile, as a filter and as a join.
+    it("points in Web Mercator: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 230, 10, 0.1, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 230, 10, 0.1, -0.1, 0, 0, 4326)",
+        Seq("POINT (-13914936.35 557305.26)", "POINT (26160080.33641929 557305.2572745768)"),
+        3857)
+      assert(accepted.isEmpty)
+    }
+  }
+
+  describe("raster that runs past the antimeridian of its CRS") {
+    // A Web Mercator mosaic from 170 to 190 degrees east and from 40 to 60 degrees north. Its
+    // eastern half is past the end of the usual world. The first two points are in it, on either
+    // side of the antimeridian, and the others are beside it.
+    it("points in longitude and latitude, as a filter and as a join condition") {
+      assertPointsInRaster(
+        RasterConstructors.makeEmptyRaster(
+          1,
+          "B",
+          100,
+          100,
+          18924313.43,
+          8399737.89,
+          22263.898,
+          -35337.956,
+          0,
+          0,
+          3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 18924313.43, 8399737.89, 22263.898, -35337.956, " +
+          "0, 0, 3857)",
+        Seq("POINT (175 50)", "POINT (-175 50)", "POINT (165 50)", "POINT (-165 50)"),
+        4326,
+        inside = Seq(0, 1))
+    }
+
+    // The place at 175 degrees west in UTM zone 1, a place east of the mosaic and one south of it.
+    it("points in a UTM zone, as a filter and as a join condition") {
+      assertPointsInRaster(
+        RasterConstructors.makeEmptyRaster(
+          1,
+          "B",
+          100,
+          100,
+          18924313.43,
+          8399737.89,
+          22263.898,
+          -35337.956,
+          0,
+          0,
+          3857),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 18924313.43, 8399737.89, 22263.898, -35337.956, " +
+          "0, 0, 3857)",
+        Seq(
+          "POINT (643329.1238847242 5540547.369936055)",
+          "POINT (1358875.9757713254 5607994.602010613)",
+          "POINT (692915.105178961 3320469.2864979077)"),
+        32601,
+        inside = Seq(0))
+    }
+  }
+
+  describe("two tiles that share a side") {
+    // Two Web Mercator tiles on either side of the equator, and a point on the equator. GeoTools
+    // takes it less than a nanometre south of the side the tiles share. It is on that side: both
+    // tiles intersect it, as a filter and as a join condition, and neither contains it.
+    it("a point on the side, as a filter and as a join condition") {
+      import sparkSession.implicits._
+      Seq(
+        (makeRaster(256, 256, -500000, 1000000, 3906.25, 3857), 0),
+        (makeRaster(256, 256, -500000, 0, 3906.25, 3857), 1))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("two_tiles")
+      Seq((makeGeometry("POINT (0 0)", 4326), 0))
+        .toDF("geom", "id")
+        .createOrReplaceTempView("point_on_the_side")
+      def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+      val point = "ST_GeomFromText('POINT (0 0)', 4326)"
+      assert(
+        ids(
+          sparkSession.sql(
+            s"SELECT id FROM two_tiles WHERE RS_Intersects(rast, $point)")) === Seq(0, 1))
+      assert(
+        ids(
+          sparkSession.sql(s"SELECT id FROM two_tiles WHERE RS_Contains(rast, $point)")).isEmpty)
+      for (hint <- Seq("", "/*+ BROADCAST(t) */", "/*+ BROADCAST(p) */")) {
+        val intersecting = sparkSession.sql(
+          s"SELECT $hint t.id FROM two_tiles t JOIN point_on_the_side p " +
+            "ON RS_Intersects(t.rast, p.geom)")
+        assert(isUsingOptimizedSpatialJoin(intersecting), hint)
+        assert(ids(intersecting) === Seq(0, 1), hint)
+        val containing = sparkSession.sql(
+          s"SELECT $hint t.id FROM two_tiles t JOIN point_on_the_side p " +
+            "ON RS_Contains(t.rast, p.geom)")
+        assert(ids(containing).isEmpty, hint)
+      }
+    }
+  }
+
+  describe("raster in longitude and latitude on another datum") {
+    // NAD83 from 170 to 230 degrees east and from 45 to 65 degrees north. The way from another
+    // datum to WGS84 counts longitudes from -180 to 180, so in WGS84 the raster is from 170 to 180
+    // and from -180 to -130. The first four points are in the raster and the last is west of it.
+    it("points in the raster's CRS across 180 degrees, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(300, 100, 170, 65, 0.2, 4269),
+        "RS_MakeEmptyRaster(1, 'B', 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269)",
+        Seq(
+          "POINT (185 55)",
+          "POINT (175 50)",
+          "POINT (229 64)",
+          "POINT (181 46)",
+          "POINT (165 55)"),
+        4269,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // A point in WGS84 is taken to the raster's CRS and compared with the raster there, where
+    // the raster is from 170 to 230 degrees: the point at 175 degrees is in it, and the one at
+    // -175 is not, as it was not before. Whatever the predicate accepts, a join returns the same
+    // rows as a filter.
+    it("points in WGS84: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(300, 100, 170, 65, 0.2, 4269),
+        "RS_MakeEmptyRaster(1, 'B', 300, 100, 170, 65, 0.2, -0.2, 0, 0, 4269)",
+        Seq(
+          "POINT (0 55)",
+          "POINT (100 50)",
+          "POINT (-175 55)",
+          "POINT (185 55)",
+          "POINT (175 55)",
+          "POINT (-150 50)"),
+        4326)
+      assert(accepted.nonEmpty)
+    }
+
+    // Two lines in NAD27 from 120 to 80 degrees west, the first along the parallel of 40 degrees
+    // north, through a raster of the same datum that is a hundred-thousandth of a degree wide at
+    // 102 degrees west, and the second a tenth of a degree north of it. The shift to WGS84 takes
+    // the parallel further north at the raster than at either end of the line.
+    it("lines along a parallel and a small raster on one of them, as a join condition") {
+      import sparkSession.implicits._
+      Seq((makeRaster(10, 10, -102, 40.000005, 0.000001, 4267), 0))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("one_raster")
+      Seq(
+        (makeGeometry("LINESTRING (-120 40, -80 40)", 4267), 0),
+        (makeGeometry("LINESTRING (-120 40.1, -80 40.1)", 4267), 1))
+        .toDF("geom", "id")
+        .createOrReplaceTempView("lines_along_a_parallel")
+      val filtered = sparkSession.sql(
+        "SELECT id FROM lines_along_a_parallel WHERE RS_Intersects(" +
+          "RS_MakeEmptyRaster(1, 'B', 10, 10, -102, 40.000005, 0.000001, -0.000001, 0, 0, 4267), " +
+          "geom)")
+      assert(filtered.collect().map(_.getInt(0)).toSeq === Seq(0))
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(l) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint l.id FROM one_raster r " +
+            "JOIN lines_along_a_parallel l ON RS_Intersects(r.rast, l.geom)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(joined.collect().map(_.getInt(0)).toSeq === Seq(0), hint)
+      }
+    }
+  }
+
+  describe("points and a raster on different datums") {
+    // A square of 2,000 km around the north pole in EPSG:3408, which is on a sphere, and points of
+    // WGS84 in it, poleward of the straight lines between its corners in WGS84. The last point is
+    // south of it.
+    it("points around a pole on a sphere: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -1000000, 1000000, 20000, 3408),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -1000000, 1000000, 20000, -20000, 0, 0, 3408)",
+        Seq(
+          "POINT (45 82)",
+          "POINT (180 85)",
+          "POINT (0 85)",
+          "POINT (90 85)",
+          "POINT (-135 79)",
+          "POINT (0 60)"),
+        4326)
+      assert(accepted === (0 until 5))
+    }
+
+    // A tile of 1 m in EPSG:3785, on a sphere as well. The first point is 11.5 m north of it in
+    // its CRS, where it is on its side as near as the way there and the way back differ, and 21.8 m
+    // north of it in WGS84. The second is 45 km away.
+    it(
+      "a point on the side of a small tile on a sphere: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -11950050, 3050001, 0.01, 3785),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11950050, 3050001, 0.01, -0.01, 0, 0, 3785)",
+        Seq("POINT (-107.349121118348 26.564124652032)", "POINT (-107 26.3)"),
+        4326)
+      assert(accepted === Seq(0))
+    }
+
+    // Points of NAD27 and a raster of WGS84 of the whole world. The first point, at 184.93
+    // degrees west, is in no raster: the way from NAD27 to WGS84 takes it to 175.07 degrees east.
+    it("points with a longitude outside -180 to 180: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(360, 180, -180, 90, 1, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 360, 180, -180, 90, 1, -1, 0, 0, 4326)",
+        Seq("POINT (-184.93 57.2)", "POINT (175.07 57.2)", "POINT (-122 37)"),
+        4267)
+      assert(accepted === Seq(1, 2))
+    }
+
+    // EPSG:4979 is WGS84 with a height. A point has two coordinates in it all the same.
+    it("points in a CRS with a height: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 500000, 4060000, 600, 32610),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610)",
+        Seq("POINT (-122.7 36.4)", "POINT (-120 36.4)"),
+        4979)
+      assert(accepted === Seq(0))
+    }
+
+    // EPSG:5498 is NAD83 with a height, whose horizontal part GeoTools gives with its latitude
+    // first. A point in it has its longitude first: the first point is in the tile at 70 degrees
+    // west and 40 north, and the second, with the two swapped, in the tile at 40 east and 70 south.
+    it("points in a compound CRS with a height: a join returns what the filter returns") {
+      val points = Seq("POINT Z (-70 40 235)", "POINT Z (40 -70 235)")
+      val there = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -70.5, 40.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -70.5, 40.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(there === Seq(0))
+      val transposed = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 39.5, -69.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 39.5, -69.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(transposed === Seq(1))
+    }
+  }
+
+  describe("raster across the antimeridian") {
+    // UTM zone 60 from 173.6 degrees east to 179.6 degrees west, so the area it lies in in WGS84
+    // is in two parts. The first four points are inside the raster, the second of them east of
+    // the antimeridian, and the last is 50 km east of the raster.
+    it("points in the raster's CRS, as a filter and as a join condition") {
+      assertPointsInRaster(
+        makeRaster(100, 100, 300000, 6400000, 4000, 32660),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 300000, 6400000, 4000, -4000, 0, 0, 32660)",
+        Seq(
+          "POINT (400000 6200000)",
+          "POINT (695000 6200000)",
+          "POINT (500000 6050000)",
+          "POINT (310000 6390000)",
+          "POINT (750000 6200000)"),
+        32660,
+        inside = Seq(0, 1, 2, 3))
+    }
+
+    // Two lines in Web Mercator from 170 to 179.5 degrees east, the first along the parallel of
+    // 56 degrees north, through the raster, and the second along that of 40.9 degrees north,
+    // south of it. The envelope of such a line has no height, and the area it lies in in WGS84
+    // is two lines, one on either side of the antimeridian.
+    it("lines along a parallel in Web Mercator, as a join condition") {
+      import sparkSession.implicits._
+      Seq((makeRaster(100, 100, 300000, 6400000, 4000, 32660), 0))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("one_raster")
+      Seq(
+        (makeGeometry("LINESTRING (18924313 7558416, 19981849 7558416)", 3857), 0),
+        (makeGeometry("LINESTRING (18924313 5000000, 19981849 5000000)", 3857), 1))
+        .toDF("geom", "id")
+        .createOrReplaceTempView("lines_along_a_parallel")
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(l) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint l.id FROM one_raster r " +
+            "JOIN lines_along_a_parallel l ON RS_Intersects(r.rast, l.geom)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(joined.collect().map(_.getInt(0)).toSeq === Seq(0), hint)
+      }
+    }
+  }
+
+  /**
+   * Asserts which points a raster is found to hold: by RS_Intersects and RS_Contains as a filter,
+   * and by RS_Intersects as the condition of a join, partitioned and broadcast on either side. A
+   * join pairs a raster and a geometry by the areas they lie in in WGS84 before it asks the
+   * predicate, so it returns what the filter returns only if that area holds the raster.
+   *
+   * @param raster
+   *   the raster, for the join
+   * @param rasterSql
+   *   the same raster as a SQL expression, for the filter
+   */
+  private def assertPointsInRaster(
+      raster: GridCoverage2D,
+      rasterSql: String,
+      points: Seq[String],
+      pointSrid: Int,
+      inside: Seq[Int]): Unit = {
+    import sparkSession.implicits._
+    Seq((raster, 0)).toDF("rast", "id").createOrReplaceTempView("one_raster")
+    points.zipWithIndex
+      .map { case (wkt, id) => (makeGeometry(wkt, pointSrid), id) }
+      .toDF("geom", "id")
+      .createOrReplaceTempView("points_of_one_raster")
+    def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+    for (predicate <- Seq("RS_Intersects", "RS_Contains")) {
+      val filtered = sparkSession.sql(
+        s"SELECT id FROM points_of_one_raster WHERE $predicate($rasterSql, geom)")
+      assert(ids(filtered) === inside, predicate)
+    }
+    for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
+      val joined = sparkSession.sql(
+        s"SELECT $hint p.id FROM one_raster r " +
+          "JOIN points_of_one_raster p ON RS_Intersects(r.rast, p.geom)")
+      assert(isUsingOptimizedSpatialJoin(joined), hint)
+      assert(ids(joined) === inside, hint)
+    }
+  }
+
+  /**
+   * Asserts that RS_Intersects as the condition of a join, partitioned and broadcast on either
+   * side, returns the points that it returns as a filter, whichever they are.
+   *
+   * @return
+   *   the points the filter returns
+   */
+  private def assertJoinReturnsWhatTheFilterReturns(
+      raster: GridCoverage2D,
+      rasterSql: String,
+      points: Seq[String],
+      pointSrid: Int): Seq[Int] = {
+    import sparkSession.implicits._
+    Seq((raster, 0)).toDF("rast", "id").createOrReplaceTempView("one_raster")
+    points.zipWithIndex
+      .map { case (wkt, id) => (makeGeometry(wkt, pointSrid), id) }
+      .toDF("geom", "id")
+      .createOrReplaceTempView("points_of_one_raster")
+    def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+    val filtered = ids(
+      sparkSession.sql(
+        s"SELECT id FROM points_of_one_raster WHERE RS_Intersects($rasterSql, geom)"))
+    for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
+      val joined = sparkSession.sql(
+        s"SELECT $hint p.id FROM one_raster r " +
+          "JOIN points_of_one_raster p ON RS_Intersects(r.rast, p.geom)")
+      assert(isUsingOptimizedSpatialJoin(joined), hint)
+      assert(ids(joined) === filtered, hint)
+    }
+    filtered
+  }
+
   private def prepareTempViewsForTestData(): Unit = {
     import sparkSession.implicits._
     rasters.toDF("rast", "id").createOrReplaceTempView("df1")
@@ -375,6 +826,45 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       }.nonEmpty)
       val actual = result.collect().map(row => (row.getInt(0), row.getInt(1))).sorted
       assert(actual === expected.sorted)
+    }
+
+    // 2,000 km long, 4 km wide and turned by 10 degrees, in Albers for the contiguous states.
+    // RS_DWithin measures to the great circles between the corners of a raster. The first point
+    // is on the one between the northern corners, 160 m north of the raster's own side, which is
+    // straight in Albers. The second is 25 km further north.
+    it("skewed raster and a point on the great circle between its corners") {
+      import sparkSession.implicits._
+      val raster = RasterConstructors.makeEmptyRaster(
+        1,
+        "B",
+        256,
+        256,
+        -2484460,
+        2675618,
+        7693.81,
+        -15.3876,
+        -2.71325,
+        -1356.63,
+        5070)
+      val rasterSql = "RS_MakeEmptyRaster(1, 'B', 256, 256, -2484460, 2675618, " +
+        "7693.81, -15.3876, -2.71325, -1356.63, 5070)"
+      Seq((raster, 0)).toDF("rast", "id").createOrReplaceTempView("skewed_raster")
+      Seq("POINT (-113.67348 44.26914)", "POINT (-113.67348 44.5)").zipWithIndex
+        .map { case (wkt, id) => (makeGeometry(wkt, 4326), id) }
+        .toDF("geom", "id")
+        .createOrReplaceTempView("points_by_a_skewed_raster")
+      def ids(df: DataFrame): Seq[Int] = df.collect().map(_.getInt(0)).sorted.toSeq
+
+      val filtered = sparkSession.sql(
+        s"SELECT id FROM points_by_a_skewed_raster WHERE RS_DWithin($rasterSql, geom, 50)")
+      assert(ids(filtered) === Seq(0))
+      for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
+        val joined = sparkSession.sql(
+          s"SELECT $hint p.id FROM skewed_raster r " +
+            "JOIN points_by_a_skewed_raster p ON RS_DWithin(r.rast, p.geom, 50)")
+        assert(isUsingOptimizedSpatialJoin(joined), hint)
+        assert(ids(joined) === Seq(0), hint)
+      }
     }
   }
 }

@@ -1265,7 +1265,7 @@ Decorator signature looks as follows:
 
 ```python
 def sedona_vectorized_udf(
-    udf_type: SedonaUDFType = SedonaUDFType.SHAPELY_SCALAR, return_type: DataType
+    return_type: DataType, udf_type: SedonaUDFType = SedonaUDFType.SHAPELY_SCALAR
 ): ...
 ```
 
@@ -1294,7 +1294,7 @@ def vectorized_buffer(geom: b.BaseGeometry) -> b.BaseGeometry:
 
 ```python
 import geopandas as gpd
-from sedona.spark import sedona_vectorized_udf, SedonaUDFType
+from sedona.spark.sql.functions import sedona_vectorized_udf, SedonaUDFType
 from sedona.spark import GeometryType
 
 

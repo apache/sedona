@@ -24,15 +24,24 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 
 简介：用于在空间数据集中查找一个点或区域的 k 个最近邻的连接操作。
 
-格式：`ST_KNN(R: Table, S: Table, k: Integer, use_spheroid: Boolean)`
+格式：
 
-其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。use_spheroid 是一个布尔值，决定是否使用椭球距离。
+`ST_KNN(R: Table, S: Table, k: Integer)`
+
+`ST_KNN(R: Table, S: Table, k: Integer, include_tie_breakers: Boolean)`
+
+其中 R 是查询侧表，S 是对象侧表，K 是邻居数量。include_tie_breakers 是一个布尔值，决定是否返回并列的结果，详见[并列](#ties)。
+
+邻居按平面距离排序，单位与坐标的单位相同。这适用于投影坐标参考系中的数据。
+
+如果要按球面上以米为单位的距离排序，请使用 Geography 类型。经纬度数据应当用这种方式连接。详见 [Geography 上的 ST_KNN](#st_knn-on-geography)，其中也给出了[经纬度 geometry 列](#st_knn-geometry-as-geography)的示例。
+
+!!!warning
+    在 `v2.0.0` 之前，`ST_KNN` 的第四个参数是 `use_spheroid`。该参数已被移除，现在第四个参数是 `include_tie_breakers`。仍然为 `use_spheroid` 传入 `true` 或 `false` 的查询不会报错，但含义已经不同。详见 [迁移到 Sedona 2.0](../../setup/migration-2.0.md#st_knn-use_spheroid)。
 
 查询侧表包含用于在对象侧表中查找 k 近邻的几何对象。
 
-当查询数据或对象数据中存在非点几何（其他几何类型）时，会取每个几何对象的质心。
-
-当距离上出现并列时，只有在下面的 sedona 配置被设置为 true 时，结果才会包含所有并列的几何对象：
+两个几何对象之间的距离就是 [ST_Distance](Measurement-Functions/ST_Distance.md) 返回的距离。对于线和面，它是两者之间的最短距离；两者相交时为零。
 
 **关于内连接的说明：**
 
@@ -40,9 +49,125 @@ Sedona 通过提供地理空间 k 近邻（kNN）连接方法来支持对地理�
 - 它只返回那些至少存在一个在 k 近邻范围内的匹配邻居的对。
 - 如果某个查询点没有有效邻居（例如 k 设得太大），它会被从结果中排除。
 
+### 并列 { #ties }
+
+可能有多个对象与查询几何对象的距离恰好等于它到第 k 个最近邻的距离。默认情况下，连接返回 `k` 个邻居，不包含其余并列的对象。当 `include_tie_breakers` 为 `true` 时，结果包含所有并列的对象，因此一个查询几何对象的邻居可能多于 `k` 个。当它为 `false` 时，结果最多包含 `k` 个邻居。
+
+两个对象并列，是指按照用于对邻居排序的距离，它们到查询几何对象的距离相等：geometry 使用平面距离，geography 使用球面距离。几何相同的不同行是不同的对象，结果会包含其中的每一行。
+
+SQL 示例：
+
+```sql
+SELECT *
+FROM queries JOIN objects
+ON ST_KNN(queries.geom, objects.geom, 3, true)
+```
+
+`include_tie_breakers` 必须是常量 `true` 或 `false`。该参数自 `v2.0.0` 起可用。
+
+调用 `ST_KNN` 时如果没有给出 `include_tie_breakers`，则由下面的 sedona 配置决定。该配置在未设置时为 `false`：
+
 ```
 spark.sedona.join.knn.includeTieBreakers=true
 ```
+
+### Geography 上的 ST_KNN { #st_knn-on-geography }
+
+格式：
+
+`ST_KNN(R: Geography, S: Geography, k: Integer)`
+
+`ST_KNN(R: Geography, S: Geography, k: Integer, include_tie_breakers: Boolean)`
+
+起始版本：`v2.0.0`
+
+`ST_KNN` 也接受 [Geography](geography/Geography-Functions.md) 列。与上文相同，R 是查询侧，S 是对象侧。每一条查询行会与距离它最近的 `k` 条对象行连接。
+
+邻居按 [ST_Distance](geography/Geography-Functions/ST_Distance.md) 对两个 geography 返回的距离排序，即两者在球面上的最短距离，单位为米。由此带来两点不同：
+
+- 线和面不会被替换为质心。到一个面的距离是到该面上最近点的距离；当查询对象位于面内时，距离为零。
+- 跨越反子午线（±180° 经线）以及极点附近的邻居都能被正确找到。
+
+两个参数都必须是 geography。经纬度 geometry 列不需要另存一份：在连接条件中用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 转换即可，见[经纬度 geometry 列](#st_knn-geometry-as-geography)。把 geography 与 geometry 连接时也用同样的转换。
+
+Geography 上的 `ST_KNN` 连接以广播连接的方式执行，因此其中一侧必须能放入内存。两侧都可以被广播。请给较小的一侧加上广播提示，或者把 `sedona.join.autoBroadcastJoinThreshold` 设置得足够大，让 Sedona 自动广播它。如果两侧都没有被广播，查询规划会报错。仅支持内连接。
+
+本页的其他规则同样适用于 geography：NULL 和空的 geography 会被跳过；只有当 `include_tie_breakers` 为 `true`，或者没有给出该参数且 `spark.sedona.join.knn.includeTieBreakers` 为 `true` 时，才返回[并列](#ties)的结果；`ON` 中经优化后仍保留在连接条件里的其他谓词作用于 `ST_KNN` 已选出的邻居。
+
+SQL 示例：
+
+```sql
+SELECT /*+ BROADCAST(a) */
+    s.name AS station,
+    a.name AS airport,
+    ROUND(ST_Distance(s.geog, a.geog) / 1000) AS km
+FROM stations AS s
+JOIN airports AS a
+ON ST_KNN(s.geog, a.geog, 1)
+ORDER BY station
+```
+
+使用下面两张表：
+
+```
+stations                              airports
+name          geog                    name    geog
+Suva          POINT (178.44 -18.14)   Apia    POINT (-171.76 -13.83)
+Longyearbyen  POINT (15.63 78.22)     Noumea  POINT (166.46 -22.27)
+                                      Alert   POINT (-62.35 82.50)
+                                      Tromso  POINT (18.96 69.65)
+```
+
+输出：
+
+```
++------------+-------+------+
+|station     |airport|km    |
++------------+-------+------+
+|Longyearbyen|Tromso |958.0 |
+|Suva        |Apia   |1152.0|
++------------+-------+------+
+```
+
+Apia 与 Suva 分别位于反子午线的两侧。按经纬度的度数看，它比 Noumea 远得多；但在球面上，它才是两者中较近的一个。
+
+#### 经纬度 geometry 列 { #st_knn-geometry-as-geography }
+
+如果两张表存放的是经纬度 geometry，请在连接条件中把两侧都转换为 geography。
+
+SQL 示例：
+
+```sql
+SELECT /*+ BROADCAST(a) */
+    s.name AS station,
+    a.name AS airport
+FROM stations AS s
+JOIN airports AS a
+ON ST_KNN(
+    ST_GeomToGeography(ST_SetSRID(s.geom, 4326)),
+    ST_GeomToGeography(ST_SetSRID(a.geom, 4326)),
+    1)
+ORDER BY station
+```
+
+仍使用上例中的 stations 和 airports，只是它们以 geometry 的形式存放在 `geom` 列中：
+
+输出：
+
+```
++------------+-------+
+|station     |airport|
++------------+-------+
+|Longyearbyen|Tromso |
+|Suva        |Apia   |
++------------+-------+
+```
+
+对同样的两列使用 `ST_KNN(s.geom, a.geom, 1)` 时，机场按平面距离排序，Suva 得到的是 Noumea：作为平面坐标，经度 178.44 与 -171.76 相差 350 度。
+
+该示例假定 `geom` 的坐标是 WGS84 经纬度。`ST_GeomToGeography` 得到的 geography 沿用 geometry 的 SRID。在 Spark 4.2 及以上版本中，geography 必须带有地理坐标参考系的 SRID，因此对没有 SRID 的 geometry 进行转换会失败。[ST_SetSRID](Spatial-Reference-System/ST_SetSRID.md) 只设置 SRID，不改变坐标。如果 geometry 的 SRID 已经是 4326，可以省略它。
+
+其他坐标参考系中的 geometry 必须先用 [ST_Transform](Spatial-Reference-System/ST_Transform.md) 转换到 WGS84，例如 `ST_GeomToGeography(ST_Transform(geom, 'EPSG:4806', 'EPSG:4326'))`。其他以经纬度表示的坐标参考系同样如此，因为它们的基准面或本初子午线可能不同：EPSG:4806 的经度从罗马起算，罗马位于格林尼治以东 12.45 度。
 
 ### 谓词下推注意事项：
 
@@ -94,7 +219,7 @@ SELECT
     r.rating
 FROM hotels AS h
 INNER JOIN restaurants AS r
-ON ST_KNN(h.geometry, r.geometry, 3, false)
+ON ST_KNN(h.geometry, r.geometry, 3)
 WHERE barrier('rating > 4.0 AND stars >= 4',
               'rating', r.rating,
               'stars', h.stars)
@@ -178,7 +303,7 @@ SELECT
     QUERIES.ID AS QUERY_ID,
     QUERIES.GEOMETRY AS QUERIES_GEOM,
     OBJECTS.GEOMETRY AS OBJECTS_GEOM
-FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4, FALSE)
+FROM QUERIES JOIN OBJECTS ON ST_KNN(QUERIES.GEOMETRY, OBJECTS.GEOMETRY, 4)
 ```
 
 输出：

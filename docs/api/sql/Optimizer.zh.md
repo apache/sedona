@@ -396,6 +396,8 @@ Sedona 支持对 GeoParquet 文件进行空间谓词下推。当对由 GeoParque
 来判断该文件中的全部数据是否会被该空间谓词过滤掉。当 GeoParquet 数据集按空间临近性进行分区时，
 这种优化可以减少需要扫描的文件数量。
 
+在 GeoParquet 2.0 文件内部，Sedona 还会跳过行组。Sedona 读取行组的地理空间统计信息中该几何列的边界框，并用对文件 `bbox` 所做的同一判断来跳过行组。因此，几何对象按空间临近性排序的文件只会被部分读取，即使它是数据集中唯一的文件。这适用于 Spark 4.1 及以上版本。GeoParquet 1.1 文件没有这种统计信息，未被跳过的文件的所有行组都会被读取。Sedona 会为 GeoParquet 2.0 文件写出这些统计信息，参见[写出 GeoParquet 2.0](../../tutorial/files/geoparquet-sedona-spark.md)。
+
 为了最大化 Sedona 对 GeoParquet 的过滤下推性能，建议按几何对象的 geohash 值（参见 [ST_GeoHash](Geometry-Output/ST_GeoHash.md)）对数据排序后再保存为 GeoParquet 文件。示例如下：
 
 ```
@@ -416,3 +418,87 @@ ORDER BY geohash
 | ![Scan geoparquet without spatial predicate](../../image/scan-parquet-without-spatial-pred.png) | ![Scan geoparquet with spatial predicate](../../image/scan-parquet-with-spatial-pred.png) |
 
 将空间谓词下推到 GeoParquet 默认启用。用户可以通过将 Spark 配置 `spark.sedona.geoparquet.spatialFilterPushDown` 设置为 `false` 来手动禁用。
+
+如果读取的任意一列（不论过滤器是否作用于该列）在文件中有值，且其 SRID 与读取时模式为该列指定的 SRID 不同，该文件总是会被扫描：读取这样的文件会像没有过滤器时一样失败。这适用于 Spark 4.2 及以上版本，其列类型会指定 SRID。
+
+### 按距离过滤
+
+[ST_DWithin](Predicates/ST_DWithin.md)，以及用 `<` 或 `<=` 把 [ST_Distance](Measurement-Functions/ST_Distance.md) 与常量比较的谓词，在距离是平面距离（单位与坐标相同）时会跳过文件和行组。文件或行组的边界框与查询几何对象的边界框之间的距离不超过该距离时，才会读取这个文件或行组。
+
+两个几何对象之间以米为单位的距离不会跳过任何文件或行组。[ST_DistanceSphere](Measurement-Functions/ST_DistanceSphere.md)、[ST_DistanceSpheroid](Measurement-Functions/ST_DistanceSpheroid.md) 以及 `useSpheroid` 为 `true` 的 `ST_DWithin` 都是如此。它们在球面或椭球面上度量两个几何对象质心之间的距离，并且可以跨越 180° 经线。文件或行组的边界框是平面上的边界框，无法限定这种距离，因此 Sedona 会对每一行计算这样的谓词。
+
+!!!tip
+    要按以米为单位的距离过滤 GeoParquet 数据集，请把该列存为地理列，并用 `ST_DWithin` 过滤。这是推荐的做法。该过滤条件按球面上的边界框跳过行组，参见下文“将地理谓词下推到 GeoParquet”一节，并且度量的是两个地理对象之间的最短距离，而不是它们质心之间的距离。
+
+对于经纬度数据集，把几何列作为地理列写出一次，写成 GeoParquet 2.0 文件。这需要 Spark 4.1 及以上版本。
+
+=== "Spark 4.2 及以上版本"
+
+    ```python
+    (
+        df.selectExpr("*", "ST_GeogFromWKB(ST_AsBinary(geom)) AS geog")
+        .write.format("geoparquet")
+        .option("geoparquet.version", "2.0.0")
+        .save(path)
+    )
+    ```
+
+=== "Spark 4.1"
+
+    ```python
+    (
+        df.selectExpr("*", "ST_GeomToGeography(geom) AS geog")
+        .write.format("geoparquet")
+        .option("geoparquet.version", "2.0.0")
+        .save(path)
+    )
+    ```
+
+在 Spark 4.2 及以上版本中，地理列使用 Spark 原生的地理类型，其类型会指定该列的 SRID。此时只带一个参数的 `ST_GeogFromWKB` 是 Spark 自带的函数，返回 SRID 为 4326 的地理对象。[ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 返回的地理对象沿用其几何对象的 SRID，所在列的类型不指定 SRID，GeoParquet 文件不接受这样的列。
+
+然后对地理列进行过滤：
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+#### 以几何列存储的数据集
+
+查询也可以用 [ST_GeomToGeography](geography/Geography-Constructors/ST_GeomToGeography.md) 把几何列当作地理对象读取，Sedona 同样会为它跳过文件和行组：
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(ST_GeomToGeography(geom), ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+这样无需重写数据集，就能按以米为单位的距离过滤，适用于所有 Spark 版本，也适用于 GeoParquet 1.x 文件。它保留的行与地理列上同样的过滤条件保留的行相同：距离是两个地理对象之间的最短距离。该列的坐标必须是经度和纬度。
+
+对这种过滤条件，Sedona 读取几何列在平面上的边界框：文件的 `bbox`，以及在 Spark 4.1 及以上版本中 GeoParquet 2.0 文件行组的边界框。地理对象的边会朝两极方向超出其顶点的平面边界框，因此 Sedona 先把边界框相应扩大，再与查询的地理对象比较。地理列能跳过更多数据，因为它的边界框就是地理对象的边界框。如果文件或行组的平面边界框跨越一半或更多的经度（例如几何对象分布在 180° 经线两侧时），或者边界框到达极点，或者其边界不是经度和纬度，该文件或行组总是会被读取。
+
+`ST_GeomToGeography(geom)` 与查询的地理对象之间的 [ST_Intersects](Predicates/ST_Intersects.md)、[ST_Contains](Predicates/ST_Contains.md)、[ST_Within](Predicates/ST_Within.md) 和 [ST_Equals](Predicates/ST_Equals.md) 也以同样的方式跳过数据。
+
+在 Spark 4.2 及以上版本中，地理对象带有 SRID，如果几何对象的 SRID 不属于地理坐标参考系（例如没有 SRID 的几何列），调用 `ST_GeomToGeography` 会失败。请在查询中设置 SRID，例如 `ST_GeomToGeography(ST_SetSRID(geom, 4326))`。这种写法同样会下推过滤条件。只有在已知所有几何对象都具有同一个地理类型接受的 SRID 时，才会下推过滤条件。对于其他 SRID（例如 3857），查询会像没有过滤器时一样失败；对于包含多个 SRID 的列，则会读取每个文件。
+
+## 将地理谓词下推到 GeoParquet
+
+地理列与查询中的地理对象之间的谓词会跳过 GeoParquet 2.0 文件的行组。Sedona 读取行组的地理空间统计信息中该列的边界框，当查询的地理对象在该边界框之外时跳过这个行组。这个边界框是球面上的边界框：它覆盖地理对象的边，而不仅是顶点，并且可以跨越 180° 经线。
+
+```sql
+SELECT *
+FROM geoparquet_dataset
+WHERE ST_DWithin(geog, ST_GeogFromWKT('POINT (-122.33 47.61)', 4326), 5000.0)
+```
+
+支持的谓词如下，列可以是任一参数：
+
+| 谓词 | 行组的边界框满足以下条件时读取该行组 |
+| --- | --- |
+| [ST_Intersects](Predicates/ST_Intersects.md)、[ST_Contains](Predicates/ST_Contains.md)、[ST_Within](Predicates/ST_Within.md)、[ST_Equals](Predicates/ST_Equals.md) | 与查询的地理对象的边界框有公共点 |
+| 距离为常量的 [ST_DWithin](Predicates/ST_DWithin.md) | 与按该距离扩大后的上述边界框有公共点 |
+
+没有这种边界框的行组总是会被读取，写入时未生成这些统计信息的文件就是如此。如果读取的任意一列（不论过滤器是否作用于该列）在文件中有值，且其 SRID 与读取时模式为该列指定的 SRID 不同，该文件的所有行组也都会被读取：读取这样的文件会像没有过滤器时一样失败。Sedona 会为 GeoParquet 2.0 文件写出这些统计信息。文件的 GeoParquet 元数据没有地理列的边界框，因此不会据此跳过整个文件，每个文件的页脚都会被读取。
+
+该功能需要 Spark 4.1 或更高版本，其 Parquet 库具有 `GEOGRAPHY` 逻辑类型及其统计信息。它默认启用，把 `spark.sedona.geoparquet.spatialFilterPushDown` 设为 `false` 即可关闭。与几何列一样，写入前请按位置对数据排序，使同一行组中的地理对象彼此靠近。

@@ -24,7 +24,6 @@ import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
 import org.apache.sedona.common.geometryObjects.Circle;
 import org.apache.sedona.common.utils.GeomUtils;
-import org.apache.sedona.core.enums.DistanceMetric;
 import org.apache.sedona.core.enums.IndexType;
 import org.apache.sedona.core.enums.JoinBuildSide;
 import org.apache.sedona.core.joinJudgement.*;
@@ -99,18 +98,51 @@ public class JoinQuery {
     return input
         .groupBy(t -> GeomUtils.hashCode(t._1))
         .values()
-        .<U, List<T>>mapToPair(
-            t -> {
-              List<T> values = new ArrayList<T>();
-              Iterator<Tuple2<U, T>> it = t.iterator();
-              Tuple2<U, T> firstTpl = it.next();
-              U key = firstTpl._1;
-              values.add(firstTpl._2);
-              while (it.hasNext()) {
-                values.add(it.next()._2);
+        .<U, List<T>>flatMapToPair(
+            bucket -> {
+              // A hash identifies a bucket, not a geometry. Separate collisions within the bucket
+              // while preserving the first geometry and every match for each equivalent key.
+              Map<GeometryKey<U>, Tuple2<U, List<T>>> groups = new LinkedHashMap<>();
+              for (Tuple2<U, T> pair : bucket) {
+                GeometryKey<U> key = new GeometryKey<>(pair._1);
+                Tuple2<U, List<T>> group =
+                    groups.computeIfAbsent(key, k -> new Tuple2<>(k.geometry, new ArrayList<T>()));
+                group._2.add(pair._2);
               }
-              return new Tuple2<U, List<T>>(key, values);
+              return groups.values().iterator();
             });
+  }
+
+  /** Equality key used only within a hash bucket; it is never shuffled or returned to callers. */
+  private static final class GeometryKey<U extends Geometry> {
+    private final U geometry;
+
+    private GeometryKey(U geometry) {
+      this.geometry = geometry;
+    }
+
+    @Override
+    public int hashCode() {
+      return GeomUtils.hashCode(geometry);
+    }
+
+    @Override
+    public boolean equals(Object other) {
+      if (this == other) {
+        return true;
+      }
+      if (!(other instanceof GeometryKey)) {
+        return false;
+      }
+      Geometry otherGeometry = ((GeometryKey<?>) other).geometry;
+      if (geometry == otherGeometry) {
+        return true;
+      }
+      return geometry.getClass() == otherGeometry.getClass()
+          && Objects.equals(geometry.getUserData(), otherGeometry.getUserData())
+          // Use equals(Object), not JTS's topological equals(Geometry) overload.
+          && geometry.equals((Object) otherGeometry);
+    }
   }
 
   private static <U extends Geometry, T extends Geometry> JavaPairRDD<U, Long> countGeometriesByKey(
@@ -373,7 +405,7 @@ public class JoinQuery {
   }
 
   /**
-   * Joins two sets of geometries on specified distance metric and finds the k nearest neighbors.
+   * Joins two sets of geometries and finds the k nearest neighbors by their distance in the plane.
    *
    * <p>Duplicate geometries present in the input queryWindowRDD, regardless of their non-spatial
    * attributes, will not be reflected in the join results. Duplicate geometries present in the
@@ -387,19 +419,13 @@ public class JoinQuery {
    *     (center points)
    * @param indexType {@code indexType} is the index type to use for the join
    * @param k {@code k} is the number of nearest neighbors to find
-   * @param distanceMetric {@code distanceMetric} is the distance metric to use
    * @return RDD of pairs where each pair contains a geometry and a set of matching geometries
    * @throws Exception the exception
    */
   public static <U extends Geometry, T extends Geometry> JavaPairRDD<U, List<T>> KNNJoinQuery(
-      SpatialRDD<T> objectRDD,
-      SpatialRDD<U> queryRDD,
-      IndexType indexType,
-      int k,
-      DistanceMetric distanceMetric)
+      SpatialRDD<T> objectRDD, SpatialRDD<U> queryRDD, IndexType indexType, int k)
       throws Exception {
-    final JoinParams joinParams =
-        new JoinParams(true, null, IndexType.RTREE, null, k, distanceMetric);
+    final JoinParams joinParams = new JoinParams(true, null, IndexType.RTREE, null, k);
 
     final JavaPairRDD<U, T> joinResults = knnJoin(queryRDD, objectRDD, joinParams, false, false);
     return collectGeometriesByKey(joinResults);
@@ -817,7 +843,6 @@ public class JoinQuery {
       final KnnJoinIndexJudgement<U, T> judgement =
           new KnnJoinIndexJudgement<>(
               joinParams.k,
-              joinParams.distanceMetric,
               includeTies,
               null,
               null,
@@ -832,7 +857,6 @@ public class JoinQuery {
       final KnnJoinIndexJudgement<U, T> judgement =
           new KnnJoinIndexJudgement<>(
               joinParams.k,
-              joinParams.distanceMetric,
               includeTies,
               null,
               broadcastObjectsTreeIndex,
@@ -847,7 +871,6 @@ public class JoinQuery {
       final KnnJoinIndexJudgement<UniqueGeometry<U>, T> judgement =
           new KnnJoinIndexJudgement<>(
               joinParams.k,
-              joinParams.distanceMetric,
               includeTies,
               broadcastQueryObjects,
               null,
@@ -892,7 +915,6 @@ public class JoinQuery {
         objectRDD.rawSpatialRDD.mapPartitions(judgement::callUsingBroadcastQueryList);
     // this is to avoid serializable issues with the broadcast variable
     int k = joinParams.k;
-    DistanceMetric distanceMetric = joinParams.distanceMetric;
 
     // Transform joinResultMapped to keep the top k pairs for each geometry
     // (based on a grouping key and distance)
@@ -914,11 +936,9 @@ public class JoinQuery {
                   sortedPairs.sort(
                       (p1, p2) -> {
                         double distance1 =
-                            KnnJoinIndexJudgement.distance(
-                                p1.getKey(), p1.getValue(), distanceMetric);
+                            KnnJoinIndexJudgement.distance(p1.getKey(), p1.getValue());
                         double distance2 =
-                            KnnJoinIndexJudgement.distance(
-                                p2.getKey(), p2.getValue(), distanceMetric);
+                            KnnJoinIndexJudgement.distance(p2.getKey(), p2.getValue());
                         return Double.compare(distance1, distance2); // Sort ascending by distance
                       });
 
@@ -932,16 +952,12 @@ public class JoinQuery {
                         if (i == k - 1) {
                           kthDistance =
                               KnnJoinIndexJudgement.distance(
-                                  sortedPairs.get(i).getKey(),
-                                  sortedPairs.get(i).getValue(),
-                                  distanceMetric);
+                                  sortedPairs.get(i).getKey(), sortedPairs.get(i).getValue());
                         }
                       } else {
                         double currentDistance =
                             KnnJoinIndexJudgement.distance(
-                                sortedPairs.get(i).getKey(),
-                                sortedPairs.get(i).getValue(),
-                                distanceMetric);
+                                sortedPairs.get(i).getKey(), sortedPairs.get(i).getValue());
                         if (currentDistance == kthDistance) {
                           topPairs.add(sortedPairs.get(i));
                         } else {
@@ -969,16 +985,15 @@ public class JoinQuery {
     public final IndexType indexType;
     public final JoinBuildSide joinBuildSide;
 
-    // KNN specific parameters
+    // KNN specific parameter
     public final int k;
-    public final DistanceMetric distanceMetric;
 
     public JoinParams(
         boolean useIndex,
         SpatialPredicate spatialPredicate,
         IndexType polygonIndexType,
         JoinBuildSide joinBuildSide) {
-      this(useIndex, spatialPredicate, polygonIndexType, joinBuildSide, -1, null);
+      this(useIndex, spatialPredicate, polygonIndexType, joinBuildSide, -1);
     }
 
     public JoinParams(
@@ -986,14 +1001,12 @@ public class JoinQuery {
         SpatialPredicate spatialPredicate,
         IndexType polygonIndexType,
         JoinBuildSide joinBuildSide,
-        int k,
-        DistanceMetric distanceMetric) {
+        int k) {
       this.useIndex = useIndex;
       this.spatialPredicate = spatialPredicate;
       this.indexType = polygonIndexType;
       this.joinBuildSide = joinBuildSide;
       this.k = k;
-      this.distanceMetric = distanceMetric;
     }
 
     public JoinParams(boolean useIndex, SpatialPredicate spatialPredicate) {

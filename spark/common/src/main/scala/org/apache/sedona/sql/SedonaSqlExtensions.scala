@@ -19,20 +19,32 @@
 package org.apache.sedona.sql
 
 import org.apache.sedona.spark.SedonaContext
-import org.apache.spark.SparkContext
-import org.apache.spark.sql.SparkSessionExtensions
+import org.apache.sedona.sql.UDF.SedonaFunctionNames
+import org.apache.spark.sql.{SparkSession, SparkSessionExtensions}
 import org.apache.spark.sql.parser.ParserFactory
 import org.apache.spark.sql.sedona_sql.optimization.{Box2DCastResolutionRule, Box3DCastResolutionRule}
+import org.apache.spark.sql.sedona_sql.stats.{ResolveSedonaStatsHint, SedonaStatsStrategy}
 import org.slf4j.{Logger, LoggerFactory}
 
 class SedonaSqlExtensions extends (SparkSessionExtensions => Unit) {
   val logger: Logger = LoggerFactory.getLogger(getClass)
 
-  private lazy val enableParser =
-    SparkContext.getOrCreate().getConf.get("spark.sedona.enableParserExtension", "true").toBoolean
+  // Whether the application that runs `session` wants the Sedona SQL parser. This is read from
+  // the SparkContext of a session, and not with SparkContext.getOrCreate() when Spark loads the
+  // extension: a session builder can load the extension before the application's SparkContext
+  // exists, and asking for one then would start it without the builder's options.
+  private def parserEnabled(session: SparkSession): Boolean =
+    session.sparkContext.getConf.get("spark.sedona.enableParserExtension", "true").toBoolean
 
   def apply(e: SparkSessionExtensions): Unit = {
+    // The check rule below registers Sedona for every session, also for the session of a Spark
+    // Connect client. So the function name prefix comes from the Spark config of the application
+    // that runs the session, not from the conf of whichever session is analysed first. The
+    // prefix is not read here, where the application's SparkContext may not exist yet: apply
+    // only records `e`, and the config is read from the SparkContext of the session.
+    SedonaFunctionNames.extensionLoaded(e)
     e.injectCheckRule(spark => {
+      SedonaFunctionNames.useApplicationConf(spark.sparkContext)
       SedonaContext.create(spark)
       _ => ()
     })
@@ -47,13 +59,19 @@ class SedonaSqlExtensions extends (SparkSessionExtensions => Unit) {
     // `ST_GeomFromBox3D` counterpart driven by a concrete consumer.
     e.injectResolutionRule(_ => new Box3DCastResolutionRule)
 
-    // Inject Sedona SQL parser
-    if (enableParser) {
-      // Try to inject the Sedona SQL parser but gracefully handle initialization failures.
-      // This prevents extension loading errors from causing the SparkSession initialization to fail,
-      // allowing the application to continue running without the Sedona parser extension.
-      // Common failures include version incompatibilities between Spark and Sedona.
-      e.injectParser { case (_, parser) =>
+    // The Python stats API calls a statistics function on Spark Connect with a `sedona_stats`
+    // hint, because it cannot call the JVM there.
+    e.injectResolutionRule(session => new ResolveSedonaStatsHint(session))
+    e.injectPlannerStrategy(_ => SedonaStatsStrategy)
+
+    // Inject Sedona SQL parser. Spark calls this builder when it builds the state of a session,
+    // and the application's config decides then whether the parser is used.
+    e.injectParser { case (session, parser) =>
+      if (parserEnabled(session)) {
+        // Try to inject the Sedona SQL parser but gracefully handle initialization failures.
+        // This prevents extension loading errors from causing the SparkSession initialization to fail,
+        // allowing the application to continue running without the Sedona parser extension.
+        // Common failures include version incompatibilities between Spark and Sedona.
         try {
           ParserFactory.getParser("org.apache.sedona.sql.parser.SedonaSqlParser", parser)
         } catch {
@@ -64,6 +82,8 @@ class SedonaSqlExtensions extends (SparkSessionExtensions => Unit) {
             // Return the original parser instead of failing
             parser
         }
+      } else {
+        parser
       }
     }
   }

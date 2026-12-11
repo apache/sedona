@@ -363,6 +363,17 @@ object StacUtils {
           leftEnvelope
         case leaf: GeoParquetSpatialFilter.LeafFilter =>
           leaf.queryWindow.getEnvelopeInternal
+        case within: GeoParquetSpatialFilter.DistanceLeafFilter =>
+          // The box of the geometry of the query, made larger by the distance of the predicate
+          // for items anywhere in longitude and latitude. It grows up to the bounds of longitude
+          // and latitude only: no item is beyond them, and a service refuses a box that is.
+          val query = within.queryEnvelope
+          val reach = within.reach(new Envelope(-180, 180, -90, 90))
+          new Envelope(
+            math.min(query.getMinX, math.max(query.getMinX - reach, -180)),
+            math.max(query.getMaxX, math.min(query.getMaxX + reach, 180)),
+            math.min(query.getMinY, math.max(query.getMinY - reach, -90)),
+            math.max(query.getMaxY, math.min(query.getMaxY + reach, 90)))
       }
     }
 

@@ -20,7 +20,9 @@ package org.apache.sedona.stats.clustering
 
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.spark.sql.functions._
-import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.sedona_sql.stats.CachedQueries
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSpheroid}
 import org.apache.spark.sql.{Column, DataFrame}
 import org.graphframes.GraphFrame
@@ -65,7 +67,28 @@ object DBSCAN {
       includeOutliers: Boolean = true,
       useSpheroid: Boolean = false,
       isCoreColumnName: String = "isCore",
-      clusterColumnName: String = "cluster"): DataFrame = {
+      clusterColumnName: String = "cluster"): DataFrame =
+    dbscan(
+      dataframe,
+      epsilon,
+      minPts,
+      geometry,
+      includeOutliers,
+      useSpheroid,
+      isCoreColumnName,
+      clusterColumnName,
+      None)
+
+  private[apache] def dbscan(
+      dataframe: DataFrame,
+      epsilon: Double,
+      minPts: Int,
+      geometry: String,
+      includeOutliers: Boolean,
+      useSpheroid: Boolean,
+      isCoreColumnName: String,
+      clusterColumnName: String,
+      requiredOutput: Option[Seq[String]]): DataFrame = {
 
     val geometryCol = geometry match {
       case null => getGeometryColumnName(dataframe.schema)
@@ -78,12 +101,21 @@ object DBSCAN {
       if (useSpheroid) ST_DistanceSpheroid else ST_Distance
 
     val hasIdColumn = dataframe.columns.contains("id")
-    val idDataframe = if (hasIdColumn) {
-      dataframe
-        .withColumnRenamed("id", ID_COLUMN)
-        .withColumn("id", sha2(to_json(struct("*")), 256))
-    } else {
-      dataframe.withColumn("id", sha2(to_json(struct("*")), 256))
+    val originalDataframe =
+      if (hasIdColumn) dataframe.withColumnRenamed("id", ID_COLUMN) else dataframe
+    // The hash distinguishes coincident observations even when their identifying columns are
+    // absent from the SELECT list. Discard unused payload only after computing that hash.
+    val hashed = originalDataframe.withColumn("id", SpatialRowHash(originalDataframe.schema))
+    val retained = requiredOutput.map(_.map {
+      case "id" if hasIdColumn => ID_COLUMN
+      case name => name
+    } :+ "id")
+    def quoted(name: String): String = s"`${name.replace("`", "``")}`"
+    val idDataframe = retained.fold(hashed) { names =>
+      hashed.select((names :+ geometryCol).distinct.map(name => col(quoted(name))): _*)
+    }
+    val leftContents = retained.fold(struct("left.*")) { names =>
+      struct(names.map(name => col(s"left.${quoted(name)}")): _*)
     }
 
     val isCorePointsDF = idDataframe
@@ -93,7 +125,7 @@ object DBSCAN {
         distanceFunction(col(s"left.$geometryCol"), col(s"right.$geometryCol")) <= epsilon)
       .groupBy(col(s"left.id"))
       .agg(
-        first(struct("left.*")).alias("leftContents"),
+        first(leftContents).alias("leftContents"),
         count(col(s"right.id")).alias("neighbors_count"),
         collect_list(col(s"right.id")).alias("neighbors"))
       .withColumn(isCoreColumnName, col("neighbors_count") >= lit(minPts))
@@ -109,9 +141,22 @@ object DBSCAN {
       .join(corePointsDF.alias("right"), col("left.dst") === col(s"right.id"))
       .select(col("left.src"), col(s"right.id").alias("dst"))
 
-    val connectedComponentsDF = GraphFrame(corePointsDF, coreEdgesDf).connectedComponents
+    // GraphFrames only needs the IDs. Give it only those, so that the components it returns hold
+    // no second copy of the columns and neighbors of the core points, which are in the checkpoint
+    // above, then restore those columns in their original order.
+    // GraphFrames returns the components cached, and also caches an index of the vertices. Keep
+    // the components in the checkpoint directory instead, as the core points, and remove both
+    // from the cache, so that DBSCAN leaves nothing cached. Both read the core points.
+    val components = GraphFrame(corePointsDF.select("id"), coreEdgesDf).connectedComponents
       .setUseLabelsAsComponents(false)
       .run
+      .checkpoint()
+    CachedQueries.uncacheQueriesReading(isCorePointsDF)
+    val connectedComponentsDF = corePointsDF
+      .join(components, Seq("id"))
+      .select(
+        (corePointsDF.columns.map(name => col(s"`${name.replace("`", "``")}`")) :+
+          col("component")): _*)
 
     val borderComponentsDF = borderPointsDF
       .select(struct("*").alias("leftContent"), explode(col("neighbors")).alias("neighbor"))
@@ -124,7 +169,10 @@ object DBSCAN {
 
     val clusteredPointsDf = borderComponentsDF.union(connectedComponentsDF)
 
-    val outliersDf = idDataframe
+    val outputWithId = retained.fold(idDataframe) { names =>
+      idDataframe.select(names.map(name => col(quoted(name))): _*)
+    }
+    val outliersDf = outputWithId
       .join(clusteredPointsDf, Seq("id"), "left_anti")
       .withColumn(isCoreColumnName, lit(false))
       .withColumn("component", lit(-1))
@@ -154,7 +202,8 @@ object DBSCAN {
     require(minPts > 0, "minPts must be greater than 0")
     require(geo_df.columns.contains(geometry), "geometry column not found in dataframe")
     require(
-      geo_df.schema.fields(geo_df.schema.fieldIndex(geometry)).dataType == GeometryUDT,
+      SpatialTypeSupport.isGeometry(
+        geo_df.schema.fields(geo_df.schema.fieldIndex(geometry)).dataType),
       "geometry column must be of type GeometryType")
   }
 }

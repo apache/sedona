@@ -114,6 +114,11 @@ class SpatialTemporalFilterPushDownForStacScan(sparkSession: SparkSession)
   private def isStacScanRelation(lr: DataSourceV2ScanRelation): Boolean =
     lr.scan.isInstanceOf[StacScan]
 
+  // A STAC service and the extent of a collection are compared with a box on the plane, where
+  // the edges of a geography are not, and a search of the client takes no pushed filter with
+  // its own. Spark applies a predicate on the geography of the geometry of an item.
+  override protected def pushesGeographyOfGeometry: Boolean = false
+
   def translateToTemporalFilters(predicates: Seq[Expression]): Seq[TemporalFilter] = {
     val pushableColumn = PushableColumn(nestedPredicatePushdownEnabled = true)
     predicates.flatMap { predicate =>

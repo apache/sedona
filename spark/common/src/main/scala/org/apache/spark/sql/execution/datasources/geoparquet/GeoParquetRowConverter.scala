@@ -23,14 +23,16 @@ import org.apache.parquet.io.api.{Binary, Converter, GroupConverter, PrimitiveCo
 import org.apache.parquet.schema.LogicalTypeAnnotation.{TimeUnit, TimestampLogicalTypeAnnotation}
 import org.apache.parquet.schema.OriginalType.LIST
 import org.apache.parquet.schema.PrimitiveType.PrimitiveTypeName._
-import org.apache.parquet.schema.{GroupType, OriginalType, Type}
+import org.apache.parquet.schema.{GroupType, MessageType, OriginalType, Type}
 import org.apache.spark.internal.Logging
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions._
 import org.apache.spark.sql.catalyst.util.{ArrayBasedMapData, CaseInsensitiveMap, DateTimeUtils, GenericArrayData}
 import org.apache.spark.sql.execution.datasources.geoparquet.internal._
 
-import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.sedona.sql.utils.GeographySerializer
+import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
 import org.apache.spark.unsafe.types.UTF8String
 import org.datasyslab.jts.io.WKBReader
@@ -112,7 +114,8 @@ private[geoparquet] class GeoParquetRowConverter(
 
   assert(
     !catalystType.existsRecursively(t =>
-      !t.isInstanceOf[GeometryUDT] && t.isInstanceOf[UserDefinedType[_]]),
+      !t.isInstanceOf[GeometryUDT] && !t.isInstanceOf[GeographyUDT] &&
+        t.isInstanceOf[UserDefinedType[_]]),
     s"""User-defined types in Catalyst schema should have already been expanded:
        |${catalystType.prettyJson}
      """.stripMargin)
@@ -168,8 +171,23 @@ private[geoparquet] class GeoParquetRowConverter(
     parquetType.getFields.asScala.map { parquetField =>
       val fieldIndex = catalystFieldNameToIndex(parquetField.getName)
       val catalystField = catalystType(fieldIndex)
+      // The GeoParquet metadata of a file names its geometry columns, which are columns of the
+      // file and none of the fields within them. Such a column holds WKB, which is not what a
+      // binary column of Sedona's own geography type holds.
+      if (parquetType.isInstanceOf[MessageType] &&
+        SpatialTypeSupport.isGeography(catalystField.dataType) &&
+        ParquetGeospatialTypes.describe(parquetField).isEmpty &&
+        schemaConverter.isGeometryColumn(parquetField)) {
+        throw new GeoParquetColumnMismatchException(
+          s"Column '${parquetField.getName}' is a geometry column in the GeoParquet metadata " +
+            "of its file and cannot be read as a geography")
+      }
       // Converted field value should be set to the `fieldIndex`-th cell of `currentRow`
-      newConverter(parquetField, catalystField.dataType, new RowUpdater(currentRow, fieldIndex))
+      newConverter(
+        parquetField,
+        catalystField.dataType,
+        new RowUpdater(currentRow, fieldIndex),
+        column = parquetType.isInstanceOf[MessageType])
     }.toArray
   }
 
@@ -208,21 +226,50 @@ private[geoparquet] class GeoParquetRowConverter(
   private def newConverter(
       parquetType: Type,
       catalystType: DataType,
-      updater: ParentContainerUpdater): Converter with HasParentContainerUpdater = {
+      updater: ParentContainerUpdater,
+      column: Boolean = false): Converter with HasParentContainerUpdater = {
 
     catalystType match {
       case BooleanType | IntegerType | LongType | FloatType | DoubleType | BinaryType =>
         new ParquetPrimitiveConverter(updater)
 
-      case GeometryUDT =>
+      case dt if SpatialTypeSupport.isGeometry(dt) =>
+        // A geometry is computed on a plane, which the values of a GEOGRAPHY column are not for
+        if (ParquetGeospatialTypes.describe(parquetType).exists(_.isGeography)) {
+          throw new GeoParquetColumnMismatchException(
+            s"Column '${parquetType.getName}' is a Parquet GEOGRAPHY column and cannot be " +
+              "read as a geometry")
+        }
         // Compute SRID once per column converter, not per row
-        val srid = schemaConverter.getSrid(parquetType.getName)
+        val srid = schemaConverter.geometrySrid(
+          parquetType,
+          native = SpatialTypeSupport.isNativeGeometry(catalystType),
+          column = column)
+        val targetSrid = SpatialTypeSupport.geometrySrid(catalystType)
+        // A file states no CRS for a column that it has no geometry in, which fits any SRID.
+        // The check for such a column therefore waits for a geometry.
+        val waitsForGeometry = srid == 0 && parquetType.isPrimitive && targetSrid.exists(_ != 0)
+        if (!waitsForGeometry) {
+          targetSrid.foreach(GeoParquetNativeCrs.requireSrid(parquetType.getName, _, srid))
+        }
         if (parquetType.isPrimitive) {
           new ParquetPrimitiveConverter(updater) {
             override def addBinary(value: Binary): Unit = {
-              val geom = WKBReader.forDeclaredDimensions().read(value.getBytes)
-              geom.setSRID(srid)
-              this.updater.set(GeometryUDT.serialize(geom))
+              if (waitsForGeometry) {
+                GeoParquetNativeCrs.requireSrid(parquetType.getName, targetSrid.get, srid)
+              }
+              val wkb = value.getBytes
+              // A native geometry value takes the stored WKB as it is. A JTS geometry in
+              // between would lose the Z and M dimensions that an empty multi-geometry or
+              // collection declares. Spark does not take all WKB as it is: a line of one
+              // point, for example, is read into a JTS geometry, which completes it.
+              val geometry =
+                SpatialTypeSupport.nativeGeometryFromWkb(wkb, srid, catalystType).getOrElse {
+                  val geom = WKBReader.forDeclaredDimensions().read(wkb)
+                  geom.setSRID(srid)
+                  SpatialTypeSupport.serializeGeometry(geom, catalystType)
+                }
+              this.updater.set(geometry)
             }
           }
         } else {
@@ -235,7 +282,7 @@ private[geoparquet] class GeoParquetRowConverter(
                 val byteArray = currentArray.map(_.asInstanceOf[Byte]).toArray
                 val geom = WKBReader.forDeclaredDimensions().read(byteArray)
                 geom.setSRID(srid)
-                this.updater.set(GeometryUDT.serialize(geom))
+                this.updater.set(SpatialTypeSupport.serializeGeometry(geom, catalystType))
               }
             }
           } else {
@@ -243,6 +290,64 @@ private[geoparquet] class GeoParquetRowConverter(
               s"Parquet type for geometry column is $parquetType. This parquet file could be written by " +
                 "Apache Sedona <= 1.3.1-incubating. Please use option(\"legacyMode\", \"true\") to read this file.")
           }
+        }
+
+      case dt if SpatialTypeSupport.isGeography(dt) =>
+        val name = parquetType.getName
+        ParquetGeospatialTypes.describe(parquetType) match {
+          case Some(described) if described.isGeography =>
+            // Compute SRID once per column converter, not per row
+            val srid = schemaConverter.geographySrid(
+              parquetType,
+              native = SpatialTypeSupport.isNativeGeography(catalystType),
+              column = column)
+            // A file states a CRS for a column that it has no geography in, which fits any
+            // SRID. The check therefore waits for a geography.
+            val targetSrid = SpatialTypeSupport.geographySrid(catalystType).getOrElse(srid)
+            new ParquetPrimitiveConverter(updater) {
+              // The value takes the stored WKB as it is, without a JTS or S2 object in between
+              override def addBinary(value: Binary): Unit = {
+                if (targetSrid != srid) {
+                  GeoParquetNativeCrs.requireColumnSrid(name, targetSrid, srid)
+                }
+                this.updater.set(
+                  SpatialTypeSupport.geographyFromWkb(value.getBytes, srid, catalystType))
+              }
+            }
+          case Some(_) =>
+            throw new GeoParquetColumnMismatchException(
+              s"Column '$name' is a Parquet GEOMETRY column and cannot be read as a geography")
+          case None if catalystType.isInstanceOf[GeographyUDT] =>
+            // A column that Sedona wrote from its own geography type, as that type is
+            // serialized
+            new ParquetPrimitiveConverter(updater)
+          case None =>
+            // A binary column, which holds geographies if Sedona wrote it from its own
+            // geography type. A file does not state that in a way that could be checked here,
+            // so the SRID that each value begins with is what shows a column of something else,
+            // or of a Sedona release that stored a geography in another way.
+            val targetSrid = SpatialTypeSupport.geographySrid(catalystType)
+            new ParquetPrimitiveConverter(updater) {
+              override def addBinary(value: Binary): Unit = {
+                val (wkb, stored) = GeographySerializer.wkbAndSrid(value.getBytes)
+                // A geography without an SRID is in OGC:CRS84 for the native geography type,
+                // as a write of it to a GEOGRAPHY column states
+                val srid = GeoParquetNativeCrs.geographySrid(stored)
+                val expected = targetSrid match {
+                  case Some(target) if target != srid =>
+                    Some(s"The column is read with SRID $target")
+                  case None if !SpatialTypeSupport.supportsGeographySrid(srid) =>
+                    Some("Spark's native geography type does not take that SRID")
+                  case _ => None
+                }
+                expected.foreach { reason =>
+                  throw new GeoParquetColumnMismatchException(
+                    s"Column '$name' is stored as binary, which is read as values of Sedona's " +
+                      s"own geography type. A value of it states SRID $stored. $reason")
+                }
+                this.updater.set(SpatialTypeSupport.geographyFromWkb(wkb, srid, catalystType))
+              }
+            }
         }
 
       case ByteType =>
@@ -347,7 +452,8 @@ private[geoparquet] class GeoParquetRowConverter(
       // elements where the element type is the type of the field.
       case t: ArrayType if parquetType.getOriginalType != LIST =>
         if (parquetType.isPrimitive) {
-          new RepeatedPrimitiveConverter(parquetType, t.elementType, updater)
+          // The values of a repeated column are still those of a column of the file
+          new RepeatedPrimitiveConverter(parquetType, t.elementType, updater, column)
         } else {
           new RepeatedGroupConverter(parquetType, t.elementType, updater)
         }
@@ -589,9 +695,16 @@ private[geoparquet] class GeoParquetRowConverter(
       // Here we try to convert field `list` into a Catalyst type to see whether the converted type
       // matches the Catalyst array element type. If it doesn't match, then it's case 1; otherwise,
       // it's case 2.
-      val guessedElementType = schemaConverter.convertFieldWithGeo(repeatedType)
+      //
+      // The layout is a matter of how the columns are stored, so both sides of the comparison
+      // take a geometry or geography column as the binary column that it is stored in. What
+      // such a column states, its CRS or its edges, is for the converter of the element to
+      // check against the type that the reader asks for, which may be binary.
+      val guessedElementType = schemaConverter.convertFieldWithGeo(repeatedType, asStored = true)
 
-      if (DataType.equalsIgnoreCompatibleNullability(guessedElementType, elementType)) {
+      if (DataType.equalsIgnoreCompatibleNullability(
+          guessedElementType,
+          GeoParquetSchemaConverter.physicalType(elementType))) {
         // If the repeated field corresponds to the element type, creates a new converter using the
         // type of the repeated field.
         newConverter(
@@ -732,7 +845,8 @@ private[geoparquet] class GeoParquetRowConverter(
   private final class RepeatedPrimitiveConverter(
       parquetType: Type,
       catalystType: DataType,
-      parentUpdater: ParentContainerUpdater)
+      parentUpdater: ParentContainerUpdater,
+      column: Boolean)
       extends PrimitiveConverter
       with RepeatedConverter
       with HasParentContainerUpdater {
@@ -740,7 +854,7 @@ private[geoparquet] class GeoParquetRowConverter(
     val updater: ParentContainerUpdater = newArrayUpdater(parentUpdater)
 
     private[this] val elementConverter: PrimitiveConverter =
-      newConverter(parquetType, catalystType, updater).asPrimitiveConverter()
+      newConverter(parquetType, catalystType, updater, column).asPrimitiveConverter()
 
     override def addBoolean(value: Boolean): Unit = elementConverter.addBoolean(value)
     override def addInt(value: Int): Unit = elementConverter.addInt(value)

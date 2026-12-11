@@ -25,6 +25,18 @@ stats 模块构建在 core 模块之上，提供了一组可用于
 对这些 dataframe 进行空间分析的函数。stats 模块设计上配合 core 模块以及
 viz 模块共同使用，从而提供一套完整的地理空间分析工具。
 
+## Spark Connect
+
+本页的 Python 函数也可以在 Spark Connect 上运行。
+
+- Spark Connect 服务器需要同一版本的 Sedona jar，以及设置
+  `spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions`。
+- DBSCAN 和局部离群因子需要服务器上的 checkpoint 目录。在 Spark 4.0 及以上版本中，请在服务器上设置
+  `spark.checkpoint.dir`。在 Spark 3.5 中，启动服务器的应用程序必须设置 checkpoint 目录。
+- 在 Spark Connect 上，返回 DataFrame 的函数会在该 DataFrame 上执行 action（例如 `collect` 或
+  `count`）时才进行计算。每次执行 action 都会重新计算。
+- 参数错误（例如 `epsilon` 为负数）也会在执行 action 时出现，而不是在调用函数时出现。
+
 ## 使用 DBSCAN
 
 DBSCAN 函数在 scala/java 中位于 `org.apache.sedona.stats.clustering.DBSCAN.dbscan`，在 python 中位于 `sedona.stats.clustering.dbscan.dbscan`。
@@ -53,20 +65,22 @@ dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一
 LOF 函数在 scala/java 中位于 `org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor`，在 python 中位于 `sedona.stats.outlier_detection.local_outlier_factor.local_outlier_factor`。
 
 该函数为 dataframe 的每一条记录新增一列，记录其局部离群因子。
-dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
 必须显式提供列名。
+
+几何对象按平面距离排序和度量，单位与坐标相同。地理对象按球面距离排序和度量，单位为米。
+地理对象的最近邻通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。
 
 ### 参数
 
 括号中的名字是 python 中的变量名
 
-- dataframe —— 包含点几何对象的 dataframe
+- dataframe —— 包含点几何对象或地理对象的 dataframe
 - k —— 计算 LOF 时考虑的最近邻居的数量
-- geometry —— 几何列的列名
+- geometry —— 几何列或地理列的列名
 - handleTies (handle_ties) —— 是否在 k 距离计算中处理并列情形。默认为 false
-- useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false
 
 输出是输入 DataFrame，每一行新增了 lof 值。
 

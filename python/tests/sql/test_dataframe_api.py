@@ -24,11 +24,12 @@ import pytest
 from pyspark.sql import Row
 from pyspark.sql import functions as f
 from shapely.geometry.base import BaseGeometry
-from tests.test_base import TestBase
+from tests.test_base import TestBase, spatial_values_to_shapely
 
 from sedona.spark.core.geom.box2d import Box2D
 from sedona.spark.core.geom.box3d import Box3D
 from sedona.spark.core.geom.geography import Geography
+from sedona.spark.sql.types import USES_NATIVE_SPATIAL_TYPES, to_shapely
 from sedona.spark.sql import st_aggregates as sta
 from sedona.spark.sql import st_constructors as stc
 from sedona.spark.sql import st_functions as stf
@@ -1046,7 +1047,7 @@ test_configurations = [
         ("line", 10.0),
         "4D_line",
         "ST_AsText(ST_ReducePrecision(geom, 2))",
-        "LINESTRING ZM(-1.38 1 -0.2950504181870827 1, -2.77 2 -0.5901008363741653 2, -4.15 3 -0.8851512545612479 3, 1.38 -1 0.2950504181870827 -1)",
+        "LINESTRING ZM(-1.38 1 -0.29505041818708266 1, -2.77 2 -0.5901008363741653 2, -4.15 3 -0.8851512545612479 3, 1.38 -1 0.29505041818708266 -1)",
     ),
     (
         stf.ST_Rotate,
@@ -1948,6 +1949,13 @@ class TestDataFrameAPI(TestBase):
     ):
         args = [arg() if isinstance(arg, Callable) else arg for arg in args]
 
+        if USES_NATIVE_SPATIAL_TYPES and func is stc.ST_MakeEnvelope and len(args) == 5:
+            with pytest.raises(Exception, match="ST_INVALID_SRID_VALUE.*1111"):
+                base_df.select(func(*args).alias("geom")).collect()
+            args[-1] = f.lit(4326)
+            if post_process == "ST_SRID(geom)":
+                expected_result = 4326
+
         if len(args) == 1:
             df = base_df.select(func(args[0]).alias("geom"))
         else:
@@ -1956,13 +1964,13 @@ class TestDataFrameAPI(TestBase):
         if post_process:
             df = df.selectExpr(f"{post_process} AS geom")
 
-        actual_result = df.collect()[0][0]
+        actual_result = spatial_values_to_shapely(df.collect()[0][0])
 
         if isinstance(actual_result, BaseGeometry):
             self.assert_geometry_almost_equal(expected_result, actual_result)
             return
         elif isinstance(actual_result, Geography):
-            # self.assert_geometry_almost_equal(expected_result, actual_result.geometry)
+            self.assert_geometry_almost_equal(expected_result, actual_result.geometry)
             return
         elif isinstance(actual_result, (bytes, bytearray)):
             actual_result = actual_result.hex()
@@ -2004,6 +2012,33 @@ class TestDataFrameAPI(TestBase):
         for future in futures:
             future.result()
 
+    @pytest.mark.skipif(
+        os.getenv("SPARK_REMOTE") is not None,
+        reason="Spark Connect has no py4j JVM view",
+    )
+    def test_wrappers_on_a_jvm_view_without_sedona_imports(self):
+        # A session that registered Sedona only through spark.sql.extensions never ran the
+        # Python SedonaContext.create, which adds Sedona's imports to the JVM view.
+        from pyspark import SparkContext
+
+        square = stc.ST_GeomFromWKT(f.lit("POLYGON ((0 0, 1 0, 1 1, 0 1, 0 0))"))
+        x, y = f.lit(0.5), f.lit(0.5)
+        jvm = SparkContext._jvm
+        SparkContext._jvm = SparkContext._gateway.new_jvm_view()
+        try:
+            point = stc.ST_Point(x, y)
+            area = stf.ST_Area(square)
+            intersects = stp.ST_Intersects(square, square)
+            envelope = sta.ST_Envelope_Aggr(square)
+        finally:
+            SparkContext._jvm = jvm
+        # ST_AsText: on Spark 4.2 a geometry comes back as Spark's own type, without .wkt.
+        row = self.spark.range(1).select(stf.ST_AsText(point), area, intersects).head()
+        assert row[0] == "POINT (0.5 0.5)"
+        assert row[1] == 1.0
+        assert row[2] is True
+        assert self.spark.range(1).select(stf.ST_Area(envelope)).head()[0] == 1.0
+
     def test_st_h3_to_point(self):
         cell = 617700169958293503
         df = self.spark.createDataFrame([(cell,), (None,)], "cell long")
@@ -2012,7 +2047,7 @@ class TestDataFrameAPI(TestBase):
             stf.ST_H3ToPoint(f.col("cell")),
             stf.ST_H3ToPoint(cell),
         ).collect()
-        for point in rows[0]:
+        for point in map(to_shapely, rows[0]):
             assert point.geom_type == "Point"
             assert abs(point.x + 122.41845932318309) < 1e-10
             assert abs(point.y - 37.776702349435695) < 1e-10
@@ -2124,7 +2159,7 @@ class TestDataFrameAPI(TestBase):
         )
 
         actual = {
-            row.kind: row.edges
+            row.kind: to_shapely(row.edges)
             for row in rows.select(
                 "kind",
                 f.expr(
@@ -2187,8 +2222,19 @@ class TestDataFrameAPI(TestBase):
         )
 
         df.withColumn(
-            "localOutlierFactor", ST_LocalOutlierFactor("geometry", 2, False)
+            "localOutlierFactor", ST_LocalOutlierFactor("geometry", 2)
         ).collect()
+
+    @pytest.mark.skipif(
+        os.getenv("SPARK_REMOTE") is not None and pyspark.__version__ < "4.0.0",
+        reason="LOF requires checkpoint directory which is not available in Spark Connect mode before Spark 4.0.0",
+    )
+    def test_lof_geography(self):
+        df = self.spark.createDataFrame([{"id": 1, "x": 2, "y": 3}]).withColumn(
+            "geog", f.expr("ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))")
+        )
+
+        df.withColumn("localOutlierFactor", ST_LocalOutlierFactor("geog", 2)).collect()
 
     def test_expand_address_df_api(self):
         input_df = (

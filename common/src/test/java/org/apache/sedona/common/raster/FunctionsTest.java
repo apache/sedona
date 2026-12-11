@@ -21,7 +21,9 @@ package org.apache.sedona.common.raster;
 import static org.junit.Assert.*;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import org.apache.sedona.common.Constructors;
@@ -261,6 +263,31 @@ public class FunctionsTest extends RasterTestBase {
     // lies on the right edge (123 + 5 * 8), while the y stays on the top row.
     assertEquals(163, actual.x, 1e-9);
     assertEquals(-230, actual.y, 1e-9);
+  }
+
+  @Test
+  public void testValueAtAPointOnARasterWhoseCrsHasNoEpsgCode() throws Exception {
+    // The SRID of this raster is 0, and the raster has a CRS: a point is moved into it. A point
+    // without an SRID is in EPSG:4326, as it is for a raster in an EPSG CRS.
+    GridCoverage2D grid = numberedGridWithoutACrs();
+    GridCoverage2D raster = RasterEditors.setCrs(grid, CRS_WITHOUT_EPSG_CODE);
+    String[] wkts = {
+      "POINT (-95.995 39.004)", "POINT (-95.9999 39.0001)", "POINT (-95.989 39.0085)"
+    };
+    for (int srid : new int[] {4326, 0}) {
+      List<Geometry> points = new ArrayList<>();
+      List<Double> expected = new ArrayList<>();
+      for (String wkt : wkts) {
+        Geometry point = Constructors.geomFromWKT(wkt, srid);
+        Double value = PixelFunctions.value(grid, movedByHand(point, raster), 1);
+        assertNotNull(wkt, value);
+        assertEquals(wkt + " with the SRID " + srid, value, PixelFunctions.value(raster, point, 1));
+        points.add(point);
+        expected.add(value);
+      }
+      assertEquals(wkts.length, new HashSet<>(expected).size());
+      assertEquals(expected, PixelFunctions.values(raster, points, 1));
+    }
   }
 
   @Test

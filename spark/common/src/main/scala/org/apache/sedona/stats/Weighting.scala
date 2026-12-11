@@ -74,7 +74,34 @@ object Weighting {
       geometry: String = null,
       useSpheroid: Boolean = false,
       savedAttributes: Seq[String] = null,
-      resultName: String = "weights"): DataFrame = {
+      resultName: String = "weights"): DataFrame =
+    addDistanceBandColumn(
+      dataframe,
+      threshold,
+      binary,
+      alpha,
+      includeZeroDistanceNeighbors,
+      includeSelf,
+      selfWeight,
+      geometry,
+      useSpheroid,
+      savedAttributes,
+      resultName,
+      None)
+
+  private[apache] def addDistanceBandColumn(
+      dataframe: DataFrame,
+      threshold: Double,
+      binary: Boolean,
+      alpha: Double,
+      includeZeroDistanceNeighbors: Boolean,
+      includeSelf: Boolean,
+      selfWeight: Double,
+      geometry: String,
+      useSpheroid: Boolean,
+      savedAttributes: Seq[String],
+      resultName: String,
+      requiredOutput: Option[Seq[String]]): DataFrame = {
 
     require(threshold >= 0, "Threshold must be greater than or equal to 0")
     require(alpha < 0, "Alpha must be less than 0")
@@ -107,7 +134,16 @@ object Weighting {
         col(s"r.$geometryColumn")) > 0
     }
 
-    val formattedDataFrame = dataframe.withColumn(ID_COLUMN, sha2(to_json(struct("*")), 256))
+    // Compute identity from the full input before narrowing either side of the spatial join.
+    val hashed = dataframe.withColumn(ID_COLUMN, SpatialRowHash(dataframe.schema))
+    def named(name: String): Column = col(s"`${name.replace("`", "``")}`")
+    val formattedDataFrame = requiredOutput.fold(hashed) { output =>
+      val attributes = Option(savedAttributesWithGeom).getOrElse(dataframe.columns.toSeq)
+      val needed = output ++ attributes :+ ID_COLUMN
+      val resolver = dataframe.sparkSession.sessionState.conf.resolver
+      hashed.select(
+        hashed.columns.filter(name => needed.exists(resolver(name, _))).map(named): _*)
+    }
 
     val spatiallyJoined = formattedDataFrame
       .alias("l")
@@ -141,7 +177,7 @@ object Weighting {
               .alias("value")
           else lit(1.0).alias("value")).alias("weight"))
 
-    mapped
+    val result = mapped
       .groupBy(ID_COLUMN)
       .agg(
         first("left_contents").alias("left_contents"),
@@ -160,6 +196,7 @@ object Weighting {
       .select("left_contents.*", resultName)
       .drop(ID_COLUMN)
       .withColumn(resultName, filter(col(resultName), _(f"neighbor")(geometryColumn).isNotNull))
+    requiredOutput.fold(result)(output => result.select((output :+ resultName).map(named): _*))
   }
 
   /**

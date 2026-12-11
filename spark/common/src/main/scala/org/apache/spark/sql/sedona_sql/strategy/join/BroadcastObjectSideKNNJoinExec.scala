@@ -18,7 +18,7 @@
  */
 package org.apache.spark.sql.sedona_sql.strategy.join
 
-import org.apache.sedona.core.enums.{DistanceMetric, IndexType}
+import org.apache.sedona.core.enums.IndexType
 import org.apache.sedona.core.spatialOperator.JoinQuery.JoinParams
 import org.apache.sedona.core.spatialOperator.SpatialPredicate
 import org.apache.sedona.core.spatialRDD.SpatialRDD
@@ -41,9 +41,9 @@ case class BroadcastObjectSideKNNJoinExec(
     k: Expression,
     useApproximate: Boolean,
     spatialPredicate: SpatialPredicate,
-    isGeography: Boolean,
     condition: Expression,
-    extraCondition: Option[Expression] = None)
+    extraCondition: Option[Expression] = None,
+    includeTieBreakers: Option[Boolean] = None)
     extends SedonaBinaryExecNode
     with TraitKNNJoinQueryExec
     with Logging {
@@ -137,11 +137,7 @@ case class BroadcastObjectSideKNNJoinExec(
     // Please update this function when new join strategies are added
     // Number of neighbors to find
     val kValue: Int = this.k.eval().asInstanceOf[Int]
-    // Metric to use in the join to calculate the distance, only Euclidean and Spheroid are supported
-    val distanceMetric = if (isGeography) DistanceMetric.HAVERSINE else DistanceMetric.EUCLIDEAN
-    val joinParams =
-      new JoinParams(true, null, IndexType.RTREE, null, kValue, distanceMetric)
-    joinParams
+    new JoinParams(true, null, IndexType.RTREE, null, kValue)
   }
 
   /**
