@@ -32,6 +32,7 @@ import org.apache.sedona.common.raster.MapAlgebra;
 import org.apache.sedona.common.raster.RasterAccessors;
 import org.apache.sedona.common.raster.RasterConstructors;
 import org.apache.sedona.common.raster.RasterEditors;
+import org.apache.sedona.common.raster.serde.CRSSerializer;
 import org.apache.sedona.common.raster.serde.Serde;
 import org.geotools.api.coverage.SampleDimensionType;
 import org.geotools.api.referencing.FactoryException;
@@ -98,6 +99,41 @@ public class RasterUtilsTest {
     Assert.assertTrue(hasCRS(local));
     Assert.assertTrue(hasCRS(Serde.deserialize(Serde.serialize(local))));
     Assert.assertNotEquals("0", RasterAccessors.crs(local, "wkt1"));
+  }
+
+  @Test
+  public void testHasCRSWhereTheRasterWasNotWritten() throws Exception {
+    // The serializer keeps the CRS object it wrote, so a raster read back by the JVM that wrote
+    // it has that object. Any other JVM reads the WKT, in which the wildcard flag of GeoTools is
+    // not written. An empty cache of the serializer is that other JVM.
+    GridCoverage2D without = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 10, 1);
+    byte[] stored = Serde.serialize(without);
+    CRSSerializer.invalidateCache();
+    GridCoverage2D read = Serde.deserialize(stored);
+    Assert.assertFalse(hasCRS(read));
+    assertEquals(0, RasterAccessors.srid(read));
+    assertEquals("0", RasterAccessors.crs(read, "wkt1"));
+    // and it stays without one where it is stored and read again
+    byte[] storedAgain = Serde.serialize(read);
+    CRSSerializer.invalidateCache();
+    Assert.assertFalse(hasCRS(Serde.deserialize(storedAgain)));
+
+    // The definition a raster without a CRS is stored with is no CRS wherever it comes from
+    String definition =
+        RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 10, 1)
+            .getCoordinateReferenceSystem()
+            .toWKT();
+    Assert.assertFalse(hasCRS(RasterEditors.setCrs(without, definition)));
+
+    // A local CRS is a CRS there as well
+    GridCoverage2D local =
+        RasterEditors.setCrs(
+            without,
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+                + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+    byte[] storedLocal = Serde.serialize(local);
+    CRSSerializer.invalidateCache();
+    Assert.assertTrue(hasCRS(Serde.deserialize(storedLocal)));
   }
 
   private static boolean hasCRS(GridCoverage2D raster) {

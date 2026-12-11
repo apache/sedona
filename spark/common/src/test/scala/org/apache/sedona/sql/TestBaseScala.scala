@@ -192,8 +192,11 @@ trait TestBaseScala extends FunSpec with BeforeAndAfterAll {
     "ST_PolygonFromEnvelope(cast(_c0 as Decimal(24,20)),cast(_c1 as Decimal(24,20)), cast(_c2 as Decimal(24,20)), cast(_c3 as Decimal(24,20))) as polygonshape")
   lazy val buildRasterDf =
     loadGeoTiff(rasterDataLocation).selectExpr("RS_FromGeoTiff(content) as raster")
+  // The buildings are in longitude and latitude, and say so: a raster predicate does not take a
+  // geometry without an SRID to be in WGS84.
   lazy val buildBuildingsDf =
-    loadCsvWithHeader(buildingDataLocation).selectExpr("ST_GeomFromWKT(geometry) as building")
+    loadCsvWithHeader(buildingDataLocation).selectExpr(
+      "ST_GeomFromWKT(geometry, 4326) as building")
   lazy val buildSmallRasterDf =
     loadGeoTiff(smallRasterDataLocation).selectExpr("RS_FromGeoTiff(content) as raster")
 

@@ -30,6 +30,7 @@ import org.apache.sedona.common.S2Geography.WkbS2Shape;
 import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.apache.sedona.common.utils.GeomUtils;
+import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.ReferenceIdentifier;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -71,7 +72,89 @@ public class RasterPredicates {
    * @return true if the raster intersects the query window
    */
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
-    return intersects(footprintOf(raster), raster.getCoordinateReferenceSystem(), geometry);
+    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
+    if (neitherHasACRS(rasterCRS, geometry)) {
+      return footprintOf(raster).intersects(geometry);
+    }
+    return intersects(footprintOf(raster), rasterCRS, geometry);
+  }
+
+  /**
+   * Whether a raster and a geometry are compared as they are, because neither has a CRS. A missing
+   * CRS equals a missing CRS, and it is not read as WGS84: a value without a CRS is not compared
+   * with a value that has one. A geometry has a CRS when it has an SRID. A raster has one unless
+   * {@link RasterUtils#hasCRS} says otherwise, so a raster in a CRS without an EPSG code has one,
+   * although its SRID is 0.
+   *
+   * <p>A local CRS is a CRS, and nothing can be transformed into it or out of it, so a raster in
+   * one is not compared with a geometry at all: no SRID says that a geometry is in that CRS.
+   *
+   * <p>This is the rule of RS_Intersects, RS_Contains and RS_Within, and it is checked where they
+   * are called. The functions that rasterize a geometry do not come through here.
+   *
+   * @return true if neither has a CRS, false if both have one
+   * @throws IllegalArgumentException if only one of the two has a CRS, or the raster is in a local
+   *     CRS
+   */
+  private static boolean neitherHasACRS(CoordinateReferenceSystem rasterCRS, Geometry geometry) {
+    boolean rasterHasOne = RasterUtils.hasCRS(rasterCRS);
+    boolean geometryHasOne = geometry.getSRID() > 0;
+    if (rasterHasOne && !geometryHasOne) {
+      throw new IllegalArgumentException(
+          "The raster has a CRS and the geometry has none (its SRID is 0), so the two cannot be "
+              + "compared. Set the SRID of the geometry with ST_SetSRID. To compare the "
+              + "coordinates as they are, remove the CRS of the raster with RS_SetCRS(raster, '0').");
+    }
+    if (!rasterHasOne && geometryHasOne) {
+      throw new IllegalArgumentException(
+          "The geometry is in EPSG:"
+              + geometry.getSRID()
+              + " and the raster has no CRS, so the two cannot be compared. Set the CRS of the "
+              + "raster with RS_SetSRID or RS_SetCRS. To compare the coordinates as they are, "
+              + "remove the SRID of the geometry with ST_SetSRID(geom, 0).");
+    }
+    if (RasterUtils.isLocalCRS(rasterCRS)) {
+      throw new IllegalArgumentException(
+          "The raster is in a local CRS, which nothing can be transformed into or out of, so it "
+              + "cannot be compared with a geometry in EPSG:"
+              + geometry.getSRID()
+              + ". To compare the coordinates as they are, remove the CRS of the raster with "
+              + "RS_SetCRS(raster, '0') and the SRID of the geometry with ST_SetSRID(geom, 0).");
+    }
+    return !rasterHasOne;
+  }
+
+  /**
+   * {@link #neitherHasACRS} for two rasters. Two rasters in the same CRS are compared as they are,
+   * which is the one way to compare a raster in a local CRS.
+   *
+   * @throws IllegalArgumentException if only one of the two has a CRS, or one is in a local CRS and
+   *     the other in another CRS
+   */
+  private static void checkCRSOf(GridCoverage2D left, GridCoverage2D right) {
+    CoordinateReferenceSystem leftCRS = left.getCoordinateReferenceSystem();
+    CoordinateReferenceSystem rightCRS = right.getCoordinateReferenceSystem();
+    boolean leftHasOne = RasterUtils.hasCRS(leftCRS);
+    boolean rightHasOne = RasterUtils.hasCRS(rightCRS);
+    if (leftHasOne != rightHasOne) {
+      throw new IllegalArgumentException(
+          "One raster has a CRS and the other has none, so the two cannot be compared. Set the "
+              + "CRS of the raster without one with RS_SetSRID or RS_SetCRS. To compare the "
+              + "coordinates as they are, remove the CRS of the other with RS_SetCRS(raster, '0').");
+    }
+    boolean leftIsLocal = RasterUtils.isLocalCRS(leftCRS);
+    boolean rightIsLocal = RasterUtils.isLocalCRS(rightCRS);
+    if ((leftIsLocal || rightIsLocal)
+        && leftCRS != rightCRS
+        && !(leftIsLocal
+            && rightIsLocal
+            && RasterUtils.definitionOfLocalCRS(leftCRS)
+                .equals(RasterUtils.definitionOfLocalCRS(rightCRS)))) {
+      throw new IllegalArgumentException(
+          "A raster in a local CRS, which nothing can be transformed into or out of, can only be "
+              + "compared with a raster in the same CRS. To compare the coordinates as they are, "
+              + "remove the CRS of both rasters with RS_SetCRS(raster, '0').");
+    }
   }
 
   /**
@@ -111,8 +194,12 @@ public class RasterPredicates {
   }
 
   public static boolean rsContains(GridCoverage2D raster, Geometry geometry) {
-    Geometry footprint = footprintOf(raster);
     CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
+    boolean asTheyAre = neitherHasACRS(rasterCRS, geometry);
+    Geometry footprint = footprintOf(raster);
+    if (asTheyAre) {
+      return footprint.contains(geometry);
+    }
     Boolean ofPoints = comparePoints(footprint, rasterCRS, geometry, true);
     if (ofPoints != null) {
       return ofPoints;
@@ -122,6 +209,9 @@ public class RasterPredicates {
   }
 
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
+    if (neitherHasACRS(raster.getCoordinateReferenceSystem(), geometry)) {
+      return footprintOf(raster).within(geometry);
+    }
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(raster, geometry);
     Geometry rasterGeometry = geometries.getLeft();
     Geometry queryWindow = geometries.getRight();
@@ -129,6 +219,7 @@ public class RasterPredicates {
   }
 
   public static boolean rsIntersects(GridCoverage2D left, GridCoverage2D right) {
+    checkCRSOf(left, right);
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
     Geometry leftGeometry = geometries.getLeft();
     Geometry rightGeometry = geometries.getRight();
@@ -136,6 +227,7 @@ public class RasterPredicates {
   }
 
   public static boolean rsContains(GridCoverage2D left, GridCoverage2D right) {
+    checkCRSOf(left, right);
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(left, right);
     Geometry leftGeometry = geometries.getLeft();
     Geometry rightGeometry = geometries.getRight();
@@ -154,14 +246,45 @@ public class RasterPredicates {
    * expansion — so the index bound and the per-row predicate share one unit.
    */
   public static boolean rsDWithin(GridCoverage2D raster, Geometry geometry, double distance) {
+    requireAPlaceOnTheGlobe(raster);
+    if (geometry.getSRID() <= 0) {
+      throw new IllegalArgumentException(
+          "RS_DWithin measures in meters on the globe, so both sides need a CRS, and the geometry "
+              + "has none (its SRID is 0). Set it with ST_SetSRID. For a distance in the units of "
+              + "the coordinates, use ST_DWithin(RS_ConvexHull(raster), geom, distance).");
+    }
     Pair<Geometry, Geometry> geometries = toWGS84Pair(raster, geometry);
     return geographyDWithin(geometries.getLeft(), geometries.getRight(), distance);
   }
 
   /** Raster-raster variant of {@link #rsDWithin(GridCoverage2D, Geometry, double)}. */
   public static boolean rsDWithin(GridCoverage2D left, GridCoverage2D right, double distance) {
+    requireAPlaceOnTheGlobe(left);
+    requireAPlaceOnTheGlobe(right);
     Pair<Geometry, Geometry> geometries = toWGS84Pair(left, right);
     return geographyDWithin(geometries.getLeft(), geometries.getRight(), distance);
+  }
+
+  /**
+   * RS_DWithin measures in meters on the globe, so it needs a CRS on both sides, also when neither
+   * has one: there is no distance in meters between coordinates as they are.
+   *
+   * @throws IllegalArgumentException if the raster has no CRS, or is in a local CRS
+   */
+  private static void requireAPlaceOnTheGlobe(GridCoverage2D raster) {
+    CoordinateReferenceSystem crs = raster.getCoordinateReferenceSystem();
+    if (!RasterUtils.hasCRS(crs)) {
+      throw new IllegalArgumentException(
+          "RS_DWithin measures in meters on the globe, so both sides need a CRS, and a raster has "
+              + "none. Set it with RS_SetSRID or RS_SetCRS. For a distance in the units of the "
+              + "coordinates, use ST_DWithin(RS_ConvexHull(raster), geom, distance).");
+    }
+    if (crs instanceof DefaultEngineeringCRS) {
+      throw new IllegalArgumentException(
+          "RS_DWithin measures in meters on the globe, and a raster in a local CRS has no place "
+              + "on it. For a distance in the units of the coordinates, use "
+              + "ST_DWithin(RS_ConvexHull(raster), geom, distance).");
+    }
   }
 
   /**

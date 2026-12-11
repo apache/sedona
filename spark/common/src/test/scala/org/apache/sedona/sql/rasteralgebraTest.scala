@@ -19,6 +19,7 @@
 package org.apache.sedona.sql
 
 import org.apache.sedona.common.raster.{MapAlgebra, RasterBandAccessors}
+import org.apache.sedona.common.raster.serde.CRSSerializer
 import org.apache.sedona.common.utils.RasterUtils
 import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.functions._
@@ -545,6 +546,47 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
           |""".stripMargin)
         .first()
       assert(row.toSeq == Seq("0", "0", "0"))
+    }
+
+    it("Passed a stored raster without a CRS is without one where another JVM reads it") {
+      val path =
+        java.nio.file.Files.createTempDirectory("raster-without-a-crs").resolve("raster").toString
+      sparkSession
+        .sql("SELECT RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1) AS rast")
+        .write
+        .parquet(path)
+      // The JVM that stored the raster keeps the object of its CRS, so only another JVM reads
+      // the CRS from what is stored. An empty cache of the serializer is that other JVM.
+      CRSSerializer.invalidateCache()
+      val row = sparkSession.read
+        .parquet(path)
+        .selectExpr(
+          "RS_CRS(rast)",
+          "RS_SRID(rast)",
+          "RS_Intersects(rast, ST_Point(5, 5))",
+          "RS_Intersects(rast, ST_Point(50, 5))",
+          "RS_CRS(RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1, -1, 0, 0, 4326), RS_CRS(rast)))")
+        .first()
+      assert(row.toSeq == Seq("0", 0, true, false, "0"))
+    }
+
+    it("Passed rasters in local CRSs that differ by their name only are in two CRSs") {
+      // Two sites laid out from one template: the same datum, unit and axes, and another name
+      def onSite(name: String): String =
+        "RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1), 'LOCAL_CS[\"" + name + "\", " +
+          "LOCAL_DATUM[\"Unknown\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]')"
+      val rasters = sparkSession
+        .sql(
+          s"SELECT ${onSite("Site A")} AS a, ${onSite("Site B")} AS b, ${onSite("Site A")} AS c")
+        .repartition(1)
+      val names = rasters.selectExpr("RS_CRS(a, 'wkt1')", "RS_CRS(b, 'wkt1')").first()
+      assert(names.getString(0).contains("Site A"))
+      assert(names.getString(1).contains("Site B"))
+      assert(rasters.selectExpr("RS_Intersects(a, c)").first().getBoolean(0))
+      val error = intercept[Exception](rasters.selectExpr("RS_Intersects(a, b)").collect())
+      val messages =
+        Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
+      assert(messages.exists(m => m != null && m.contains("local CRS")), error)
     }
 
     it("Passed RS_SetCRS with '0' leaves a raster without a CRS") {
@@ -1641,16 +1683,11 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
         .load(resourceFolder + "raster/test1.tiff")
         .selectExpr("path", "RS_FromGeoTiff(content) as raster")
 
-      // query window without SRID, will be assumed to be in WGS84
-      assert(
-        df.selectExpr("RS_Intersects(raster, ST_Point(-117.47993, 33.81798))")
-          .first()
-          .getBoolean(0))
-      assert(
-        !df
-          .selectExpr("RS_Intersects(raster, ST_Point(-117.27868, 33.97896))")
-          .first()
-          .getBoolean(0))
+      // query window without SRID is not taken to be in WGS84: the raster has a CRS
+      val error = intercept[Exception] {
+        df.selectExpr("RS_Intersects(raster, ST_Point(-117.47993, 33.81798))").first()
+      }
+      assert(error.getMessage.contains("ST_SetSRID"))
 
       // query window and raster are in the same CRS
       assert(
@@ -1689,13 +1726,19 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assert(df.selectExpr("RS_Intersects(raster, raster)").first().getBoolean(0))
       assert(
         !df
-          .selectExpr("RS_Intersects(raster, RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1))")
+          .selectExpr(
+            "RS_Intersects(raster, RS_MakeEmptyRaster(1, 10, 10, 0, 0, 1, -1, 0, 0, 4326))")
           .first()
           .getBoolean(0))
       assert(
-        df.selectExpr("RS_Intersects(raster, RS_MakeEmptyRaster(1, 10, 10, -118, 34, 1))")
+        df.selectExpr(
+          "RS_Intersects(raster, RS_MakeEmptyRaster(1, 10, 10, -118, 34, 1, -1, 0, 0, 4326))")
           .first()
           .getBoolean(0))
+      // a raster without a CRS is not taken to be in WGS84 either
+      intercept[Exception] {
+        df.selectExpr("RS_Intersects(raster, RS_MakeEmptyRaster(1, 10, 10, -118, 34, 1))").first()
+      }
     }
 
     it("Passed RS_AddBandFromArray collect generated raster") {

@@ -617,14 +617,14 @@ Raster predicates work in both `WHERE` clauses and as join conditions:
 ```sql
 -- Range query: keep tiles that touch the AOI
 SELECT rast FROM rasterDf
-WHERE RS_Intersects(rast, ST_GeomFromWKT('POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))'))
+WHERE RS_Intersects(rast, ST_GeomFromWKT('POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))', 4326))
 
 -- Spatial join: pair each tile with the vector features that overlap it
 SELECT r.rast, g.geom
 FROM rasterDf r JOIN geomDf g ON RS_Intersects(r.rast, g.geom)
 ```
 
-[`RS_Intersects`](../api/sql/Raster-Predicates/RS_Intersects.md) and the other [raster predicates](../api/sql/Raster-Functions.md#raster-predicates) test against the raster's spatial envelope.
+[`RS_Intersects`](../api/sql/Raster-Predicates/RS_Intersects.md) and the other [raster predicates](../api/sql/Raster-Functions.md#raster-predicates) test against the raster's spatial envelope. A geometry needs an SRID to be compared with a raster that has a CRS: a geometry without one is not taken to be in WGS84, and the predicate raises an error.
 
 ### Zonal statistics
 

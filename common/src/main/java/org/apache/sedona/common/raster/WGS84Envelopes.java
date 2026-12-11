@@ -63,7 +63,10 @@ public final class WGS84Envelopes {
   /** How much is added on each side, as a part of the width and of the height. */
   private static final double MARGIN = 0.1;
 
-  /** The area of a raster in WGS84, or its own envelope if the raster has no CRS. */
+  /**
+   * The area of a raster in WGS84, or its own envelope if the raster has no CRS or is in a local
+   * CRS.
+   */
   public static Geometry ofRaster(GridCoverage2D raster) {
     Geometry footprint;
     try {
@@ -76,6 +79,8 @@ public final class WGS84Envelopes {
 
   /** The area of a raster given by its footprint in the raster's CRS. */
   static Geometry ofFootprint(Geometry footprint, CoordinateReferenceSystem crs) {
+    // A raster without a CRS and a raster in a local CRS have no place on the globe. Each is
+    // compared with its like only, by the coordinates as they are, so that is its area.
     if (crs == null || crs instanceof DefaultEngineeringCRS) {
       return FACTORY.toGeometry(footprint.getEnvelopeInternal());
     }

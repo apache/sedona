@@ -21,6 +21,8 @@ package org.apache.sedona.common.raster;
 import java.awt.image.DataBuffer;
 import java.io.IOException;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.raster.serde.CRSSerializer;
+import org.apache.sedona.common.raster.serde.Serde;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -44,10 +46,10 @@ public class RasterPredicatesTest extends RasterTestBase {
   private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
 
   @Test
-  public void testIntersectsNoCrs() {
-    // Both sides are assumed to be in WGS84
+  public void testIntersectsNoCrs() throws FactoryException {
+    // Neither side has a CRS: the two are compared as given
     Geometry queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(0, 10, 0, 10));
-    GridCoverage2D raster = createRandomRaster(DataBuffer.TYPE_BYTE, 100, 100, 0, 100, 1, 1, null);
+    GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 100, 100, 0, 100, 1);
     boolean result = RasterPredicates.rsIntersects(raster, queryWindow);
     Assert.assertTrue(result);
     queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(1000, 1010, 1000, 1010));
@@ -56,34 +58,35 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
-  public void testIntersectsQueryWindowNoCrs() {
-    // Raster is in WGS84, query window is assumed to be in WGS84, no CRS transformation needed
-    Geometry queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(0, 10, 0, 10));
+  public void testIntersectsQueryWindowInWGS84() {
+    // Raster is in WGS84 and so is the query window, no CRS transformation needed
+    GeometryFactory inWGS84 = new GeometryFactory(new PrecisionModel(), 4326);
+    Geometry queryWindow = inWGS84.toGeometry(new Envelope(0, 10, 0, 10));
     GridCoverage2D raster =
         createRandomRaster(DataBuffer.TYPE_BYTE, 100, 100, 0, 100, 1, 1, "EPSG:4326");
     boolean result = RasterPredicates.rsIntersects(raster, queryWindow);
     Assert.assertTrue(result);
-    queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(1000, 1010, 1000, 1010));
+    queryWindow = inWGS84.toGeometry(new Envelope(1000, 1010, 1000, 1010));
     result = RasterPredicates.rsIntersects(raster, queryWindow);
     Assert.assertFalse(result);
 
-    // Raster is not in WGS84, need to transform raster to WGS84, while the query window is assumed
-    // to be in WGS84
+    // Raster is not in WGS84, while the query window is
     raster =
         createRandomRaster(DataBuffer.TYPE_BYTE, 751, 742, 332597, 4256477, 300, 1, "EPSG:32610");
-    queryWindow = GEOMETRY_FACTORY.createPoint(new Coordinate(-123.663, 37.455));
+    queryWindow = inWGS84.createPoint(new Coordinate(-123.663, 37.455));
     Assert.assertTrue(RasterPredicates.rsIntersects(raster, queryWindow));
-    queryWindow = GEOMETRY_FACTORY.createPoint(new Coordinate(-120.940, 35.801));
+    queryWindow = inWGS84.createPoint(new Coordinate(-120.940, 35.801));
     Assert.assertFalse(RasterPredicates.rsIntersects(raster, queryWindow));
-    queryWindow = GEOMETRY_FACTORY.createPoint(new Coordinate(431587, 4150960));
+    queryWindow = inWGS84.createPoint(new Coordinate(431587, 4150960));
     Assert.assertFalse(RasterPredicates.rsIntersects(raster, queryWindow));
   }
 
   @Test
-  public void testIntersectsRasterNoCrs() {
+  public void testIntersectsRasterInWGS84() {
     Geometry queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(0, 10, 0, 10));
     queryWindow.setSRID(3857);
-    GridCoverage2D raster = createRandomRaster(DataBuffer.TYPE_BYTE, 10, 10, 0, 10, 1, 1, null);
+    GridCoverage2D raster =
+        createRandomRaster(DataBuffer.TYPE_BYTE, 10, 10, 0, 10, 1, 1, "EPSG:4326");
     boolean result = RasterPredicates.rsIntersects(raster, queryWindow);
     Assert.assertTrue(result);
     queryWindow = GEOMETRY_FACTORY.toGeometry(new Envelope(1000, 1010, 1000, 1010));
@@ -263,39 +266,22 @@ public class RasterPredicatesTest extends RasterTestBase {
 
   @Test
   public void testContainsGeomNoCrs() throws FactoryException {
+    // A geometry without an SRID is not read as WGS84: with a raster that has a CRS it is an
+    // error.
     Geometry geometry = GEOMETRY_FACTORY.toGeometry(new Envelope(5, 10, 5, 10));
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 20, 20, 2, 22, 1, -1, 0, 0, 4326);
-    boolean result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertTrue(result);
-
-    // overlapping raster and geometry;
-    geometry = GEOMETRY_FACTORY.toGeometry(new Envelope(2, 22, 2, 22));
-    result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertTrue(result);
-
-    // geometry protruding out of the raster envelope
-    geometry = GEOMETRY_FACTORY.toGeometry(new Envelope(2, 20, 2, 25));
-    result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertFalse(result);
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster, geometry));
   }
 
   @Test
-  public void testContainsRasterNoCrs() throws FactoryException, ParseException, IOException {
+  public void testContainsRasterNoCrs() throws FactoryException {
+    // Nor is a raster without a CRS, with a geometry that has an SRID.
     GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
     Geometry geometry = geometryFactory.toGeometry(new Envelope(5, 10, 5, 10));
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 20, 20, 2, 22, 1);
-    boolean result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertTrue(result);
-
-    // overlapping raster and geometry;
-    geometry = geometryFactory.toGeometry(new Envelope(2, 22, 2, 22));
-    result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertTrue(result);
-
-    // geometry protruding out of the raster envelope
-    geometry = geometryFactory.toGeometry(new Envelope(2, 20, 2, 25));
-    result = RasterPredicates.rsContains(raster, geometry);
-    Assert.assertFalse(result);
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster, geometry));
   }
 
   @Test
@@ -357,39 +343,22 @@ public class RasterPredicatesTest extends RasterTestBase {
 
   @Test
   public void testWithinGeomNoCrs() throws FactoryException {
+    // A geometry without an SRID is not read as WGS84: with a raster that has a CRS it is an
+    // error.
     Geometry geometry = GEOMETRY_FACTORY.toGeometry(new Envelope(0, 100, 0, 50));
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 20, 20, 2, 22, 1, -1, 0, 0, 3857);
-    boolean result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertTrue(result);
-
-    // overlapping raster and geometry;
-    raster = RasterConstructors.makeEmptyRaster(1, 100, 50, 0, 50, 1, -1, 0, 0, 3857);
-    result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertTrue(result);
-
-    // raster protruding out of the geometry
-    raster = RasterConstructors.makeEmptyRaster(1, 100, 100, 0, 50, 1, -1, 0, 0, 3857);
-    result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertFalse(result);
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsWithin(raster, geometry));
   }
 
   @Test
   public void testWithinRasterNoCrs() throws FactoryException {
+    // Nor is a raster without a CRS, with a geometry that has an SRID.
     GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
     Geometry geometry = geometryFactory.toGeometry(new Envelope(0, 100, 0, 50));
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 20, 20, 2, 22, 1);
-    boolean result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertTrue(result);
-
-    // overlapping raster and geometry;
-    raster = RasterConstructors.makeEmptyRaster(1, 100, 50, 0, 50, 1);
-    result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertTrue(result);
-
-    // raster protruding out of the geometry
-    raster = RasterConstructors.makeEmptyRaster(1, 100, 100, 0, 50, 1);
-    result = RasterPredicates.rsWithin(raster, geometry);
-    Assert.assertFalse(result);
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsWithin(raster, geometry));
   }
 
   @Test
@@ -482,14 +451,249 @@ public class RasterPredicatesTest extends RasterTestBase {
     GridCoverage2D raster3 =
         RasterConstructors.makeEmptyRaster(1, "B", 100, 100, -175.8738, 69.7670, 0.01);
 
-    Assert.assertTrue(RasterPredicates.rsIntersects(raster1, raster2));
-    Assert.assertTrue(RasterPredicates.rsIntersects(raster2, raster1));
-    Assert.assertTrue(RasterPredicates.rsIntersects(raster1, raster3));
-    Assert.assertTrue(RasterPredicates.rsIntersects(raster3, raster1));
-    Assert.assertTrue(RasterPredicates.rsContains(raster1, raster2));
-    Assert.assertFalse(RasterPredicates.rsContains(raster2, raster1));
+    // A raster without a CRS is not read as WGS84: with a raster that has a CRS it is an error.
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(raster1, raster2));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(raster2, raster1));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster1, raster2));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster2, raster1));
+    // Two rasters without a CRS are compared as given.
     Assert.assertFalse(RasterPredicates.rsIntersects(raster2, raster3));
     Assert.assertFalse(RasterPredicates.rsIntersects(raster3, raster2));
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster2, raster2));
+    Assert.assertTrue(RasterPredicates.rsContains(raster3, raster3));
+  }
+
+  private static final String LOCAL_CRS =
+      "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+          + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+
+  /** Asserts that none of the three predicates compares the raster with the geometry. */
+  private static void assertNotCompared(String label, GridCoverage2D raster, Geometry geometry) {
+    Assert.assertThrows(
+        label,
+        IllegalArgumentException.class,
+        () -> RasterPredicates.rsIntersects(raster, geometry));
+    Assert.assertThrows(
+        label, IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster, geometry));
+    Assert.assertThrows(
+        label, IllegalArgumentException.class, () -> RasterPredicates.rsWithin(raster, geometry));
+  }
+
+  @Test
+  public void testNeitherSideHasACrsIsComparedAsGiven() throws Exception {
+    // A missing CRS equals a missing CRS: the coordinates are compared as they are. These are no
+    // longitudes and latitudes, so nothing reads them as WGS84 on the way.
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 1000, 2000, 10, -10, 0, 0, 0);
+    Geometry inside =
+        geometryOf("POLYGON ((1400 1400, 1600 1400, 1600 1600, 1400 1600, 1400 1400))", 0);
+    Geometry across = geometryOf("LINESTRING (900 1500, 2100 1500)", 0);
+    Geometry around = geometryOf("POLYGON ((900 900, 2100 900, 2100 2100, 900 2100, 900 900))", 0);
+    Geometry apart = geometryOf("MULTIPOINT ((2500 1500), (2600 1500))", 0);
+
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, inside));
+    Assert.assertTrue(RasterPredicates.rsContains(raster, inside));
+    Assert.assertFalse(RasterPredicates.rsWithin(raster, inside));
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, across));
+    Assert.assertFalse(RasterPredicates.rsContains(raster, across));
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, around));
+    Assert.assertTrue(RasterPredicates.rsWithin(raster, around));
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, apart));
+    Assert.assertFalse(RasterPredicates.rsContains(raster, apart));
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, geometryOf("POINT (1500 1500)", 0)));
+
+    GridCoverage2D inner =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 1400, 1600, 10, -10, 0, 0, 0);
+    GridCoverage2D far =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 5000, 5000, 10, -10, 0, 0, 0);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, inner));
+    Assert.assertTrue(RasterPredicates.rsContains(raster, inner));
+    Assert.assertFalse(RasterPredicates.rsContains(inner, raster));
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, far));
+  }
+
+  @Test
+  public void testNeitherSideHasACrsWhereTheRasterWasNotWritten() throws Exception {
+    // A raster without a CRS that is read by a JVM that did not write it, which an empty cache
+    // of the serializer stands for, is still a raster without a CRS.
+    GridCoverage2D written =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 1000, 2000, 10, -10, 0, 0, 0);
+    byte[] stored = Serde.serialize(written);
+    CRSSerializer.invalidateCache();
+    GridCoverage2D raster = Serde.deserialize(stored);
+
+    Geometry inside = geometryOf("POINT (1500 1500)", 0);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, inside));
+    Assert.assertTrue(RasterPredicates.rsContains(raster, inside));
+    Assert.assertFalse(RasterPredicates.rsWithin(raster, inside));
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, geometryOf("POINT (2500 1500)", 0)));
+    // with the raster as it was written, and with another that was read
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, written));
+    Assert.assertTrue(RasterPredicates.rsContains(written, raster));
+    CRSSerializer.invalidateCache();
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, Serde.deserialize(stored)));
+    // and a geometry with an SRID is not compared with it
+    assertNotCompared("EPSG:4326", raster, geometryOf("POINT (1500 1500)", 4326));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterPredicates.rsDWithin(raster, geometryOf("POINT (1500 1500)", 4326), 10));
+  }
+
+  @Test
+  public void testOnlyOneSideHasACrsIsAnError() throws Exception {
+    // A value without a CRS is not read as WGS84: with a value that has a CRS it is an error.
+    GridCoverage2D without =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0);
+    GridCoverage2D inWGS84 =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 4326);
+    GridCoverage2D inUtm =
+        RasterConstructors.makeEmptyRaster(1, "B", 256, 256, 500000, 4060000, 10, -10, 0, 0, 32610);
+    // The SRID of this raster is 0 as well, and it has a CRS.
+    GridCoverage2D withoutEpsgCode =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 0, 1000, 10, -10, 0, 0, 0),
+            CRS_WITHOUT_EPSG_CODE);
+    String[] shapes = {
+      "POINT (5 5)",
+      "MULTIPOINT ((5 5), (6 6))",
+      "LINESTRING (4 4, 6 6)",
+      "POLYGON ((4 4, 6 4, 6 6, 4 6, 4 4))"
+    };
+    for (String shape : shapes) {
+      for (GridCoverage2D raster : new GridCoverage2D[] {inWGS84, inUtm, withoutEpsgCode}) {
+        assertNotCompared(shape + " without an SRID", raster, geometryOf(shape, 0));
+      }
+      for (int srid : new int[] {4326, 3857, 32610}) {
+        assertNotCompared(shape + " in EPSG:" + srid, without, geometryOf(shape, srid));
+      }
+    }
+
+    for (GridCoverage2D raster : new GridCoverage2D[] {inWGS84, inUtm, withoutEpsgCode}) {
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(without, raster));
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(raster, without));
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsContains(without, raster));
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsContains(raster, without));
+    }
+
+    IllegalArgumentException error =
+        Assert.assertThrows(
+            IllegalArgumentException.class,
+            () -> RasterPredicates.rsIntersects(inUtm, geometryOf("POINT (5 5)", 0)));
+    Assert.assertTrue(error.getMessage(), error.getMessage().contains("ST_SetSRID"));
+  }
+
+  @Test
+  public void testRasterInALocalCrs() throws Exception {
+    // A local CRS is a CRS, and nothing can be transformed into it or out of it. A raster in one
+    // is compared with a raster in the same CRS, the two as they are, and with nothing else.
+    GridCoverage2D site =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0), LOCAL_CRS);
+    GridCoverage2D inIt =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 4, 6, 1, -1, 0, 0, 0), LOCAL_CRS);
+    GridCoverage2D beside =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 40, 6, 1, -1, 0, 0, 0), LOCAL_CRS);
+    Assert.assertTrue(RasterPredicates.rsIntersects(site, inIt));
+    Assert.assertTrue(RasterPredicates.rsContains(site, inIt));
+    Assert.assertFalse(RasterPredicates.rsIntersects(site, beside));
+
+    for (int srid : new int[] {0, 4326, 3857}) {
+      assertNotCompared("EPSG:" + srid, site, geometryOf("POINT (5 5)", srid));
+      assertNotCompared(
+          "EPSG:" + srid, site, geometryOf("POLYGON ((4 4, 6 4, 6 6, 4 6, 4 4))", srid));
+    }
+    GridCoverage2D inWGS84 =
+        RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 4, 6, 1, -1, 0, 0, 4326);
+    GridCoverage2D without = RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 4, 6, 1, -1, 0, 0, 0);
+    // Another local CRS is another CRS, although its axes and its unit are the same
+    GridCoverage2D onAnotherSite =
+        RasterEditors.setCrs(without, LOCAL_CRS.replace("site", "other site"));
+    for (GridCoverage2D other : new GridCoverage2D[] {inWGS84, without, onAnotherSite}) {
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(site, other));
+      Assert.assertThrows(
+          IllegalArgumentException.class, () -> RasterPredicates.rsContains(other, site));
+    }
+
+    // A raster in a local CRS is in that CRS wherever it is read: an empty cache of the
+    // serializer stands for a JVM that did not write the raster.
+    byte[] stored = Serde.serialize(inIt);
+    CRSSerializer.invalidateCache();
+    GridCoverage2D read = Serde.deserialize(stored);
+    Assert.assertTrue(RasterPredicates.rsIntersects(site, read));
+    Assert.assertTrue(RasterPredicates.rsContains(site, read));
+    assertNotCompared("no SRID", read, geometryOf("POINT (5 5)", 0));
+  }
+
+  @Test
+  public void testRastersInLocalCrsThatDifferByTheirNameOnly() throws Exception {
+    // Two sites laid out from one template: the same datum, unit and axes, and another name.
+    // They are two CRSs, also once the rasters were stored, which is how they come to a
+    // predicate in SQL.
+    String template =
+        "LOCAL_CS[\"%s\", LOCAL_DATUM[\"Unknown\", 0], UNIT[\"metre\", 1], "
+            + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D grid = RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0);
+    GridCoverage2D onSiteA = RasterEditors.setCrs(grid, String.format(template, "Site A"));
+    GridCoverage2D onSiteB = RasterEditors.setCrs(grid, String.format(template, "Site B"));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(onSiteA, onSiteB));
+
+    GridCoverage2D storedA = Serde.deserialize(Serde.serialize(onSiteA));
+    GridCoverage2D storedB = Serde.deserialize(Serde.serialize(onSiteB));
+    Assert.assertTrue(RasterAccessors.crs(storedA, "wkt1").contains("Site A"));
+    Assert.assertTrue(RasterAccessors.crs(storedB, "wkt1").contains("Site B"));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(storedA, storedB));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(storedB, storedA));
+    Assert.assertTrue(RasterPredicates.rsIntersects(storedA, onSiteA));
+    Assert.assertTrue(
+        RasterPredicates.rsIntersects(storedB, Serde.deserialize(Serde.serialize(onSiteB))));
+  }
+
+  @Test
+  public void testDWithinNeedsACrsOnBothSides() throws Exception {
+    // The distance is in metres on the globe, so a side without a CRS has none, also when
+    // neither side has one.
+    GridCoverage2D without =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0);
+    GridCoverage2D inWGS84 =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 4326);
+    GridCoverage2D site = RasterEditors.setCrs(without, LOCAL_CRS);
+    Geometry point = geometryOf("POINT (5 5)", 4326);
+    Geometry pointWithoutSrid = geometryOf("POINT (5 5)", 0);
+
+    Assert.assertTrue(RasterPredicates.rsDWithin(inWGS84, point, 10));
+    Assert.assertTrue(RasterPredicates.rsDWithin(inWGS84, inWGS84, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterPredicates.rsDWithin(without, pointWithoutSrid, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(without, point, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterPredicates.rsDWithin(inWGS84, pointWithoutSrid, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(site, point, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(without, without, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(without, inWGS84, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(inWGS84, without, 10));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsDWithin(inWGS84, site, 10));
   }
 
   @Test
@@ -685,10 +889,10 @@ public class RasterPredicatesTest extends RasterTestBase {
 
     // Same-CRS: no transform happens, so the predicate sees the caller's exact JTS object.
     Geometry sameCrsPoint = GEOMETRY_FACTORY.createPoint(new Coordinate(2.5, -2.5));
-    sameCrsPoint.setSRID(0);
+    sameCrsPoint.setSRID(4326);
     Coordinate originalCoord = sameCrsPoint.getCoordinate().copy();
     RasterPredicates.rsDWithin(raster, sameCrsPoint, 1.0);
-    Assert.assertEquals(0, sameCrsPoint.getSRID());
+    Assert.assertEquals(4326, sameCrsPoint.getSRID());
     Assert.assertEquals(originalCoord, sameCrsPoint.getCoordinate());
 
     // Cross-CRS: JTS.transform produces a fresh geometry internally, but the caller's object

@@ -259,7 +259,26 @@ case class BroadcastIndexJoinExec(
 
     val broadcastIndex = broadcast.executeBroadcast[SpatialIndex]()
 
-    val streamShapes = createStreamShapes(streamResultsRaw, boundStreamShape)
+    // A join on a raster predicate compares values of one kind, see
+    // TraitJoinQueryBase.checkCRSOfTheColumns. What the broadcast input holds is known now that
+    // its index is built, and it can fail the join alone. Each row of the streamed input is then
+    // checked against it as it passes. A row is not checked against an empty broadcast input,
+    // which has no pair to offer, unless the join is on RS_DWithin.
+    val seen: TraitJoinQueryBase.CRSOfAValue => Unit = if (isRasterPredicate) {
+      val crsOfBroadcast = broadcast.crsOfItsValues
+      // The distance of RS_DWithin is with the side its expression belongs to: with the broadcast
+      // input for a literal, and with this join otherwise.
+      val everyValueNeedsACRS = distance.isDefined || broadcast.distance.isDefined
+      TraitJoinQueryBase.checkCRSOfTheColumns(
+        crsOfBroadcast,
+        TraitJoinQueryBase.noValues,
+        everyValueNeedsACRS)
+      new TraitJoinQueryBase.CheckedAgainst(crsOfBroadcast, everyValueNeedsACRS)
+    } else {
+      TraitJoinQueryBase.unseen
+    }
+
+    val streamShapes = createStreamShapes(streamResultsRaw, boundStreamShape, seen)
 
     streamShapes.mapPartitions { streamedIter =>
       val joinedIter = joinType match {
@@ -286,7 +305,8 @@ case class BroadcastIndexJoinExec(
 
   private def createStreamShapes(
       streamResultsRaw: RDD[UnsafeRow],
-      boundStreamShape: Expression) = {
+      boundStreamShape: Expression,
+      seen: TraitJoinQueryBase.CRSOfAValue => Unit) = {
     distance match {
       case Some(distanceExpression) if geographyShape =>
         val boundDistance =
@@ -314,7 +334,7 @@ case class BroadcastIndexJoinExec(
         val boundDistance =
           BindReferences.bindReference(distanceExpression, streamed.output)
         streamResultsRaw.map(row => {
-          val baseShape = TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row)
+          val baseShape = TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row, seen)
           if (baseShape == null) {
             (null, row)
           } else {
@@ -350,7 +370,7 @@ case class BroadcastIndexJoinExec(
       case _ =>
         streamResultsRaw.map(row => {
           val shape = if (isRasterPredicate) {
-            TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row)
+            TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row, seen)
           } else {
             TraitJoinQueryBase.shapeToGeometry(boundStreamShape, row)
           }

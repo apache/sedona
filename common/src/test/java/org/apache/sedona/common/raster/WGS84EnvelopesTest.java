@@ -38,7 +38,9 @@ public class WGS84EnvelopesTest {
   private static final GeometryFactory FACTORY = new GeometryFactory();
 
   private static Geometry at(double longitude, double latitude) {
-    return FACTORY.createPoint(new Coordinate(longitude, latitude));
+    Geometry point = FACTORY.createPoint(new Coordinate(longitude, latitude));
+    point.setSRID(4326);
+    return point;
   }
 
   private static GridCoverage2D raster(
@@ -303,6 +305,27 @@ public class WGS84EnvelopesTest {
   public void testRasterWithoutACrsIsItsOwnEnvelope() throws FactoryException {
     Envelope envelope = WGS84Envelopes.ofRaster(raster(0, 10, 30, 0.5, 20)).getEnvelopeInternal();
     assertEquals(new Envelope(10, 20, 20, 30), envelope);
+  }
+
+  @Test
+  public void testRasterInALocalCrsIsItsOwnEnvelope() throws Exception {
+    // Nothing can be transformed out of a local CRS, and a raster in one is compared with rasters
+    // in the same CRS only, by their coordinates as they are. So its area is its own envelope: an
+    // index of such rasters keeps apart those that are apart.
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            raster(0, 1000, 2000, 10, 100),
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+                + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+    assertEquals(
+        new Envelope(1000, 2000, 1000, 2000),
+        WGS84Envelopes.ofRaster(raster).getEnvelopeInternal());
+    GridCoverage2D apart =
+        RasterEditors.setCrs(
+            raster(0, 5000, 2000, 10, 100),
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+                + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+    assertFalse(WGS84Envelopes.ofRaster(raster).intersects(WGS84Envelopes.ofRaster(apart)));
   }
 
   @Test

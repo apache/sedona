@@ -59,6 +59,7 @@ import org.geotools.geometry.Position2D;
 import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
+import org.geotools.referencing.wkt.Formattable;
 import org.geotools.util.NumberRange;
 import org.locationtech.jts.geom.Geometry;
 
@@ -596,12 +597,48 @@ public class RasterUtils {
    * and so does a file that states no CRS. A local CRS is a CRS. It has no place on the globe
    * either, but the raster was given it.
    *
+   * <p>The wildcard CRS is known by its name as well as by its flag. The flag is not part of its
+   * WKT, which is what a stored raster holds, so a CRS read from that WKT is the wildcard CRS by
+   * its name only. See CRSSerializer, which hands back the wildcard CRS for it.
+   *
    * @param crs the CRS of a raster
    * @return false for null and for the wildcard CRS
    */
   public static boolean hasCRS(CoordinateReferenceSystem crs) {
-    return crs != null
-        && !(crs instanceof DefaultEngineeringCRS && ((DefaultEngineeringCRS) crs).isWildcard());
+    if (!(crs instanceof DefaultEngineeringCRS)) {
+      return crs != null;
+    }
+    return !((DefaultEngineeringCRS) crs).isWildcard()
+        && !NAME_OF_THE_WILDCARD_CRS.equals(crs.getName().getCode());
+  }
+
+  private static final String NAME_OF_THE_WILDCARD_CRS =
+      DefaultEngineeringCRS.GENERIC_2D.getName().getCode();
+
+  /**
+   * Whether this is a local CRS: a CRS, as {@link #hasCRS} says, that nothing can be transformed
+   * into or out of. A raster in one is compared with a raster in the same local CRS only.
+   *
+   * @param crs the CRS of a raster
+   */
+  public static boolean isLocalCRS(CoordinateReferenceSystem crs) {
+    return crs instanceof DefaultEngineeringCRS && hasCRS(crs);
+  }
+
+  /**
+   * The definition of a local CRS: its WKT, as a stored raster holds it. Two local CRSs are the
+   * same one when their definitions are the same. A local CRS is compared by what it was given as,
+   * because GeoTools does not take every local CRS it reads from WKT for the one that was written,
+   * and because a join can collect a definition over a column.
+   *
+   * @param crs a local CRS
+   */
+  public static String definitionOfLocalCRS(CoordinateReferenceSystem crs) {
+    if (crs instanceof Formattable) {
+      // Not strict, as the serializer writes it: a strict WKT is not there for every CRS.
+      return ((Formattable) crs).toWKT(Formattable.SINGLE_LINE, false);
+    }
+    return crs.toWKT();
   }
 
   public static Geometry convertCRSIfNeeded(

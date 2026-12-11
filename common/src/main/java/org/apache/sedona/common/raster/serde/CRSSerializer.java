@@ -29,9 +29,11 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import javax.measure.IncommensurableException;
 import org.apache.commons.io.IOUtils;
+import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.referencing.CRS;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.wkt.Formattable;
 import si.uom.NonSI;
 import si.uom.SI;
@@ -64,6 +66,9 @@ public class CRSSerializer {
     private final CoordinateReferenceSystem crs;
     private final int hashCode;
 
+    /** The definition of the CRS if it is a local one, once it was asked for. */
+    private String definition;
+
     CRSKey(CoordinateReferenceSystem crs) {
       this.crs = crs;
       this.hashCode = crs.hashCode();
@@ -76,11 +81,30 @@ public class CRSSerializer {
 
     @Override
     public boolean equals(Object obj) {
-      if (obj instanceof CRSKey) {
-        return CRS.equalsIgnoreMetadata(crs, ((CRSKey) obj).crs);
-      } else {
+      if (!(obj instanceof CRSKey)) {
         return false;
       }
+      CRSKey other = (CRSKey) obj;
+      if (crs == other.crs) {
+        return true;
+      }
+      boolean isLocal = RasterUtils.isLocalCRS(crs);
+      boolean otherIsLocal = RasterUtils.isLocalCRS(other.crs);
+      if (isLocal || otherIsLocal) {
+        // A local CRS is what it is by its definition, and that is how two rasters in local
+        // CRSs are compared. Two sites laid out from one template, with the same datum, unit
+        // and axes and another name, are equal for GeoTools where it ignores metadata. Written
+        // as one, the raster of the second site would be read back as a raster of the first.
+        return isLocal && otherIsLocal && definition().equals(other.definition());
+      }
+      return CRS.equalsIgnoreMetadata(crs, other.crs);
+    }
+
+    private String definition() {
+      if (definition == null) {
+        definition = RasterUtils.definitionOfLocalCRS(crs);
+      }
+      return definition;
     }
   }
 
@@ -125,6 +149,13 @@ public class CRSSerializer {
       byte[] wktBytes = IOUtils.toByteArray(dis);
       String wktString = new String(wktBytes, StandardCharsets.UTF_8);
       CoordinateReferenceSystem crs = CRS.parseWKT(wktString);
+      if (!RasterUtils.hasCRS(crs)) {
+        // This is the CRS of a raster without one. WKT does not hold the wildcard flag of that
+        // CRS, so the CRS read from it is another one for GeoTools. Hand back the wildcard CRS,
+        // as the cache does in the JVM that wrote the raster: a raster is then the same whichever
+        // JVM reads it.
+        crs = DefaultEngineeringCRS.GENERIC_2D;
+      }
       crsSerializationCache.put(new CRSKey(crs), bytes);
       return crs;
     }
