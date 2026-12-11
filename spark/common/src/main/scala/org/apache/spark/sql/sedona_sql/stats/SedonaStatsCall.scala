@@ -35,13 +35,8 @@ import scala.collection.JavaConverters._
  *   name of the function, such as `dbscan`
  * @param arguments
  *   the arguments of the function, as the text of a JSON object
- * @param marker
- *   name of the marker column of the call, see [[SedonaStatsCall.MarkerColumn]]
  */
-case class SedonaStatsCall(
-    function: String,
-    arguments: String,
-    marker: String = SedonaStatsCall.MarkerColumn) {
+case class SedonaStatsCall(function: String, arguments: String) {
 
   @transient private lazy val args: Map[String, Any] =
     SedonaStatsCall.mapper
@@ -94,6 +89,14 @@ case class SedonaStatsCall(
   }
 }
 
+/**
+ * A decoded `sedona_stats` hint: the call, and the name of its marker column (see
+ * [[SedonaStatsCall.MarkerColumn]]). The name differs from call to call, so it is not part of the
+ * call. A [[SedonaStats]] node holds only the call, and two calls of a function with the same
+ * arguments on the same input have the same plan, so the cached result of one serves the other.
+ */
+case class SedonaStatsHint(call: SedonaStatsCall, marker: String)
+
 object SedonaStatsCall {
 
   /** Name of the hint that carries a call. Spark compares hint names without case. */
@@ -141,7 +144,7 @@ object SedonaStatsCall {
    * Decodes the parameters of a `sedona_stats` hint. Spark Connect 4.0 and later and
    * `Dataset.hint` pass the parameter as a string literal, Spark Connect 3.5 as a column name.
    */
-  def decode(parameters: Seq[Any]): SedonaStatsCall = {
+  def decode(parameters: Seq[Any]): SedonaStatsHint = {
     val hex = parameters match {
       case Seq(Literal(s: UTF8String, _)) => s.toString
       case Seq(UnresolvedAttribute(Seq(s))) => s
@@ -163,9 +166,8 @@ object SedonaStatsCall {
       (marker != null && !marker.isTextual)) {
       throw notPayload
     }
-    SedonaStatsCall(
-      function.asText(),
-      mapper.writeValueAsString(args),
+    SedonaStatsHint(
+      SedonaStatsCall(function.asText(), mapper.writeValueAsString(args)),
       if (marker == null) MarkerColumn else marker.asText())
   }
 }

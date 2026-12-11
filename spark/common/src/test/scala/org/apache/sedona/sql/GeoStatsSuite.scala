@@ -23,6 +23,7 @@ import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
 import org.apache.spark.sql.DataFrame
+import org.apache.spark.sql.execution.LogicalRDD
 import org.apache.spark.sql.functions.{col, expr, lit}
 import org.apache.spark.sql.types.LongType
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_DBSCAN, ST_LocalOutlierFactor}
@@ -154,6 +155,17 @@ class GeoStatsSuite extends TestBaseScala {
     assert(sqlDf.join(functionDf, "id").count() == getData.count())
 
     assert(functionDf.schema("cluster").dataType == LongType)
+  }
+
+  it("dbscan checkpoints only the id and component of each core point") {
+    // The first checkpoint holds the core points with all their columns and their neighbors.
+    // The checkpoint of their components must not hold a second copy of them.
+    val checkpoints = dbscan(getData, 1.0, 4).queryExecution.logical.collect {
+      case relation: LogicalRDD => relation.output.map(_.name)
+    }
+    val components = checkpoints.filter(_.contains("component"))
+    assert(components.nonEmpty)
+    assert(components.forall(_ == Seq("id", "component")), components)
   }
 
   it("test dbscan with geom literal") {

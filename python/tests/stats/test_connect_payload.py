@@ -96,8 +96,13 @@ def test_check_server_accepts_probe_column():
 )
 def test_connect_dataframe_takes_the_connect_path(call):
     """A Spark Connect DataFrame, also one of a session that the process did not start in remote mode."""
-    connect_dataframe = pytest.importorskip("pyspark.sql.connect.dataframe")
-    connect_plan = pytest.importorskip("pyspark.sql.connect.plan")
+    try:
+        from pyspark.sql.connect import dataframe as connect_dataframe
+        from pyspark.sql.connect import plan as connect_plan
+    except ImportError as error:
+        # PySpark raises an ImportError, not a ModuleNotFoundError, when a dependency of Spark
+        # Connect such as grpcio is missing, and pytest.importorskip only skips the latter.
+        pytest.skip(f"Spark Connect is not available: {error}")
     session = _FakeSession([PROBE_COLUMN])
     plan = connect_plan.Range(0, 3, 1)
     if hasattr(connect_dataframe.DataFrame, "withPlan"):  # PySpark 3.5

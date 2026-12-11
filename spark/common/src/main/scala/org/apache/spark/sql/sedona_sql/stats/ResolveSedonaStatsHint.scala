@@ -45,8 +45,8 @@ class ResolveSedonaStatsHint(session: SparkSession) extends Rule[LogicalPlan] {
   override def apply(plan: LogicalPlan): LogicalPlan = plan.resolveOperatorsUp {
     case UnresolvedHint(name, parameters, child)
         if name.equalsIgnoreCase(SedonaStatsCall.HintName) && child.resolved =>
-      val call = SedonaStatsCall.decode(parameters)
-      val marker = Alias(Literal(true), call.marker)()
+      val SedonaStatsHint(call, markerName) = SedonaStatsCall.decode(parameters)
+      val marker = Alias(Literal(true), markerName)()
       call.function match {
         case "probe" =>
           LocalRelation(AttributeReference(SedonaStatsCall.ProbeColumn, StringType)())

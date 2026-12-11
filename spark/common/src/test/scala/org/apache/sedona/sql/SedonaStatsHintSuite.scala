@@ -28,6 +28,7 @@ import org.apache.spark.sql.catalyst.analysis.UnresolvedAttribute
 import org.apache.spark.sql.catalyst.expressions.Literal
 import org.apache.spark.sql.catalyst.plans.logical.Filter
 import org.apache.spark.sql.catalyst.optimizer.BuildRight
+import org.apache.spark.sql.execution.columnar.InMemoryRelation
 import org.apache.spark.sql.execution.joins.BroadcastHashJoinExec
 import org.apache.spark.sql.functions.{col, expr, lit, raise_error, size, struct, transform}
 import org.apache.spark.sql.sedona_sql.stats.{ConnectCall, SedonaStats, SedonaStatsCall, SedonaStatsExec}
@@ -213,7 +214,7 @@ class SedonaStatsHintSuite extends TestBaseScala {
       Seq(
         SedonaStatsCall.decode(Seq(Literal(UTF8String.fromString(hex)))),
         SedonaStatsCall.decode(Seq(UnresolvedAttribute(Seq(hex)))),
-        SedonaStatsCall.decode(Seq(hex))).foreach { call =>
+        SedonaStatsCall.decode(Seq(hex))).map(_.call).foreach { call =>
         assert(call.function == "moran")
         assert(call.string("idColumn") == "a.b`c")
         assert(call.string("valueColumn") == "värde")
@@ -222,15 +223,17 @@ class SedonaStatsHintSuite extends TestBaseScala {
     }
 
     it("reads nulls, integers and string lists") {
-      val call = SedonaStatsCall.decode(
-        Seq(
-          SedonaStatsCall.encode(
-            "distance_band",
-            Map(
-              "geometry" -> null,
-              "minPts" -> 2,
-              "epsilon" -> 1,
-              "savedAttributes" -> Seq("id", "geometry")))))
+      val call = SedonaStatsCall
+        .decode(
+          Seq(
+            SedonaStatsCall.encode(
+              "distance_band",
+              Map(
+                "geometry" -> null,
+                "minPts" -> 2,
+                "epsilon" -> 1,
+                "savedAttributes" -> Seq("id", "geometry")))))
+        .call
       assert(call.stringOrNull("geometry") == null)
       assert(call.int("minPts") == 2)
       assert(call.double("epsilon") == 1.0)
@@ -255,7 +258,7 @@ class SedonaStatsHintSuite extends TestBaseScala {
       assert(notHex.getMessage == "sedona_stats parameter is not a hex-encoded JSON object")
 
       val call =
-        SedonaStatsCall.decode(Seq(SedonaStatsCall.encode("dbscan", Map("minPts" -> 2.5))))
+        SedonaStatsCall.decode(Seq(SedonaStatsCall.encode("dbscan", Map("minPts" -> 2.5)))).call
       val notInteger = intercept[IllegalArgumentException](call.int("minPts"))
       assert(notInteger.getMessage == "dbscan argument minPts must be an integer")
 
@@ -582,6 +585,24 @@ class SedonaStatsHintSuite extends TestBaseScala {
         assert(result.count() == 9)
         assert((cached -- before).isEmpty)
       }
+    }
+
+    it("an identical call reads the cached result of a call") {
+      // Without the geometry, which the in-memory cache of Spark 4.2 cannot hold.
+      val weighted = Weighting
+        .addBinaryDistanceBandColumn(grid, 1.0, savedAttributes = Seq("id", "value"))
+        .drop("geometry")
+      val args = gLocalArgs("value", "weights", star = false)
+      val first = hinted(weighted, "g_local", args).cache()
+      try {
+        first.count()
+        // The second call has a marker column of its own.
+        val second = hinted(weighted, "g_local", args)
+        val cached = second.queryExecution.withCachedData.collect { case r: InMemoryRelation =>
+          r
+        }
+        assert(cached.nonEmpty, second.queryExecution.withCachedData)
+      } finally first.unpersist()
     }
 
     it("fails when hints are disabled") {
