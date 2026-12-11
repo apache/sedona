@@ -42,21 +42,23 @@ viz 模块共同使用，从而提供一套完整的地理空间分析工具。
 DBSCAN 函数在 scala/java 中位于 `org.apache.sedona.stats.clustering.DBSCAN.dbscan`，在 python 中位于 `sedona.stats.clustering.dbscan.dbscan`。
 
 该函数使用 DBSCAN 算法为 dataframe 的每一条记录标注一个聚类标签。
-dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
 必须显式提供列名。新增列将命名为 'cluster'。
+
+几何对象按平面距离度量，单位与坐标相同。地理对象按球面距离度量，单位为米。
+地理对象的邻居通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。
 
 ### 参数
 
 括号中的名字是 python 中的变量名
 
-- dataframe —— 待聚类的 dataframe。必须包含至少一列 GeometryType 列
-- epsilon —— DBSCAN 算法的最小距离参数
+- dataframe —— 待聚类的 dataframe。必须包含至少一列几何列或地理列
+- epsilon —— DBSCAN 算法的最小距离参数，对地理列以米为单位
 - minPts (min_pts) —— DBSCAN 算法的最小点数参数
-- geometry —— 几何列的列名
+- geometry —— 几何列或地理列的列名
 - includeOutliers (include_outliers) —— 是否在输出中包含离群点。默认为 false
-- useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false
 
 输出是输入 DataFrame，每一行新增了聚类标签。如果包含离群点，离群点的聚类值为 -1。
 
@@ -112,10 +114,13 @@ Weighting 相关函数在 scala/java 中位于 `org.apache.sedona.stats.Weightin
 
 通用的 `addDistanceBandColumn`（python 中为 `add_distance_band_column`）函数会为 dataframe 添加一个 weights 列，包含距离阈值内的其他记录及其权重。
 
-dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
-必须显式提供列名。新增列将命名为 'cluster'。
+必须显式提供列名。
+
+几何对象按平面距离度量，单位与坐标相同。地理对象按球面距离度量，单位为米。
+地理对象的邻居通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。
 
 ### 参数
 
@@ -123,27 +128,25 @@ dataframe 应至少包含一列 `GeometryType` 类型的列。各行必须唯一
 
 括号中的名字是 python 中的变量名
 
-- dataframe —— 包含几何列的 DataFrame
-- threshold —— 判定邻居的距离阈值
+- dataframe —— 包含几何列或地理列的 DataFrame
+- threshold —— 判定邻居的距离阈值，对地理列以米为单位
 - binary —— 邻居使用二进制权重还是反距离权重（dist^alpha）
 - alpha —— 反距离权重使用的 alpha 值，当 binary 为 true 时忽略
 - includeZeroDistanceNeighbors (include_zero_distance_neighbors) —— 是否包含距离为 0 的邻居。若包含且 binary 为 false，按浮点规范（除以 0），其值会是无穷大
 - includeSelf (include_self) —— 是否将自身包含在邻居列表中
 - selfWeight (self_weight) —— 自身权重的取值
-- geometry —— 几何列的列名
-- useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false
+- geometry —— 几何列或地理列的列名
 
 #### addBinaryDistanceBandColumn
 
 括号中的名字是 python 中的变量名
 
-- dataframe —— 包含几何列的 DataFrame
-- threshold —— 判定邻居的距离阈值
+- dataframe —— 包含几何列或地理列的 DataFrame
+- threshold —— 判定邻居的距离阈值，对地理列以米为单位
 - includeZeroDistanceNeighbors (include_zero_distance_neighbors) —— 是否包含距离为 0 的邻居。若包含且 binary 为 false，按浮点规范（除以 0），其值会是无穷大
 - includeSelf (include_self) —— 是否将自身包含在邻居列表中
 - selfWeight (self_weight) —— 自身权重的取值
-- geometry —— 几何列的列名
-- useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false
+- geometry —— 几何列或地理列的列名
 
 以上两种函数的输出均为输入 DataFrame，每一行新增 weights 列。
 

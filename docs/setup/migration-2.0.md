@@ -177,6 +177,17 @@ The same change reaches the other APIs:
   geography columns as well: a dataframe with a geometry and a geography column needs the name,
   unless one of them is named `geometry`, and a geography named `geometry` is now ranked on the
   sphere.
+* `ST_DBSCAN`, `ST_BinaryDistanceBandColumn` and `ST_WeightedDistanceBandColumn` no longer take
+  `useSpheroid`. Neither do `DBSCAN.dbscan` and the `Weighting` functions `addDistanceBandColumn`,
+  `addBinaryDistanceBandColumn` and `addWeightedDistanceBandColumn`, nor `dbscan`,
+  `add_distance_band_column`, `add_binary_distance_band_column` and
+  `add_weighted_distance_band_column` in Python, where it was `use_spheroid`. A SQL call that
+  still passes it raises an error. In Python, a positional argument after `use_spheroid` now goes
+  to the next parameter without an error, so pass those arguments by name. To measure geometries
+  in longitude and latitude on the sphere, in meters, pass their geography, as shown on the page
+  of [ST_DBSCAN](../api/sql/Clustering-Functions/ST_DBSCAN.md). The removed option measured on
+  the WGS84 spheroid, so the distances differ slightly. Called without a column name, these
+  functions now consider geography columns as well, as `localOutlierFactor` does.
 * In the RDD API, `JoinQuery.KNNJoinQuery` and `JoinQuery.JoinParams` no longer take a
   `DistanceMetric`. The classes `DistanceMetric`, `HaversineItemDistance` and `SpheroidDistance`
   are removed.
