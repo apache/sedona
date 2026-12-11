@@ -38,6 +38,8 @@ public class GeomFromEWKTAndShortestLineTest {
     Geometry withoutSrid = GeometrySerde.deserialize(UDFs.ST_GeomFromEWKT("POINT(1 2)"));
     assertEquals("POINT (1 2)", withoutSrid.toText());
     assertEquals(0, withoutSrid.getSRID());
+
+    assertEquals(4269, UDFs.ST_SRID(UDFs.ST_GeomFromEWKT("SRID=4269;POINT(1 2)")));
   }
 
   @Test

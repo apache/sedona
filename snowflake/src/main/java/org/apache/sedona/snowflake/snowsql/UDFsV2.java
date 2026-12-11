@@ -1271,6 +1271,7 @@ public class UDFsV2 {
     return GeometrySerde.serGeoJson(Functions.setSRID(GeometrySerde.deserGeoJson(geometry), srid));
   }
 
+  @UDFAnnotations.GeometryOnly
   @UDFAnnotations.ParamMeta(
       argNames = {"geom1", "geom2"},
       argTypes = {"Geometry", "Geometry"},
