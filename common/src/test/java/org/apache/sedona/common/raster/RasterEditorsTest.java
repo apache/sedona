@@ -3931,9 +3931,61 @@ public class RasterEditorsTest extends RasterTestBase {
     GridCoverage2D refRaster =
         RasterConstructors.makeEmptyRaster(2, "d", 5, 5, 1, -1, 1.2, -1.2, 0, 0, 4326);
     assertThrows(
-        "Provided input raster and reference raster have different SRIDs",
+        "Provided input raster and reference raster have different CRSs",
         IllegalArgumentException.class,
         () -> RasterEditors.resample(raster, refRaster, false, null));
+  }
+
+  @Test
+  public void testResampleRefRasterSRIDZeroDiffCRS() throws FactoryException {
+    // GIVEN rasters whose SRID is 0: two in different PROJ CRSs, one without a CRS, one local
+    GridCoverage2D lcc =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D otherLcc =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            "+proj=lcc +lat_1=20 +lat_2=60 +lat_0=40 +lon_0=10 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D noCrs =
+        RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0);
+    GridCoverage2D local =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+
+    // WHEN each pair in different CRSs is resampled THEN it is refused
+    for (GridCoverage2D[] pair :
+        new GridCoverage2D[][] {{lcc, otherLcc}, {lcc, noCrs}, {lcc, local}, {noCrs, otherLcc}}) {
+      assertThrows(
+          IllegalArgumentException.class,
+          () -> RasterEditors.resample(pair[0], pair[1], false, "nearestneighbor"));
+    }
+  }
+
+  @Test
+  public void testResampleRefRasterSRIDZeroSameCRS() throws FactoryException, TransformException {
+    // GIVEN two rasters in the same CRS without an EPSG code, and two rasters without a CRS
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D lcc =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
+    GridCoverage2D lccRef =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj);
+    GridCoverage2D noCrs =
+        RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0);
+    GridCoverage2D noCrsRef =
+        RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0);
+
+    // WHEN they are resampled onto the reference
+    GridCoverage2D lccResult = RasterEditors.resample(lcc, lccRef, false, "nearestneighbor");
+    GridCoverage2D noCrsResult = RasterEditors.resample(noCrs, noCrsRef, false, "nearestneighbor");
+
+    // THEN both take the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(lccResult));
+    assertEquals(20, RasterAccessors.getWidth(noCrsResult));
   }
 
   @Test

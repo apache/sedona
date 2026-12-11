@@ -535,9 +535,17 @@ public class RasterEditors {
       throws FactoryException, TransformException {
     int srcSRID = RasterAccessors.srid(raster);
     int destSRID = RasterAccessors.srid(referenceRaster);
-    if (srcSRID != destSRID) {
+    // SRID 0 is no CRS, a CRS without an EPSG code or a local CRS, so compare the CRSs then.
+    CoordinateReferenceSystem srcCRS = raster.getCoordinateReferenceSystem();
+    CoordinateReferenceSystem destCRS = referenceRaster.getCoordinateReferenceSystem();
+    boolean sameCRS =
+        srcSRID != 0
+            || (RasterUtils.hasCRS(srcCRS)
+                ? RasterUtils.hasCRS(destCRS) && CRS.equalsIgnoreMetadata(srcCRS, destCRS)
+                : !RasterUtils.hasCRS(destCRS));
+    if (srcSRID != destSRID || !sameCRS) {
       throw new IllegalArgumentException(
-          "Provided input raster and reference raster have different SRIDs");
+          "Provided input raster and reference raster have different CRSs");
     }
     double[] refRasterMetadata = RasterAccessors.metadata(referenceRaster);
     int newWidth = (int) refRasterMetadata[2];
