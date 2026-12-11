@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5937,7 +5936,7 @@
 sudo<span class="w"> </span>mkdir<span class="w"> </span>/jars
 
 <span class="c1"># Download Sedona jar</span>
-sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/1.9.1/sedona-spark-shaded-3.5_2.12-1.9.1.jar"</span>
+sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/sedona-spark-shaded-3.5_2.12-2.0.0.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/apache/sedona/sedona-spark-shaded-3.5_2.12/2.0.0/sedona-spark-shaded-3.5_2.12-2.0.0.jar"</span>
 
 <span class="c1"># Download GeoTools jar</span>
 sudo<span class="w"> </span>curl<span class="w"> </span>-o<span class="w"> </span>/jars/geotools-wrapper-2.0.0-33.7.jar<span class="w"> </span><span class="s2">"https://repo1.maven.org/maven2/org/datasyslab/geotools-wrapper/2.0.0-33.7/geotools-wrapper-2.0.0-33.7.jar"</span>
@@ -5948,7 +5947,7 @@ sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </
 sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>geopandas
 sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">keplergl</span><span class="o">==</span><span class="m">0</span>.3.2
 sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span><span class="nv">pydeck</span><span class="o">==</span><span class="m">0</span>.8.0
-sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>attrs<span class="w"> </span>matplotlib<span class="w"> </span>descartes<span class="w"> </span>apache-sedona<span class="o">==</span><span class="m">1</span>.9.1
+sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </span>pip<span class="w"> </span>install<span class="w"> </span>attrs<span class="w"> </span>matplotlib<span class="w"> </span>descartes<span class="w"> </span>apache-sedona<span class="o">==</span><span class="m">2</span>.0.0
 </code></pre></div>
 <p>When you create an EMR cluster, in the <code>bootstrap action</code>, specify the location of this script.</p>
 <h2 id="add-software-configuration">Add software configuration<a class="headerlink" href="#add-software-configuration" title="Permanent link">&para;</a></h2>
@@ -5957,7 +5956,7 @@ sudo<span class="w"> </span>python3<span class="w"> </span>-m<span class="w"> </
 <span class="w">  </span><span class="o">{</span>
 <span class="w">    </span><span class="s2">"Classification"</span>:<span class="s2">"spark-defaults"</span>,
 <span class="w">    </span><span class="s2">"Properties"</span>:<span class="o">{</span>
-<span class="w">      </span><span class="s2">"spark.yarn.dist.jars"</span>:<span class="w"> </span><span class="s2">"/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar,/jars/geotools-wrapper-2.0.0-33.7.jar"</span>,
+<span class="w">      </span><span class="s2">"spark.yarn.dist.jars"</span>:<span class="w"> </span><span class="s2">"/jars/sedona-spark-shaded-3.5_2.12-2.0.0.jar,/jars/geotools-wrapper-2.0.0-33.7.jar"</span>,
 <span class="w">      </span><span class="s2">"spark.serializer"</span>:<span class="w"> </span><span class="s2">"org.apache.spark.serializer.KryoSerializer"</span>,
 <span class="w">      </span><span class="s2">"spark.kryo.registrator"</span>:<span class="w"> </span><span class="s2">"org.apache.sedona.core.serde.SedonaKryoRegistrator"</span>,
 <span class="w">      </span><span class="s2">"spark.sql.extensions"</span>:<span class="w"> </span><span class="s2">"org.apache.sedona.viz.sql.SedonaVizExtensions,org.apache.sedona.sql.SedonaSqlExtensions"</span>
@@ -5990,7 +5989,7 @@ sudo<span class="w"> </span>R<span class="w"> </span>-e<span class="w"> </span><
 
 <span class="nf">Sys.setenv</span><span class="p">(</span>
 <span class="w">  </span><span class="s">"SEDONA_JAR_FILES"</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="nf">paste</span><span class="p">(</span>
-<span class="w">    </span><span class="s">"/jars/sedona-spark-shaded-3.5_2.12-1.9.1.jar"</span><span class="p">,</span>
+<span class="w">    </span><span class="s">"/jars/sedona-spark-shaded-3.5_2.12-2.0.0.jar"</span><span class="p">,</span>
 <span class="w">    </span><span class="s">"/jars/geotools-wrapper-2.0.0-33.7.jar"</span><span class="p">,</span>
 <span class="w">    </span><span class="n">sep</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="s">":"</span>
 <span class="w">  </span><span class="p">)</span>
@@ -6001,7 +6000,7 @@ sudo<span class="w"> </span>R<span class="w"> </span>-e<span class="w"> </span><
 <p>The Jupyter example above does not need this step because EMR runs Livy in cluster deploy mode, where the driver runs on a YARN container that receives the jars.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p><code>SEDONA_JAR_FILES</code> holds a <code>:</code>-separated list of jars, and setting it only replaces the Sedona Maven coordinate. <code>apache.sedona</code> still requests <code>org.datasyslab:geotools-wrapper:2.0.0-33.7</code> through <code>--packages</code>, so the driver needs access to Maven Central, or that jar already in its Ivy cache, either way. Listing the GeoTools wrapper jar in <code>SEDONA_JAR_FILES</code> is harmless. If you leave <code>SEDONA_JAR_FILES</code> unset, <code>apache.sedona</code> also requests <code>org.apache.sedona:sedona-spark-shaded-&lt;spark version&gt;_&lt;scala version&gt;:1.9.1</code>. Ivy caches the downloaded jars per user, so only the first connection downloads them, but on a slow network that first connection can exceed the default <code>sparklyr.connect.timeout</code>.</p>
+<p><code>SEDONA_JAR_FILES</code> holds a <code>:</code>-separated list of jars, and setting it only replaces the Sedona Maven coordinate. <code>apache.sedona</code> still requests <code>org.datasyslab:geotools-wrapper:2.0.0-33.7</code> through <code>--packages</code>, so the driver needs access to Maven Central, or that jar already in its Ivy cache, either way. Listing the GeoTools wrapper jar in <code>SEDONA_JAR_FILES</code> is harmless. If you leave <code>SEDONA_JAR_FILES</code> unset, <code>apache.sedona</code> also requests <code>org.apache.sedona:sedona-spark-shaded-&lt;spark version&gt;_&lt;scala version&gt;:2.0.0</code>. Ivy caches the downloaded jars per user, so only the first connection downloads them, but on a slow network that first connection can exceed the default <code>sparklyr.connect.timeout</code>.</p>
 </div>
 <h3 id="verify-the-r-installation">Verify the R installation<a class="headerlink" href="#verify-the-r-installation" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><span class="nf">sdf_sql</span><span class="p">(</span><span class="n">sc</span><span class="p">,</span><span class="w"> </span><span class="s">"SELECT ST_Point(0.0, 0.0) AS geom"</span><span class="p">)</span><span class="w"> </span><span class="o">%&gt;%</span><span class="w"> </span><span class="nf">collect</span><span class="p">()</span>
