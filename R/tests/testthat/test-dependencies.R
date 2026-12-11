@@ -25,14 +25,14 @@ sedona_packages <- function(spark_version, scala_version = NULL) {
 }
 
 test_that("Spark 3.x requests the Scala 2.12 artifact", {
-  expect_true("org.apache.sedona:sedona-spark-shaded-3.5_2.12:1.9.1" %in% sedona_packages("3.5", "2.12"))
-  expect_true("org.apache.sedona:sedona-spark-shaded-3.5_2.12:1.9.1" %in% sedona_packages("3.5"))
+  expect_true("org.apache.sedona:sedona-spark-shaded-3.5_2.12:2.0.0" %in% sedona_packages("3.5", "2.12"))
+  expect_true("org.apache.sedona:sedona-spark-shaded-3.5_2.12:2.0.0" %in% sedona_packages("3.5"))
 })
 
 test_that("Spark 4.x requests the Scala 2.13 artifact even when sparklyr passes 2.12", {
   # sparklyr hands extensions "2.12" for every Spark >= 3.0
-  expect_true("org.apache.sedona:sedona-spark-shaded-4.0_2.13:1.9.1" %in% sedona_packages("4.0", "2.12"))
-  expect_true("org.apache.sedona:sedona-spark-shaded-4.1_2.13:1.9.1" %in% sedona_packages("4.1"))
+  expect_true("org.apache.sedona:sedona-spark-shaded-4.0_2.13:2.0.0" %in% sedona_packages("4.0", "2.12"))
+  expect_true("org.apache.sedona:sedona-spark-shaded-4.1_2.13:2.0.0" %in% sedona_packages("4.1"))
   expect_false(any(grepl("_2.12:", sedona_packages("4.0", "2.12"))))
 })
 
