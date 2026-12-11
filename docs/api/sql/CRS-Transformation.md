@@ -146,6 +146,8 @@ SELECT ST_Transform(
 ) AS transformed_point
 ```
 
+To keep longitudes past ±180°, add `+over` to the PROJ string. See [Longitudes Past ±180°](#longitudes-past-180).
+
 ### PROJJSON
 
 PROJJSON is a JSON representation of CRS, useful when working with JSON-based workflows.
@@ -443,6 +445,37 @@ WHERE ST_YMin(geom) > -90 AND ST_YMax(geom) < 90
 ```
 
 A few projections return infinite or `NaN` coordinates for some points without reporting an error, for example the point opposite the center of a stereographic projection. `ST_Transform` returns these coordinates unchanged.
+
+## Longitudes Past ±180°
+
+Since Sedona 1.9.0, `ST_Transform` follows PROJ and wraps longitudes into the range -180 to 180. For example, the Web Mercator (EPSG:3857) point `POINT (20037600 0)` is a little east of the 180° meridian. Sedona 1.9.0 and later, and PROJ, transform it to longitude -179.9992. Sedona 1.7 (GeoTools) gave 180.0008.
+
+Because of this, a geometry that crosses the 180° meridian can break. For example, a buffer that you make in EPSG:3857 around a point near 180° and transform back to EPSG:4326 becomes a polygon almost 360° wide. It does not contain its own center point:
+
+```sql
+-- 50 km buffer around (179.9, -16.5)
+SELECT ST_Transform(
+    ST_Buffer(ST_Transform(ST_Point(179.9, -16.5), 'EPSG:4326', 'EPSG:3857'), 50000),
+    'EPSG:3857',
+    'EPSG:4326'
+) AS buffer
+-- Longitudes from -179.93 to 179.99
+```
+
+To keep longitudes past ±180°, give the CRS as a PROJ string with `+over`, as in PROJ. The buffer then stays in one piece:
+
+```sql
+SELECT ST_Transform(
+    ST_Buffer(ST_Transform(ST_Point(179.9, -16.5), 'EPSG:4326', 'EPSG:3857'), 50000),
+    '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs +over',
+    'EPSG:4326'
+) AS buffer
+-- Longitudes from 179.45 to 180.35
+```
+
+You can also use `+over` in the target CRS. A PROJ string has no EPSG code, so the result has SRID 0. When you transform this result again, give the same PROJ string as the source CRS. If you leave out the source CRS, `ST_Transform` raises an error because the geometry has no SRID. If you give `EPSG:3857` as the source CRS, the longitudes are wrapped again.
+
+In Spark, `spark.sedona.crs.geotools=all` makes `ST_Transform` use GeoTools for vector data, which gives the same results as Sedona 1.7. See [Parameters](Parameter.md).
 
 ## Coordinate Order
 
