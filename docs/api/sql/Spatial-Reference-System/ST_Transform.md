@@ -25,6 +25,8 @@ Transform the Spatial Reference System / Coordinate Reference System of A, from 
 
 Since `v1.9.0`, Sedona supports multiple CRS formats including EPSG codes, WKT1, WKT2, PROJ strings, and PROJJSON. Grid files for high-accuracy datum transformations are also supported.
 
+Since `v1.9.0`, longitudes in the result are between -180 and 180, as in PROJ, so a geometry that crosses the antimeridian does not stay in one piece. To keep longitudes past ±180°, add `+over` to the PROJ string of the projected CRS, as described in [CRS Transformation](../CRS-Transformation.md).
+
 !!!tip
     For comprehensive details on supported CRS formats, grid file usage, and more examples, see [CRS Transformation](../CRS-Transformation.md).
 

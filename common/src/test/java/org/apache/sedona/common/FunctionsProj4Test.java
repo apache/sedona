@@ -645,6 +645,69 @@ public class FunctionsProj4Test extends TestBase {
     FunctionsProj4.transform(point, "EPSG:4326", "INVALID:CRS");
   }
 
+  // ==================== Longitudes Past 180 ====================
+
+  // The PROJ string of EPSG:3857, with +over
+  private static final String WEB_MERCATOR_OVER =
+      "+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m"
+          + " +nadgrids=@null +wktext +no_defs +over";
+
+  @Test
+  public void testTransformWrapsLongitudePast180() {
+    // Longitudes are wrapped into -180..180, as in PROJ. Expected values from PROJ 9.8.1.
+    Geometry inverse =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(20100000.0, 0.0)),
+            "EPSG:3857",
+            "EPSG:4326");
+    assertEquals(-179.4386278919762, inverse.getCoordinate().x, 1e-9);
+
+    Geometry forward =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)), "EPSG:4326", "EPSG:3857");
+    assertEquals(-19926188.851995964, forward.getCoordinate().x, 1e-6);
+  }
+
+  @Test
+  public void testTransformOverKeepsLongitudePast180() {
+    // +over keeps longitudes past 180, as in PROJ. Expected values from PROJ 9.8.1.
+    Geometry inverse =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(20100000.0, 0.0)),
+            WEB_MERCATOR_OVER,
+            "EPSG:4326");
+    assertEquals(180.5613721080238, inverse.getCoordinate().x, 1e-9);
+    assertEquals(4326, inverse.getSRID());
+
+    Geometry forward =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)),
+            "EPSG:4326",
+            WEB_MERCATOR_OVER);
+    assertEquals(20148827.833582517, forward.getCoordinate().x, 1e-6);
+    // An SRID cannot carry +over
+    assertEquals(0, forward.getSRID());
+  }
+
+  @Test
+  public void testTransformBufferAcrossAntimeridian() {
+    // A buffer drawn in Web Mercator around a point near 180 has vertices on both sides of 180
+    Point center = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
+    Geometry buffer = FunctionsProj4.transform(center, "EPSG:4326", "EPSG:3857").buffer(50000);
+
+    // Wrapped into -180..180, it becomes a polygon almost 360 degrees wide
+    Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
+    assertTrue(wrapped.getEnvelopeInternal().getWidth() > 359);
+    assertFalse(wrapped.intersects(center));
+
+    // With +over it stays in one piece
+    Geometry kept = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
+    assertTrue(kept.isValid());
+    assertTrue(kept.intersects(center));
+    assertEquals(179.45, kept.getEnvelopeInternal().getMinX(), 0.01);
+    assertEquals(180.35, kept.getEnvelopeInternal().getMaxX(), 0.01);
+  }
+
   // ==================== UserData Preservation ====================
 
   @Test

@@ -444,6 +444,24 @@ WHERE ST_YMin(geom) > -90 AND ST_YMax(geom) < 90
 
 A few projections return infinite or `NaN` coordinates for some points without reporting an error, for example the point opposite the center of a stereographic projection. `ST_Transform` returns these coordinates unchanged.
 
+## Longitudes Past ±180°
+
+`ST_Transform` returns longitudes between -180 and 180, as PROJ does. A point a little past 180° comes back near -180, and a point a little past -180° comes back near 180. For example, the Web Mercator (EPSG:3857) point with x = 20100000 m lies about 0.56° east of 180°, and it transforms to EPSG:4326 at longitude -179.44.
+
+So a geometry that crosses the antimeridian does not stay in one piece. A 50 km buffer drawn in Web Mercator around the point (179.9, -16.5) has vertices on both sides of 180°. In EPSG:4326 it becomes a polygon almost 360° wide, which does not contain (179.9, -16.5). Before v1.9.0, `ST_Transform` used GeoTools, which keeps longitudes past ±180°.
+
+To keep longitudes past ±180°, add `+over` to the PROJ string of the projected CRS. The query below uses the PROJ string of EPSG:3857 with `+over` as the source CRS. The buffer stays in one piece, from longitude 179.45 to 180.35, the same result that GeoTools gives:
+
+```sql
+SELECT ST_Transform(
+    ST_Buffer(ST_Transform(ST_Point(179.9, -16.5), 'EPSG:4326', 'EPSG:3857'), 50000),
+    '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs +over',
+    'EPSG:4326'
+) AS buffer
+```
+
+`+over` also works on the target CRS. Then a longitude such as 181 transforms to a point past the edge of the map, not to a point near -179. The result has SRID 0, so give the PROJ string as the source CRS when you transform it again.
+
 ## Coordinate Order
 
 Sedona expects geometries to be in **longitude/latitude (lon/lat)** order. If your data is in lat/lon order, use `ST_FlipCoordinates` to swap the coordinates before transformation.

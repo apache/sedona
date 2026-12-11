@@ -444,6 +444,24 @@ WHERE ST_YMin(geom) > -90 AND ST_YMax(geom) < 90
 
 少数投影对某些点会返回无穷大或 `NaN` 坐标而不报告错误，例如立体投影中心的对跖点。`ST_Transform` 会原样返回这些坐标。
 
+## 超过 ±180° 的经度
+
+与 PROJ 一样，`ST_Transform` 返回的经度位于 -180 到 180 之间。略超过 180° 的点会变为接近 -180 的经度，略超过 -180° 的点会变为接近 180 的经度。例如，Web Mercator（EPSG:3857）中 x = 20100000 m 的点位于 180° 以东约 0.56°，转换到 EPSG:4326 后的经度为 -179.44。
+
+因此，跨越反子午线的几何对象无法保持为一个整体。在 Web Mercator 中围绕点 (179.9, -16.5) 生成的 50 km 缓冲区在 180° 两侧都有顶点。转换到 EPSG:4326 后，它会变成一个宽度接近 360° 的多边形，且不包含 (179.9, -16.5)。在 v1.9.0 之前，`ST_Transform` 使用 GeoTools，GeoTools 会保留超过 ±180° 的经度。
+
+如需保留超过 ±180° 的经度，请在投影 CRS 的 PROJ 字符串中加入 `+over`。下面的查询将带有 `+over` 的 EPSG:3857 PROJ 字符串用作源 CRS。缓冲区保持为一个整体，经度范围为 179.45 到 180.35，与 GeoTools 的结果相同：
+
+```sql
+SELECT ST_Transform(
+    ST_Buffer(ST_Transform(ST_Point(179.9, -16.5), 'EPSG:4326', 'EPSG:3857'), 50000),
+    '+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs +over',
+    'EPSG:4326'
+) AS buffer
+```
+
+`+over` 也可用于目标 CRS。此时，经度为 181 之类的点会转换到地图边缘之外，而不是转换到接近 -179 的位置。结果的 SRID 为 0，因此再次转换时，请将该 PROJ 字符串作为源 CRS 传入。
+
 ## 坐标顺序
 
 Sedona 期望几何对象使用 **经度/纬度（lon/lat）** 顺序。如果你的数据是 lat/lon 顺序，请在转换前使用 `ST_FlipCoordinates` 交换坐标。
