@@ -38,7 +38,7 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
     StructType(Seq(StructField("isCore", BooleanType), StructField("cluster", LongType)))
 
   override def inputTypes: Seq[AbstractDataType] =
-    Seq(GeometryUDT(), DoubleType, IntegerType, BooleanType)
+    Seq(TypeCollection(GeometryUDT(), GeographyUDT()), DoubleType, IntegerType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
@@ -60,7 +60,6 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       getScalarValue[Int](2, "minPts"),
       geometryColumnName,
       SedonaConf.fromActiveSession().getDBSCANIncludeOutliers,
-      getScalarValue[Boolean](3, "useSpheroid"),
       "__isCore",
       "__cluster",
       requiredOutput)

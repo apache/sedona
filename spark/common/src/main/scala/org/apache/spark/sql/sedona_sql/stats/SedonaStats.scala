@@ -177,7 +177,6 @@ object SedonaStats {
         call.int("minPts"),
         call.stringOrNull("geometry"),
         call.bool("includeOutliers"),
-        call.bool("useSpheroid"),
         call.string("isCoreColumnName"),
         call.string("clusterColumnName"))
     case "local_outlier_factor" =>

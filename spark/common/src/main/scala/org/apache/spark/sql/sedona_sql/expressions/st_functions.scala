@@ -1167,8 +1167,8 @@ object st_functions {
   def ST_InterpolatePoint(geom1: String, geom2: String): Column =
     wrapExpression[ST_InterpolatePoint](geom1, geom2)
 
-  def ST_DBSCAN(geom: Column, epsilon: Column, minPoints: Column, useSpheroid: Column): Column =
-    wrapExpression[ST_DBSCAN](geom, epsilon, minPoints, useSpheroid)
+  def ST_DBSCAN(geom: Column, epsilon: Column, minPoints: Column): Column =
+    wrapExpression[ST_DBSCAN](geom, epsilon, minPoints)
 
   def ST_LocalOutlierFactor(geom: Column, k: Column): Column =
     wrapExpression[ST_LocalOutlierFactor](geom, k)

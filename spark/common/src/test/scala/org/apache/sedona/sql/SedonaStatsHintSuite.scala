@@ -95,7 +95,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
     "minPts" -> minPts,
     "geometry" -> null,
     "includeOutliers" -> includeOutliers,
-    "useSpheroid" -> false,
     "isCoreColumnName" -> isCore,
     "clusterColumnName" -> cluster)
 
@@ -276,7 +275,7 @@ class SedonaStatsHintSuite extends TestBaseScala {
           val viaHint =
             hinted(points, "dbscan", dbscanArgs(1.0, 4, includeOutliers, isCore, cluster))
           val direct =
-            DBSCAN.dbscan(points, 1.0, 4, null, includeOutliers, false, isCore, cluster)
+            DBSCAN.dbscan(points, 1.0, 4, null, includeOutliers, isCore, cluster)
           assert(viaHint.columns.toSeq == direct.columns.toSeq)
           assert(clusters(viaHint, isCore, cluster) == clusters(direct, isCore, cluster))
       }
@@ -552,7 +551,7 @@ class SedonaStatsHintSuite extends TestBaseScala {
       for (input <- Seq(points, points.withColumnRenamed("id", "pid"));
         cluster <- Seq("id", "neighbors")) {
         val viaHint = hinted(input, "dbscan", dbscanArgs(1.0, 4, cluster = cluster))
-        val direct = DBSCAN.dbscan(input, 1.0, 4, null, true, false, "isCore", cluster)
+        val direct = DBSCAN.dbscan(input, 1.0, 4, null, true, "isCore", cluster)
         assert(viaHint.columns.toSeq == direct.columns.toSeq)
         val key = input.columns.head
         def cores(df: DataFrame) =

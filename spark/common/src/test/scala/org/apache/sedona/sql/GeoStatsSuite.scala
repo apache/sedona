@@ -76,9 +76,56 @@ class GeoStatsSuite extends TestBaseScala {
       .withColumn("geometry", expr("ST_Point(x, y)"))
   }
 
+  // Ids 1 to 4 lie on both sides of the antimeridian, 333.585199 m apart in a row, and ids 5 to
+  // 7 lie at 80 degrees north, 386.176411 m apart in a row. Id 8 is far from both. On the sphere,
+  // with an epsilon of 500 m and minPts 3, ids 1 to 4 and ids 5 to 7 form two clusters, ids 2, 3
+  // and 6 are their core points, and id 8 is an outlier, as sklearn's DBSCAN gives on great-circle
+  // distances in meters. In the plane, in degrees, ids 1 to 4 are two groups.
+  def getGeographyData: DataFrame = spark.sql("""
+    SELECT id, ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326)) AS geog
+    FROM VALUES (1, 179.995D, 0D), (2, 179.998D, 0D), (3, -179.999D, 0D), (4, -179.996D, 0D),
+      (5, 10D, 80D), (6, 10.02D, 80D), (7, 10.04D, 80D), (8, 10D, 10D) AS t(id, x, y)
+  """)
+
+  private def assertGeographyClusters(rows: Seq[(Int, Long, Boolean)]): Unit = {
+    val byId = rows.map(row => row._1 -> row).toMap
+    assert(rows.length == 8, rows)
+    assert(Seq(1, 2, 3, 4).map(byId(_)._2).distinct.length == 1, rows)
+    assert(Seq(5, 6, 7).map(byId(_)._2).distinct.length == 1, rows)
+    assert(byId(1)._2 != -1 && byId(5)._2 != -1 && byId(1)._2 != byId(5)._2, rows)
+    assert(byId(8)._2 == -1, rows)
+    assert(rows.filter(_._3).map(_._1).toSet == Set(2, 3, 6), rows)
+  }
+
+  it("dbscan clusters geographies by their distance on the sphere") {
+    val function = dbscan(getGeographyData, 500.0, 3)
+      .select("id", "cluster", "isCore")
+      .collect()
+      .map(row => (row.getInt(0), row.getAs[Number](1).longValue, row.getBoolean(2)))
+    assertGeographyClusters(function)
+
+    val sql = getGeographyData
+      .selectExpr("id", "ST_DBSCAN(geog, 500.0, 3) AS result")
+      .selectExpr("id", "result.cluster", "result.isCore")
+      .collect()
+      .map(row => (row.getInt(0), row.getLong(1), row.getBoolean(2)))
+    assertGeographyClusters(sql)
+  }
+
+  it("dbscan does not take a fourth argument") {
+    val exception = intercept[Exception] {
+      getData.withColumn("sql_result", expr("ST_DBSCAN(geometry, 1.0, 4, false)")).collect()
+    }
+    val messages = Iterator.iterate[Throwable](exception)(_.getCause).takeWhile(_ != null)
+    assert(
+      messages.exists(e =>
+        e.getMessage != null && e.getMessage.contains("takes at most 3 argument(s)")),
+      exception)
+  }
+
   it("test dbscan function") {
     val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -91,7 +138,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan function with string ids") {
     val sqlDf = getStringIdData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -105,7 +152,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan function df method") {
     val sqlDf = getData
-      .withColumn("sql_results", ST_DBSCAN(col("geometry"), lit(1.0), lit(4), lit(false)))
+      .withColumn("sql_results", ST_DBSCAN(col("geometry"), lit(1.0), lit(4)))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -116,25 +163,9 @@ class GeoStatsSuite extends TestBaseScala {
     assert(sqlDf.join(functionDf, "id").count() == getData.count())
   }
 
-  it("test dbscan function with distance column") {
-    val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, true)"))
-      .select(
-        col("id"),
-        col("sql_results.cluster").as("cluster"),
-        col("sql_results.isCore").as("isCore"))
-
-    val functionDf =
-      dbscan(getData, 1.0, 4, useSpheroid = true).select(col("id"), col("cluster"), col("isCore"))
-
-    assert(sqlDf.join(functionDf, "id").count() == getData.count())
-  }
-
   it("test dbscan function with scalar subquery") {
     val sqlDf = getData
-      .withColumn(
-        "sql_results",
-        expr("ST_DBSCAN(geometry, (SELECT ARRAY(1.0, 2.0)[0]), 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, (SELECT ARRAY(1.0, 2.0)[0]), 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -150,7 +181,7 @@ class GeoStatsSuite extends TestBaseScala {
     sparkSession.conf.set("spark.graphframes.useLabelsAsComponents", "true")
 
     val sqlDf = getData
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .select(
         col("id"),
         col("sql_results.cluster").as("cluster"),
@@ -176,7 +207,7 @@ class GeoStatsSuite extends TestBaseScala {
 
   it("test dbscan with geom literal") {
     val error = intercept[IllegalArgumentException] {
-      spark.sql("SELECT ST_DBSCAN(ST_GeomFromWKT('POINT(0.0 1.1)'), 1.0, 4, false)").collect()
+      spark.sql("SELECT ST_DBSCAN(ST_GeomFromWKT('POINT(0.0 1.1)'), 1.0, 4)").collect()
     }
     assert(
       error
@@ -187,7 +218,7 @@ class GeoStatsSuite extends TestBaseScala {
   it("test dbscan with minPts variable") {
     val error = intercept[IllegalArgumentException] {
       getData
-        .withColumn("result", ST_DBSCAN(col("geometry"), lit(1.0), col("id"), lit(false)))
+        .withColumn("result", ST_DBSCAN(col("geometry"), lit(1.0), col("id")))
         .collect()
     }
 
@@ -243,9 +274,9 @@ class GeoStatsSuite extends TestBaseScala {
 
     val projected = points
       .withColumn("geom", expr("ST_Point(x, 0D)"))
-      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.1), lit(3), lit(false)).as("result"))
+      .select(col("id"), ST_DBSCAN(col("geom"), lit(1.1), lit(3)).as("result"))
     val inline = spark.sql("""
-        SELECT id, ST_DBSCAN(ST_Point(x, 0D), 1.1, 3, false) AS result
+        SELECT id, ST_DBSCAN(ST_Point(x, 0D), 1.1, 3) AS result
         FROM computed_dbscan_points
       """)
     for (df <- Seq(projected, inline)) {
@@ -295,7 +326,7 @@ class GeoStatsSuite extends TestBaseScala {
       .selectExpr("id", "IF(id < 2, 0D, CAST(id AS DOUBLE)) AS x")
       .checkpoint()
     val rows = points
-      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2, false) AS result")
+      .selectExpr("ST_DBSCAN(ST_Point(x, 0D), 0.1, 2) AS result")
       .select("result.isCore", "result.cluster")
       .collect()
     val (core, noise) = rows.partition(_.getBoolean(0))
@@ -376,7 +407,7 @@ class GeoStatsSuite extends TestBaseScala {
     val exception = intercept[IllegalArgumentException] {
       getData
         .withColumn("__isCore", lit(1))
-        .withColumn("sql_result", expr("ST_DBSCAN(geometry, 0.1, 4, false)"))
+        .withColumn("sql_result", expr("ST_DBSCAN(geometry, 0.1, 4)"))
         .collect()
     }
     assert(
@@ -512,7 +543,7 @@ class GeoStatsSuite extends TestBaseScala {
   it("test ST_Geostats with string column") {
     getData
       .withColumn("someString", lit("test"))
-      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4, false)"))
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 1.0, 4)"))
       .collect()
   }
 }
