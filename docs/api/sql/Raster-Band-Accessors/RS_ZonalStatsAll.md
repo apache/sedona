@@ -43,7 +43,7 @@ Point geometries select the single pixel containing the point under the half-ope
 - max: Maximum value of the zone.
 
 !!!note
-    If the coordinate reference system (CRS) of the input `zone` geometry differs from that of the `raster`, then `zone` will be transformed to match the CRS of the `raster` before computation.
+    If the coordinate reference system (CRS) of the input `zone` geometry differs from that of the `raster`, then `zone` will be transformed to match the CRS of the `raster` before computation. If the `raster` or `zone` doesn't have a CRS then it will default to `4326/WGS84`.
 
     The following conditions will throw an `IllegalArgumentException` if they are not met:
 

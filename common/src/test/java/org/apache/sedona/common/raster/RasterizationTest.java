@@ -1817,8 +1817,7 @@ public class RasterizationTest extends RasterTestBase {
     int counted = 0;
     for (int g = 0; g < grids.length; g++) {
       double[] grid = grids[g];
-      // RS_SetValues gives a raster without an SRID one, which rebuilds its grid as the serializer
-      // does, so half of the rasters have an SRID already.
+      // Half of the rasters have an SRID and half have none.
       GridCoverage2D made =
           numbered(
               RasterConstructors.makeEmptyRaster(

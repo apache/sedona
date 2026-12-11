@@ -2012,6 +2012,43 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assertTrue(expected.equals(actual))
     }
 
+    it("Passed RS_ZonalStats, RS_Value and RS_SetValues on a raster whose CRS has no EPSG code") {
+      // The SRID of this raster is 0, as it is for a raster without a CRS, and it has a CRS.
+      val df = sparkSession.sql("""
+          |SELECT
+          |  RS_SetCRS(
+          |    RS_MakeEmptyRaster(1, 'B', 100, 100, 0, 1000, 10, -10, 0, 0, 0),
+          |    '+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs') AS rast,
+          |  ST_GeomFromWKT('POLYGON ((-95.998 39.002, -95.992 39.002, -95.992 39.007, -95.998 39.007, -95.998 39.002))', 4326) AS zone,
+          |  ST_GeomFromWKT('POINT (-95.995 39.004)', 4326) AS pt
+          |""".stripMargin)
+      assert(df.selectExpr("RS_SRID(rast)").first().getInt(0) == 0)
+      assert(df.selectExpr("RS_ZonalStats(rast, zone, 1, 'count')").first().getDouble(0) == 2860)
+      assert(df.selectExpr("RS_Value(rast, pt)").first().getDouble(0) == 0)
+
+      val changed = df.selectExpr("RS_SetValues(rast, 1, zone, 7) AS changed")
+      assert(
+        changed.selectExpr("RS_SummaryStats(changed, 'sum')").first().getDouble(0) == 2860 * 7)
+      val crs = changed.selectExpr("RS_SRID(changed)", "RS_CRS(changed, 'proj')").first()
+      assert(crs.getInt(0) == 0)
+      assert(crs.getString(1).startsWith("+proj=lcc"))
+    }
+
+    it("Passed RS_SetValues leaves a raster without a CRS without one") {
+      val changed = sparkSession.sql("""
+          |SELECT RS_SetValues(
+          |  RS_MakeEmptyRaster(1, 'B', 100, 100, 0, 1000, 10, -10, 0, 0, 0),
+          |  1,
+          |  ST_GeomFromWKT('POLYGON ((200 200, 700 200, 700 800, 200 800, 200 200))'),
+          |  7) AS changed
+          |""".stripMargin)
+      assert(
+        changed.selectExpr("RS_SummaryStats(changed, 'sum')").first().getDouble(0) == 3000 * 7)
+      val crs = changed.selectExpr("RS_SRID(changed)", "RS_CRS(changed)").first()
+      assert(crs.getInt(0) == 0)
+      assert(crs.isNullAt(1))
+    }
+
     it("Passed RS_ZonalStats") {
       var df = sparkSession.read
         .format("binaryFile")

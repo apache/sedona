@@ -23,7 +23,6 @@ import java.awt.image.Raster;
 import java.awt.image.RenderedImage;
 import java.awt.image.WritableRaster;
 import javax.media.jai.RasterFactory;
-import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
@@ -135,13 +134,11 @@ public class PixelFunctionEditors {
       throws FactoryException, TransformException {
     RasterUtils.ensureBand(raster, band);
 
-    Pair<GridCoverage2D, Geometry> pair = RasterUtils.setDefaultCRSAndTransform(raster, geom);
-    raster = pair.getLeft();
-    geom = pair.getRight();
-
-    // Whether the geometry reaches the raster is decided on the footprint the rasterizer decides
-    // it on, so the two cannot disagree.
-    if (!Rasterization.intersects(raster, geom)) {
+    // What is burned is the geometry as it is in the raster's CRS, where RS_AsRaster moves it by
+    // the same function. So that is what is tested, on the footprint the rasterizer decides it on,
+    // and the two cannot disagree. The moved geometry is not handed on by its SRID: no SRID says
+    // that a geometry is in a CRS without an EPSG code. The raster keeps its CRS, or has none.
+    if (!Rasterization.reaches(raster, geom, RasterUtils.transformToRasterCRS(raster, geom))) {
       throw new IllegalArgumentException(
           "The provided geometry is not intersecting the raster. Please provide a geometry that is in the raster's extent.");
     }

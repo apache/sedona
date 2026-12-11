@@ -173,16 +173,16 @@ public class Rasterization {
    */
   static Selection select(Geometry geom, GridCoverage2D raster, boolean allTouched)
       throws FactoryException {
-    return burn(
-            RasterUtils.transformToRasterCRS(raster, geom),
-            raster,
-            "B",
-            1,
-            Output.SPANS,
-            allTouched,
-            null)
-        .spans
-        .selection();
+    return selectInRasterCRS(RasterUtils.transformToRasterCRS(raster, geom), raster, allTouched);
+  }
+
+  /**
+   * {@link #select} for a geometry that is in the raster's CRS already: its coordinates select the
+   * pixels as they are.
+   */
+  static Selection selectInRasterCRS(Geometry geom, GridCoverage2D raster, boolean allTouched)
+      throws FactoryException {
+    return burn(geom, raster, "B", 1, Output.SPANS, allTouched, null).spans.selection();
   }
 
   /** Where the pixels that a geometry burns go. */
@@ -266,11 +266,13 @@ public class Rasterization {
    * Whether a geometry reaches the raster, on the footprint {@link #rasterize} rejects a geometry
    * by: the outline of the grid that cells are located on, see {@link ReferenceGrid}. A function
    * that returns early for a geometry outside the raster and rasterizes the others has to decide
-   * that with this test. The raster's convex hull is not the same rectangle before the raster is
-   * stored: for a raster made with the corner 0.1 and a pixel size of 0.1 the hull starts at 0.1
-   * and the outline at 0.10000000000000002. A point at 0.1 passed a test on the hull and was
-   * rejected by the rasterizer, and the same point on the same raster read back from a shuffle
-   * failed both.
+   * that on this footprint. RS_ZonalStats, RS_SetValues and RS_Clip do so with {@link #reaches},
+   * for the geometry that they have moved into the raster's CRS: no SRID says of a geometry that it
+   * is in a CRS without an EPSG code, which this test would need. The raster's convex hull is not
+   * the same rectangle before the raster is stored: for a raster made with the corner 0.1 and a
+   * pixel size of 0.1 the hull starts at 0.1 and the outline at 0.10000000000000002. A point at 0.1
+   * passed a test on the hull and was rejected by the rasterizer, and the same point on the same
+   * raster read back from a shuffle failed both.
    *
    * <p>The two are compared as {@link RasterPredicates#rsIntersects(GridCoverage2D, Geometry)}
    * compares them: as they are when the geometry is in the raster's CRS, which is then the test of
