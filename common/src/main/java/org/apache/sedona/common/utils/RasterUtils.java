@@ -584,6 +584,26 @@ public class RasterUtils {
     }
   }
 
+  /**
+   * What RS_CRS returns for a raster without a CRS, and what RS_SetCRS takes to leave a raster
+   * without one.
+   */
+  public static final String NO_CRS = "0";
+
+  /**
+   * Whether a raster with this CRS has a CRS. A raster without one carries GeoTools' wildcard CRS:
+   * RS_MakeEmptyRaster without an SRID, RS_SetSRID(raster, 0) and RS_SetCRS(raster, '0') give it,
+   * and so does a file that states no CRS. A local CRS is a CRS. It has no place on the globe
+   * either, but the raster was given it.
+   *
+   * @param crs the CRS of a raster
+   * @return false for null and for the wildcard CRS
+   */
+  public static boolean hasCRS(CoordinateReferenceSystem crs) {
+    return crs != null
+        && !(crs instanceof DefaultEngineeringCRS && ((DefaultEngineeringCRS) crs).isWildcard());
+  }
+
   public static Geometry convertCRSIfNeeded(
       Geometry geometry, CoordinateReferenceSystem targetCRS) {
     int geomSRID = geometry.getSRID();

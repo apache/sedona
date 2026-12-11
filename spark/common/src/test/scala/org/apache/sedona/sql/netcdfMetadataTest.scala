@@ -68,9 +68,10 @@ class netcdfMetadataTest extends TestBaseScala with BeforeAndAfterAll {
       assertEquals("NetCDF", row.getAs[String]("format"))
       assertEquals(80, row.getAs[Int]("width"))
       assertEquals(48, row.getAs[Int]("height"))
-      // test.nc carries no grid mapping or CRS attributes
+      // test.nc carries no grid mapping or CRS attributes: '0' as RS_CRS says of a raster
+      // without a CRS
       assert(row.isNullAt(row.fieldIndex("srid")))
-      assert(row.isNullAt(row.fieldIndex("crs")))
+      assertEquals("0", row.getAs[String]("crs"))
     }
 
     it("should return exact geoTransform for test.nc") {
@@ -599,14 +600,14 @@ class netcdfMetadataTest extends TestBaseScala with BeforeAndAfterAll {
 
     it("should not infer an SRID from the latitude_longitude mapping name alone") {
       // The mapping name does not fix the datum: without a positive WGS 84 identification
-      // by name, srid must stay null.
+      // by name, srid must stay null, and no CRS is reported.
       val row = sparkSession.read
         .format("netcdf.metadata")
         .load(variantsDir + "test_gridmapping_plain.nc")
         .select("srid", "crs")
         .first()
       assert(row.isNullAt(row.fieldIndex("srid")))
-      assert(row.isNullAt(row.fieldIndex("crs")))
+      assertEquals("0", row.getAs[String]("crs"))
     }
 
     it("should not report EPSG:4326 for a non-WGS datum on the WGS 84 ellipsoid") {
@@ -910,7 +911,7 @@ class netcdfMetadataTest extends TestBaseScala with BeforeAndAfterAll {
       val df = sparkSession.read.format("netcdf.metadata").load(variantsDir + "test_auxcrs.nc")
       val row = df.select("srid", "crs").first()
       assert(row.isNullAt(row.fieldIndex("srid")))
-      assert(row.isNullAt(row.fieldIndex("crs")))
+      assertEquals("0", row.getAs[String]("crs"))
       // The extent itself is still reported, just unlabeled
       val gt = df
         .selectExpr("geoTransform.upperLeftX", "geoTransform.upperLeftY", "geoTransform.scaleX")

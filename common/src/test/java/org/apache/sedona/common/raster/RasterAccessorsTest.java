@@ -504,10 +504,13 @@ public class RasterAccessorsTest extends RasterTestBase {
   }
 
   @Test
-  public void testCrsNullForNoCrs() throws FactoryException {
-    // oneBandRaster has no CRS (SRID=0)
-    String crs = RasterAccessors.crs(oneBandRaster);
-    assertNull(crs);
+  public void testCrsOfARasterWithoutACrs() throws FactoryException {
+    // oneBandRaster has no CRS. RS_CRS answers '0' for it in every format, and not null: a null
+    // would take the raster with it in RS_SetCRS(a, RS_CRS(b)).
+    assertEquals("0", RasterAccessors.crs(oneBandRaster));
+    for (String format : new String[] {"projjson", "wkt2", "wkt1", "proj"}) {
+      assertEquals(format, "0", RasterAccessors.crs(oneBandRaster, format));
+    }
   }
 
   @Test

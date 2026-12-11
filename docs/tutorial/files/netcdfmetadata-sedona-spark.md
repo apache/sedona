@@ -114,7 +114,7 @@ Each row describes one NetCDF file:
 | `width` | Int | Grid X size (length of the X/longitude dimension); null if the file has no gridded (rank ≥ 2) variable |
 | `height` | Int | Grid Y size (length of the Y/latitude dimension); null if the file has no gridded (rank ≥ 2) variable |
 | `srid` | Int | EPSG code resolved from the CRS; null if not resolvable |
-| `crs` | String | CRS in WKT form: verbatim (WKT1 or WKT2) when the file declares `crs_wkt`/`spatial_ref`, otherwise WKT2 derived from the CF `grid_mapping` parameters; null when the file defines no CRS |
+| `crs` | String | CRS in WKT form: verbatim (WKT1 or WKT2) when the file declares `crs_wkt`/`spatial_ref`, otherwise WKT2 derived from the CF `grid_mapping` parameters; `'0'` when no CRS is found for the file, as [RS_CRS](../../api/sql/Raster-Operators/RS_CRS.md) returns for a raster without one |
 | `geoTransform` | Struct | GDAL-style affine transform; null for irregular grids, and whenever `cornerCoordinates` is null (see below) |
 | `cornerCoordinates` | Struct | Spatial extent (minX/minY/maxX/maxY); null if the file has no gridded variable, its trailing dimensions have no 1-D coordinate variables, or a coordinate variable has fewer than two finite values |
 | `dimensions` | Array[Struct] | All dimensions in the file |
@@ -169,8 +169,8 @@ conservative deviation from GDAL: a `latitude_longitude` mapping is translated o
 when its attributes positively identify the Earth figure (a resolvable datum or
 ellipsoid name, explicit figure parameters, or `towgs84`) — the WGS 84 assumption
 GDAL applies to a bare geographic mapping is never reported as if the file declared
-it, so both columns stay null in that case, as they do for grid mappings the
-translation does not cover (e.g. `rotated_latitude_longitude`).
+it, so `srid` stays null and `crs` is `'0'` in that case, as they are for grid mappings
+the translation does not cover (e.g. `rotated_latitude_longitude`).
 
 ### Using the CRS downstream
 
@@ -185,7 +185,8 @@ rast = file_df.selectExpr("RS_FromNetCDF(content, 'O3') as rast").selectExpr(
 )
 
 # Full-fidelity case (non-EPSG or custom CRS): carry the WKT.
-# RS_SetCRS accepts EPSG codes, WKT1, WKT2, PROJ strings, and PROJJSON.
+# RS_SetCRS accepts EPSG codes, WKT1, WKT2, PROJ strings, and PROJJSON, and '0',
+# which is the crs of a file without a CRS and leaves the raster without one.
 meta = sedona.read.format("netcdf.metadata").load(path).select("crs").first()
 rast = file_df.selectExpr("RS_FromNetCDF(content, 'O3') as rast").selectExpr(
     "RS_SetCRS(rast, '" + meta["crs"] + "') as rast"

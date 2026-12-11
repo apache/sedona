@@ -739,7 +739,10 @@ class NetCdfMetadataPartitionReader(
       case "height" => info.height.map(h => h: Any).orNull
       case "srid" => info.srid.map(s => s: Any).orNull
       case "crs" =>
-        if (info.crs != null) UTF8String.fromString(info.crs) else null
+        // '0' when no CRS is found for the file, as RS_CRS says of a raster without one. It is
+        // written out here: this reader does not load the GeoTools classes that hold the
+        // constant.
+        UTF8String.fromString(if (info.crs != null) info.crs else "0")
       case "geoTransform" =>
         info.extent
           .flatMap(_.geoTransform)

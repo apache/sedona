@@ -33,7 +33,6 @@ import org.apache.spark.sql.types.StructType
 import org.apache.spark.unsafe.types.UTF8String
 import org.geotools.coverage.grid.GridCoverage2D
 import org.geotools.gce.geotiff.GeoTiffReader
-import org.geotools.referencing.crs.DefaultEngineeringCRS
 
 import java.net.URI
 import scala.collection.mutable
@@ -159,7 +158,8 @@ class GeoTiffMetadataPartitionReader(
 
     lazy val crsStr = Try {
       val crs = raster.getCoordinateReferenceSystem
-      if (crs == null || crs.isInstanceOf[DefaultEngineeringCRS]) null
+      // '0' for a file without a CRS, as RS_CRS says of a raster without one
+      if (!RasterUtils.hasCRS(crs)) RasterUtils.NO_CRS
       else crs.toWKT
     }.getOrElse(null)
 

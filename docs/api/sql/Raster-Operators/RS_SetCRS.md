@@ -36,6 +36,9 @@ Since: `v1.9.0`
 | WKT2 | `'GEOGCRS["WGS 84", DATUM["World Geodetic System 1984", ...], ...]'` |
 | PROJ string | `'+proj=longlat +datum=WGS84 +no_defs'` |
 | PROJJSON | `'{"type": "GeographicCRS", "name": "WGS 84", ...}'` |
+| No CRS | `'0'` |
+
+`'0'` removes the CRS of the raster, as `RS_SetSRID(raster, 0)` does. It is what [RS_CRS](RS_CRS.md) returns for a raster without a CRS, so `RS_SetCRS(a, RS_CRS(b))` gives `a` the CRS of `b` also when `b` has none. `'0'` is accepted since `v2.0.0`.
 
 ## SQL Examples
 
@@ -50,6 +53,12 @@ Setting CRS with a PROJ string (useful for custom projections):
 ```sql
 SELECT RS_SetCRS(raster, '+proj=lcc +lat_1=25 +lat_2=60 +lat_0=42.5 +lon_0=-100 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs')
 FROM raster_table
+```
+
+Removing the CRS:
+
+```sql
+SELECT RS_SetCRS(raster, '0') FROM raster_table
 ```
 
 Setting CRS with a WKT1 string:

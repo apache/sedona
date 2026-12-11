@@ -31,6 +31,8 @@ import java.util.List;
 import org.apache.sedona.common.raster.MapAlgebra;
 import org.apache.sedona.common.raster.RasterAccessors;
 import org.apache.sedona.common.raster.RasterConstructors;
+import org.apache.sedona.common.raster.RasterEditors;
+import org.apache.sedona.common.raster.serde.Serde;
 import org.geotools.api.coverage.SampleDimensionType;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
@@ -66,6 +68,40 @@ public class RasterUtilsTest {
     Assert.assertEquals(3857, transformed.getSRID());
     Assert.assertEquals(222638.9816, transformed.getCoordinate().x, 0.0001);
     Assert.assertEquals(111325.1429, transformed.getCoordinate().y, 0.0001);
+  }
+
+  @Test
+  public void testHasCRS() throws Exception {
+    // A raster without a CRS: made without an SRID, or with its SRID set to 0. It stays one when
+    // it is stored.
+    GridCoverage2D without = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 0, 1);
+    GridCoverage2D inWGS84 = RasterConstructors.makeEmptyRaster(1, 10, 10, 0, 0, 1, -1, 0, 0, 4326);
+    Assert.assertFalse(RasterUtils.hasCRS(null));
+    Assert.assertFalse(hasCRS(without));
+    Assert.assertFalse(hasCRS(Serde.deserialize(Serde.serialize(without))));
+    Assert.assertFalse(hasCRS(RasterEditors.setSrid(inWGS84, 0)));
+
+    Assert.assertTrue(hasCRS(inWGS84));
+    // A CRS without an EPSG code: the SRID of the raster is 0, and it has a CRS.
+    GridCoverage2D custom =
+        RasterEditors.setCrs(
+            without,
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    assertEquals(0, RasterAccessors.srid(custom));
+    Assert.assertTrue(hasCRS(custom));
+    // A local CRS has no place on the globe, as no CRS has none, and it is a CRS.
+    GridCoverage2D local =
+        RasterEditors.setCrs(
+            without,
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+                + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+    Assert.assertTrue(hasCRS(local));
+    Assert.assertTrue(hasCRS(Serde.deserialize(Serde.serialize(local))));
+    Assert.assertNotEquals("0", RasterAccessors.crs(local, "wkt1"));
+  }
+
+  private static boolean hasCRS(GridCoverage2D raster) {
+    return RasterUtils.hasCRS(raster.getCoordinateReferenceSystem());
   }
 
   @Test

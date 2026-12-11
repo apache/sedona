@@ -202,6 +202,50 @@ class geotiffMetadataTest extends TestBaseScala with BeforeAndAfterAll {
       assertEquals(517, row.getAs[Int]("height"))
     }
 
+    it("should report '0' as the crs of a file without a CRS") {
+      // What RS_CRS says of a raster without a CRS, so that RS_SetCRS(rast, crs) keeps the row.
+      // RS_AsGeoTiff does not write a raster without a CRS, so the file is written here: 4 by 3
+      // pixels with a pixel size and a corner, and without the keys of a CRS.
+      val entries = 11
+      val scaleAt = 8 + 2 + entries * 12 + 4
+      val tiepointAt = scaleAt + 3 * 8
+      val pixelsAt = tiepointAt + 6 * 8
+      val tiff = java.nio.ByteBuffer
+        .allocate(pixelsAt + 4 * 3)
+        .order(java.nio.ByteOrder.LITTLE_ENDIAN)
+      tiff.put('I'.toByte).put('I'.toByte).putShort(42).putInt(8).putShort(entries.toShort)
+      val (short, long, double) = (3, 4, 12)
+      def entry(tag: Int, fieldType: Int, count: Int, value: Int): Unit = {
+        tiff.putShort(tag.toShort).putShort(fieldType.toShort).putInt(count)
+        if (fieldType == short) tiff.putShort(value.toShort).putShort(0) else tiff.putInt(value)
+      }
+      entry(256, long, 1, 4) // ImageWidth
+      entry(257, long, 1, 3) // ImageLength
+      entry(258, short, 1, 8) // BitsPerSample
+      entry(259, short, 1, 1) // Compression: none
+      entry(262, short, 1, 1) // PhotometricInterpretation: black is zero
+      entry(273, long, 1, pixelsAt) // StripOffsets
+      entry(277, short, 1, 1) // SamplesPerPixel
+      entry(278, long, 1, 3) // RowsPerStrip
+      entry(279, long, 1, 4 * 3) // StripByteCounts
+      entry(33550, double, 3, scaleAt) // ModelPixelScaleTag
+      entry(33922, double, 6, tiepointAt) // ModelTiepointTag
+      tiff.putInt(0)
+      Seq(1.0, 1.0, 0.0).foreach(tiff.putDouble)
+      Seq(0.0, 0.0, 0.0, 0.0, 3.0, 0.0).foreach(tiff.putDouble)
+      val file = new File(tempDir, "without_a_crs.tiff")
+      java.nio.file.Files.write(file.toPath, tiff.array())
+
+      val row = sparkSession.read
+        .format("geotiff.metadata")
+        .load(file.getAbsolutePath)
+        .select("width", "srid", "crs")
+        .first()
+      assertEquals(4, row.getAs[Int]("width"))
+      assertEquals(0, row.getAs[Int]("srid"))
+      assertEquals("0", row.getAs[String]("crs"))
+    }
+
     it("should detect COG properties from a generated COG") {
       // Generate a COG with known parameters: LZW compression, 256 tile size, 2 overviews
       val cogBytes = sparkSession.read
