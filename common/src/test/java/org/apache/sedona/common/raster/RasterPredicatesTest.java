@@ -1271,6 +1271,19 @@ public class RasterPredicatesTest extends RasterTestBase {
     Assert.assertTrue(RasterPredicates.rsIntersects(tile, point));
     Assert.assertTrue(RasterPredicates.rsContains(tile, point));
     Assert.assertFalse(RasterPredicates.rsIntersects(tile, geometryOf("POINT (-120 36.4)", 4979)));
+
+    // EPSG:5498 is NAD83 with a height, whose horizontal part GeoTools gives with its latitude
+    // first. A point in it has its longitude first, as everywhere in Sedona: at 70 degrees west
+    // and 40 north it is in the tile there, and not in the tile at 40 east and 70 south.
+    GridCoverage2D there =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, -70.5, 40.5, 0.01, -0.01, 0, 0, 4326);
+    GridCoverage2D transposed =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, 39.5, -69.5, 0.01, -0.01, 0, 0, 4326);
+    Geometry withAHeight = geometryOf("POINT Z (-70 40 235)", 5498);
+    Assert.assertTrue(RasterPredicates.rsIntersects(there, withAHeight));
+    Assert.assertTrue(RasterPredicates.rsContains(there, withAHeight));
+    Assert.assertFalse(RasterPredicates.rsIntersects(transposed, withAHeight));
+    Assert.assertFalse(RasterPredicates.rsContains(transposed, withAHeight));
   }
 
   @Test

@@ -509,17 +509,27 @@ public class RasterPredicates {
 
   /**
    * The CRS of an SRID. A geometry has two coordinates here, so for a CRS with a height, as
-   * EPSG:4979 or a compound CRS, it is the CRS without the height.
+   * EPSG:4979 or a compound CRS, it is the CRS without the height, with its longitude or easting
+   * first as everywhere in Sedona. GeoTools gives the horizontal part of a compound CRS in the
+   * order of its EPSG code: NAD83 with its latitude first for EPSG:5498, NAD83 with a height. Such
+   * a part is taken by its own EPSG code, and the CRS stays as it is if it has none.
    */
   private static CoordinateReferenceSystem crsOf(int srid) {
     CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
-    if (crs.getCoordinateSystem().getDimension() > 2) {
-      CoordinateReferenceSystem withoutHeight = CRS.getHorizontalCRS(crs);
-      if (withoutHeight != null) {
-        return withoutHeight;
-      }
+    if (crs.getCoordinateSystem().getDimension() <= 2) {
+      return crs;
     }
-    return crs;
+    CoordinateReferenceSystem withoutHeight = CRS.getHorizontalCRS(crs);
+    if (withoutHeight == null || CRS.getAxisOrder(withoutHeight) != CRS.AxisOrder.NORTH_EAST) {
+      return withoutHeight == null ? crs : withoutHeight;
+    }
+    Integer code;
+    try {
+      code = CRS.lookupEpsgCode(withoutHeight, false);
+    } catch (FactoryException e) {
+      code = null;
+    }
+    return code == null ? crs : FunctionsGeoTools.sridToCRS(code);
   }
 
   /**

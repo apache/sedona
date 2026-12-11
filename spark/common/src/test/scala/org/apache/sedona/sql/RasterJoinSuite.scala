@@ -562,6 +562,25 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         4979)
       assert(accepted === Seq(0))
     }
+
+    // EPSG:5498 is NAD83 with a height, whose horizontal part GeoTools gives with its latitude
+    // first. A point in it has its longitude first: the first point is in the tile at 70 degrees
+    // west and 40 north, and the second, with the two swapped, in the tile at 40 east and 70 south.
+    it("points in a compound CRS with a height: a join returns what the filter returns") {
+      val points = Seq("POINT Z (-70 40 235)", "POINT Z (40 -70 235)")
+      val there = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -70.5, 40.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -70.5, 40.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(there === Seq(0))
+      val transposed = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 39.5, -69.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 39.5, -69.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(transposed === Seq(1))
+    }
   }
 
   describe("raster across the antimeridian") {
