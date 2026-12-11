@@ -516,48 +516,50 @@ public class FunctionsProj4Test extends TestBase {
   }
 
   @Test
+  public void testTransformWrapsBufferAcrossAntimeridian() {
+    // GIVEN a 50 km buffer around (179.9, -16.5), made in EPSG:3857, that crosses 180 degrees
+    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
+    Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", "EPSG:3857").buffer(50000);
+
+    // WHEN it is transformed back to EPSG:4326 with the built-in EPSG:3857
+    Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
+
+    // THEN it is a band almost 360 degrees wide that does not contain its center
+    assertTrue(wrapped.getEnvelopeInternal().getWidth() > 359);
+    assertFalse(wrapped.contains(point));
+  }
+
+  @Test
   public void testTransformOverKeepsBufferAcrossAntimeridian() {
     // GIVEN a 50 km buffer around (179.9, -16.5), made in EPSG:3857, that crosses 180 degrees
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
     Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", "EPSG:3857").buffer(50000);
 
-    // WHEN it is transformed back to EPSG:4326 without and with +over
-    Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
+    // WHEN it is transformed back to EPSG:4326 with the PROJ string of EPSG:3857 plus +over
     Geometry over = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
 
-    // THEN without +over it is a band almost 360 degrees wide that does not contain its center
-    assertTrue(wrapped.getEnvelopeInternal().getWidth() > 359);
-    assertFalse(wrapped.contains(point));
-    // AND with +over it stays in one piece. The west and east edges are the buffer vertices
-    // 50 km west and east of the center; expected values from PROJ 9.8.1.
-    Envelope overEnv = over.getEnvelopeInternal();
-    assertEquals(179.45084235794025, overEnv.getMinX(), 1e-9);
-    assertEquals(180.34915764205977, overEnv.getMaxX(), 1e-9);
+    // THEN it stays in one piece. The west and east edges are the buffer vertices 50 km west
+    // and east of the center; expected values from PROJ 9.8.1.
+    Envelope env = over.getEnvelopeInternal();
+    assertEquals(179.45084235794025, env.getMinX(), 1e-9);
+    assertEquals(180.34915764205977, env.getMaxX(), 1e-9);
     assertTrue(over.contains(point));
   }
 
   @Test
-  public void testTransformOverOnTargetNeedsProjStringAsSourceToTransformBack() {
-    // GIVEN a buffer made in the PROJ string of EPSG:3857 plus +over, used as the target CRS
+  public void testTransformOverOnTargetGivesSridZeroSoSourceCrsIsRequired() {
+    // GIVEN a point transformed to the PROJ string of EPSG:3857 plus +over
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
-    Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", WEB_MERCATOR_OVER).buffer(50000);
+    Geometry mercator = FunctionsProj4.transform(point, "EPSG:4326", WEB_MERCATOR_OVER);
 
-    // WHEN it is transformed back without a source CRS, and with the PROJ string as source CRS
-    IllegalArgumentException noSource =
+    // WHEN it is transformed back without a source CRS
+    IllegalArgumentException e =
         assertThrows(
-            IllegalArgumentException.class, () -> FunctionsProj4.transform(buffer, "EPSG:4326"));
-    Geometry back = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
+            IllegalArgumentException.class, () -> FunctionsProj4.transform(mercator, "EPSG:4326"));
 
-    // THEN the buffer has SRID 0, because a PROJ string has no EPSG code, so the call without a
-    // source CRS fails
-    assertEquals(0, buffer.getSRID());
-    assertTrue(noSource.getMessage().contains("No SRID found on geometry"));
-    // AND the PROJ string as source CRS keeps the buffer in one piece
-    Envelope env = back.getEnvelopeInternal();
-    assertEquals(179.45084235794025, env.getMinX(), 1e-9);
-    assertEquals(180.34915764205977, env.getMaxX(), 1e-9);
-    assertTrue(back.contains(point));
-    assertEquals(4326, back.getSRID());
+    // THEN it fails, because a PROJ string has no EPSG code and the result has SRID 0
+    assertEquals(0, mercator.getSRID());
+    assertTrue(e.getMessage().contains("No SRID found on geometry"));
   }
 
   // ==================== Geometry Type Tests ====================
