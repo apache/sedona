@@ -112,9 +112,76 @@ class NativeStatsExecutionSuite extends FunSuite with BeforeAndAfterAll {
     val result = LocalOutlierFactor.localOutlierFactor(points, k = 1, geometry = "geometry")
     assert(
       result.select("id", "lof").collect().forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9))
-    val sql = points.selectExpr("id", "ST_LocalOutlierFactor(geometry, 1, false) AS lof")
+    val sql = points.selectExpr("id", "ST_LocalOutlierFactor(geometry, 1) AS lof")
     val rows = sql.collect()
     assert(rows.length == 4)
     assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9))
+  }
+
+  test("LOF ranks and measures a native geography on the sphere") {
+    // Points between 70 and 72 degrees north. Expected from sklearn's LocalOutlierFactor with
+    // n_neighbors=4 on great-circle distances in meters; in the plane, in degrees, the point
+    // with id 2 gets other neighbors and a factor of about 1.0218.
+    val points = spark.sql("""
+      SELECT id, ST_SetSRID(ST_Point(x, y), 4326) AS geometry
+      FROM VALUES (0, 1.6D, 70.889D), (1, 3.826D, 71.585D), (2, 3.879D, 70.074D),
+        (3, 2.907D, 70.466D), (4, 1.1D, 71.986D), (5, 0.302D, 70.611D), (6, 3.952D, 71.929D),
+        (7, 0.057D, 71.764D), (8, 0.852D, 71.918D), (9, 0.292D, 71.229D), (10, 0.088D, 71.072D),
+        (11, 6.0D, 71.0D) AS t(id, x, y)
+    """)
+    def lofOfPointTwo(data: DataFrame, column: String): Double =
+      LocalOutlierFactor
+        .localOutlierFactor(data, k = 4, geometry = column)
+        .where("id = 2")
+        .select("lof")
+        .head()
+        .getDouble(0)
+    val onTheSphere =
+      lofOfPointTwo(points.selectExpr("id", "ST_GeomToGeography(geometry) AS geog"), "geog")
+    assert(math.abs(onTheSphere - 1.302791139998935) < 1e-9, onTheSphere)
+    assert(math.abs(lofOfPointTwo(points, "geometry") - 1.302791139998935) > 0.1)
+  }
+
+  test("LOF and its SQL physical function take a native geography") {
+    // Automatic broadcasts are off in this suite: a geography KNN join runs only as one
+    val geographies = points.selectExpr("id", "ST_GeomToGeography(geometry) AS geog", "payload")
+    val result = LocalOutlierFactor.localOutlierFactor(geographies, k = 1, geometry = "geog")
+    val lofs = result.select("lof").collect().map(_.getDouble(0))
+    assert(lofs.length == 4)
+    assert(lofs.forall(lof => math.abs(lof - 1d) < 1e-9), lofs.mkString(", "))
+    val rows = geographies.selectExpr("id", "ST_LocalOutlierFactor(geog, 1) AS lof").collect()
+    assert(rows.length == 4)
+    assert(rows.forall(row => math.abs(row.getDouble(1) - 1d) < 1e-9), rows.mkString(", "))
+  }
+
+  test(
+    "LOF keeps the native rows that share a location when the query selects only the location") {
+    // Spark hands the function only the columns the query uses, so without id the three rows at
+    // POINT (0 0) reach it alike
+    spark
+      .range(6)
+      .selectExpr(
+        "id",
+        "CASE WHEN id < 3 THEN 0D ELSE CAST(id AS DOUBLE) END AS x",
+        "CASE WHEN id < 3 THEN 0D ELSE id * 2D END AS y")
+      .createOrReplaceTempView("native_observations")
+    for (shape <- Seq(
+        "ST_SetSRID(ST_Point(x, y), 4326)",
+        "ST_GeomToGeography(ST_SetSRID(ST_Point(x, y), 4326))")) {
+      val located = s"(SELECT id, $shape AS shape FROM native_observations)"
+      val withoutId = spark
+        .sql(s"SELECT shape, ST_LocalOutlierFactor(shape, 2) AS lof FROM $located")
+        .collect()
+        .map(_.getAs[Double]("lof"))
+        .sorted
+      val withId = spark
+        .sql(s"SELECT id, shape, ST_LocalOutlierFactor(shape, 2) AS lof FROM $located")
+        .collect()
+        .map(_.getAs[Double]("lof"))
+        .sorted
+      assert(withoutId.length == 6, shape)
+      assert(withId.length == 6, shape)
+      withoutId.zip(withId).foreach { case (a, b) => assert(math.abs(a - b) < 1e-9, shape) }
+    }
   }
 }

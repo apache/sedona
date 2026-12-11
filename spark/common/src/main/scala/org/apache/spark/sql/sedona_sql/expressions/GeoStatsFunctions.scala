@@ -25,8 +25,8 @@ import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.catalyst.expressions.{Attribute, Expression}
-import org.apache.spark.sql.functions.{col, struct}
-import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.functions.{col, monotonically_increasing_id, struct}
+import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
 
 private[apache] case class ST_DBSCAN(children: Seq[Expression])
@@ -74,7 +74,7 @@ private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
   override def dataType: DataType = DoubleType
 
   override def inputTypes: Seq[AbstractDataType] =
-    Seq(GeometryUDT(), IntegerType, BooleanType)
+    Seq(TypeCollection(GeometryUDT(), GeographyUDT()), IntegerType)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
@@ -82,13 +82,23 @@ private[apache] case class ST_LocalOutlierFactor(children: Seq[Expression])
   override def transformDataframe(
       dataframe: DataFrame,
       resultAttrs: Seq[Attribute]): DataFrame = {
+    // localOutlierFactor tells rows apart by their contents, and Spark hands this function only
+    // the columns the query uses, so rows that differ in the other columns can arrive alike.
+    // Number the rows to keep them apart. The checkpoint keeps the numbers: localOutlierFactor
+    // reads its input more than once, and the order of the rows can change between reads.
+    val rowNumber = Iterator
+      .from(0)
+      .map(i => s"__row$i")
+      .find(name => !dataframe.columns.exists(_.equalsIgnoreCase(name)))
+      .get
+    val numbered = dataframe.withColumn(rowNumber, monotonically_increasing_id()).checkpoint()
     localOutlierFactor(
-      dataframe,
+      numbered,
       getScalarValue[Int](1, "k"),
       geometryColumnName,
       SedonaConf.fromActiveSession().isIncludeTieBreakersInKNNJoins,
-      getScalarValue[Boolean](2, "useSphere"),
       getResultName(resultAttrs))
+      .drop(rowNumber)
   }
 }
 
