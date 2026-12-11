@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -2937,6 +2936,17 @@
     <span class="md-ellipsis">
       
         Points That Cannot Be Transformed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#longitudes-past-180" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Longitudes Past ±180°
       
     </span>
   </a>
@@ -6191,6 +6201,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#longitudes-past-180" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Longitudes Past ±180°
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#coordinate-order" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6393,6 +6414,7 @@
 <span class="w">    </span><span class="s1">'+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=NAD83 +units=m +no_defs'</span>
 <span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">transformed_point</span>
 </code></pre></div>
+<p>To keep longitudes past ±180°, add <code>+over</code> to the PROJ string. See <a href="#longitudes-past-180">Longitudes Past ±180°</a>.</p>
 <h3 id="projjson">PROJJSON<a class="headerlink" href="#projjson" title="Permanent link">&para;</a></h3>
 <p>PROJJSON is a JSON representation of CRS, useful when working with JSON-based workflows.</p>
 <div class="highlight"><pre><span></span><code><span class="c1">-- Transform using PROJJSON for target CRS</span>
@@ -6666,6 +6688,26 @@
 <span class="k">WHERE</span><span class="w"> </span><span class="n">ST_YMin</span><span class="p">(</span><span class="n">geom</span><span class="p">)</span><span class="w"> </span><span class="o">&gt;</span><span class="w"> </span><span class="o">-</span><span class="mi">90</span><span class="w"> </span><span class="k">AND</span><span class="w"> </span><span class="n">ST_YMax</span><span class="p">(</span><span class="n">geom</span><span class="p">)</span><span class="w"> </span><span class="o">&lt;</span><span class="w"> </span><span class="mi">90</span>
 </code></pre></div>
 <p>A few projections return infinite or <code>NaN</code> coordinates for some points without reporting an error, for example the point opposite the center of a stereographic projection. <code>ST_Transform</code> returns these coordinates unchanged.</p>
+<h2 id="longitudes-past-180">Longitudes Past ±180°<a class="headerlink" href="#longitudes-past-180" title="Permanent link">&para;</a></h2>
+<p>Since Sedona 1.9.0, <code>ST_Transform</code> follows PROJ and wraps longitudes into the range -180 to 180. For example, the Web Mercator (EPSG:3857) point <code>POINT (20037600 0)</code> is a little east of the 180° meridian. Sedona 1.9.0 and later, and PROJ, transform it to longitude -179.9992. Sedona 1.7 (GeoTools) gave 180.0008. The wrap also occurs in the other direction. Longitude 181 in EPSG:4326 transforms to x = -19926188.85 in EPSG:3857, near the west edge of the map.</p>
+<p>Because of this, a geometry that crosses the 180° meridian (the antimeridian) can break. For example, a buffer that you make in EPSG:3857 around a point near 180° and transform back to EPSG:4326 becomes a polygon almost 360° wide. It does not contain its own center point:</p>
+<div class="highlight"><pre><span></span><code><span class="c1">-- 50 km buffer around (179.9, -16.5)</span>
+<span class="k">SELECT</span><span class="w"> </span><span class="n">ST_Transform</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ST_Buffer</span><span class="p">(</span><span class="n">ST_Transform</span><span class="p">(</span><span class="n">ST_Point</span><span class="p">(</span><span class="mi">179</span><span class="p">.</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">16</span><span class="p">.</span><span class="mi">5</span><span class="p">),</span><span class="w"> </span><span class="s1">'EPSG:4326'</span><span class="p">,</span><span class="w"> </span><span class="s1">'EPSG:3857'</span><span class="p">),</span><span class="w"> </span><span class="mi">50000</span><span class="p">),</span>
+<span class="w">    </span><span class="s1">'EPSG:3857'</span><span class="p">,</span>
+<span class="w">    </span><span class="s1">'EPSG:4326'</span>
+<span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">buffer</span>
+<span class="c1">-- Longitudes from -179.93 to 179.99</span>
+</code></pre></div>
+<p>To keep longitudes past ±180°, give the CRS as a PROJ string with <code>+over</code>, as in PROJ. The buffer then stays in one piece:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">ST_Transform</span><span class="p">(</span>
+<span class="w">    </span><span class="n">ST_Buffer</span><span class="p">(</span><span class="n">ST_Transform</span><span class="p">(</span><span class="n">ST_Point</span><span class="p">(</span><span class="mi">179</span><span class="p">.</span><span class="mi">9</span><span class="p">,</span><span class="w"> </span><span class="o">-</span><span class="mi">16</span><span class="p">.</span><span class="mi">5</span><span class="p">),</span><span class="w"> </span><span class="s1">'EPSG:4326'</span><span class="p">,</span><span class="w"> </span><span class="s1">'EPSG:3857'</span><span class="p">),</span><span class="w"> </span><span class="mi">50000</span><span class="p">),</span>
+<span class="w">    </span><span class="s1">'+proj=merc +a=6378137 +b=6378137 +lat_ts=0 +lon_0=0 +x_0=0 +y_0=0 +k=1 +units=m +nadgrids=@null +wktext +no_defs +over'</span><span class="p">,</span>
+<span class="w">    </span><span class="s1">'EPSG:4326'</span>
+<span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">buffer</span>
+<span class="c1">-- Longitudes from 179.45 to 180.35</span>
+</code></pre></div>
+<p>You can also use <code>+over</code> in the target CRS. Then longitude 181 transforms to x = 20148827.83, past the east edge of the map. A PROJ string has no EPSG code, so the result has SRID 0. When you transform this result again, give the same PROJ string as the source CRS. If you leave out the source CRS, <code>ST_Transform</code> raises an error because the geometry has no SRID. If you give <code>EPSG:3857</code> as the source CRS, the longitudes are wrapped again.</p>
 <h2 id="coordinate-order">Coordinate Order<a class="headerlink" href="#coordinate-order" title="Permanent link">&para;</a></h2>
 <p>Sedona expects geometries to be in <strong>longitude/latitude (lon/lat)</strong> order. If your data is in lat/lon order, use <code>ST_FlipCoordinates</code> to swap the coordinates before transformation.</p>
 <div class="highlight"><pre><span></span><code><span class="c1">-- If your data is in lat/lon order, flip first</span>
@@ -6711,7 +6753,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="October 20, 2026 01:18:01 UTC">October 20, 2026 01:18:01</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 17:13:42 UTC">December 11, 2026 17:13:42</span>
   </span>
 
     
