@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
+import com.google.common.geometry.S1Angle;
 import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
@@ -113,7 +114,7 @@ public final class WGS84Envelopes {
       if (shape.isEmpty()) {
         return shape;
       }
-      bound = boundOf(shape, transform);
+      bound = boundOf(shape, transform, RasterPredicates.toItsLongitudeAndLatitude(crs));
     } catch (TransformException | RuntimeException | AssertionError e) {
       // The CRS has no coordinates in WGS84 for a part of the outline, or S2 cannot take it. S2
       // reports some of that in an assertion.
@@ -183,8 +184,17 @@ public final class WGS84Envelopes {
    * as well, and they mean nothing: every corner of the envelope of a line in a UTM zone that
    * reaches 190,000 km east and west gets one on the central meridian of the zone. A predicate
    * finds the part of such a line that is in a raster, so a join has to find the line.
+   *
+   * <p>A point whose datum is not WGS84's returns from WGS84 up to 130 m from where it was, as
+   * {@link RasterPredicates#isOnTheGlobe} tells. It is on the globe if it returns from the
+   * longitude and latitude of its own datum. The predicates take a point from WGS84 into the CRS of
+   * a raster, the other way, and a point that near a side of the raster is on it, so the rectangle
+   * is larger by twice how far apart the two ways are.
+   *
+   * @param toItsLongitudeAndLatitude see {@link RasterPredicates#toItsLongitudeAndLatitude}
    */
-  private static S2LatLngRect boundOf(Geometry shape, MathTransform transform)
+  private static S2LatLngRect boundOf(
+      Geometry shape, MathTransform transform, MathTransform toItsLongitudeAndLatitude)
       throws TransformException {
     Geometry cut = cut(shape);
     Geometry sides = JTS.transform(cut, transform);
@@ -195,6 +205,8 @@ public final class WGS84Envelopes {
     Coordinate[] inWGS84 = sides.getCoordinates();
     MathTransform back = transform.inverse();
     double[] returned = new double[2];
+    // How far apart the two ways are, in radians.
+    double apart = 0;
     for (int i = 0; i < inWGS84.length; i++) {
       S2LatLng place = S2LatLng.fromDegrees(inWGS84[i].y, inWGS84[i].x);
       // False for a coordinate that is not a number as well.
@@ -204,11 +216,21 @@ public final class WGS84Envelopes {
       returned[0] = inWGS84[i].x;
       returned[1] = inWGS84[i].y;
       back.transform(returned, 0, returned, 0, 1);
-      if (!RasterPredicates.isSamePlace(inItsCRS[i], new Coordinate(returned[0], returned[1]), 0)) {
+      if (!RasterPredicates.isSamePlace(inItsCRS[i], new Coordinate(returned[0], returned[1]), 0)
+          && !RasterPredicates.isOnTheGlobe(toItsLongitudeAndLatitude, inItsCRS[i])) {
         return S2LatLngRect.full();
       }
+      // Where the point is in WGS84 the other way.
+      transform.transform(returned, 0, returned, 0, 1);
+      S2LatLng otherWay = S2LatLng.fromDegrees(returned[1], returned[0]);
+      if (!otherWay.isValid()) {
+        return S2LatLngRect.full();
+      }
+      apart = Math.max(apart, place.getDistance(otherWay).radians());
       bound = bound.addPoint(place);
     }
+    // A predicate takes a point that is within twice that of a side of a raster to be on it.
+    S1Angle twoWaysApart = S1Angle.radians(2 * apart);
     boolean reversed = false;
     Geography ofSides;
     if (shape instanceof Polygon) {
@@ -234,11 +256,11 @@ public final class WGS84Envelopes {
       // A point has no sides. And between corners that are more than half of all longitudes apart
       // a great circle runs the other way round, while a distance join pairs an outline that wide
       // with everything.
-      return bound;
+      return bound.expandedByDistance(twoWaysApart);
     }
     Geometry corners = JTS.transform(shape, transform);
     Geography ofCorners =
         Constructors.geomToS2Geography(reversed ? corners.reverse() : corners, true);
-    return bound.union(ofCorners.region().getRectBound());
+    return bound.union(ofCorners.region().getRectBound()).expandedByDistance(twoWaysApart);
   }
 }

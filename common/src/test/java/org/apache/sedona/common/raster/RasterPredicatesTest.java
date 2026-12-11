@@ -2523,4 +2523,76 @@ public class RasterPredicatesTest extends RasterTestBase {
       MapProjection.SKIP_SANITY_CHECKS = skipped;
     }
   }
+
+  @Test
+  public void testGeometryInAProjectionOfASphere() throws FactoryException, ParseException {
+    // EPSG:2163 is a projection of a sphere. GeoTools takes a point from it to WGS84 and back 60 m
+    // from where it was, as it drops the height that the change of datum gives the point. Its
+    // (0 0) is at 100 degrees west and 45.19 degrees north in WGS84, in the middle of two tiles of
+    // about 150 km, one in longitude and latitude and one in Web Mercator. 150 km east of it is
+    // outside both.
+    GridCoverage2D[] rasters = {
+      RasterConstructors.makeEmptyRaster(1, "d", 100, 100, -101, 46.2, 0.02, -0.02, 0, 0, 4326),
+      RasterConstructors.makeEmptyRaster(
+          1, "d", 100, 100, -11232000, 5752000, 2000, -2000, 0, 0, 3857)
+    };
+    String[] inside = {
+      "POINT (0 0)",
+      "LINESTRING (-5000 -5000, 5000 5000)",
+      "POLYGON ((-5000 -5000, 5000 -5000, 5000 5000, -5000 5000, -5000 -5000))"
+    };
+    String[] outside = {"POINT (150000 0)", "LINESTRING (150000 -5000, 150000 5000)"};
+    for (GridCoverage2D raster : rasters) {
+      Geometry area = WGS84Envelopes.ofRaster(raster);
+      for (String wkt : inside) {
+        Geometry geometry = geometryOf(wkt, 2163);
+        Assert.assertTrue(wkt, RasterPredicates.rsIntersects(raster, geometry));
+        Assert.assertTrue(wkt, RasterPredicates.rsContains(raster, geometry));
+        Assert.assertTrue(wkt, area.intersects(WGS84Envelopes.ofGeometry(geometry)));
+        // The area of the geometry is where it is, not the whole globe.
+        Assert.assertFalse(
+            wkt,
+            WGS84Envelopes.ofGeometry(geometry)
+                .intersects(GEOMETRY_FACTORY.createPoint(new Coordinate(0, 0))));
+      }
+      for (String wkt : outside) {
+        Assert.assertFalse(wkt, RasterPredicates.rsIntersects(raster, geometryOf(wkt, 2163)));
+      }
+    }
+  }
+
+  @Test
+  public void testPointThatAUtmZoneTakesIntoARasterFromAcrossTheGlobe()
+      throws FactoryException, ParseException {
+    // A raster from 500 to 2,500 km east of the central meridian of UTM zone 33, and a point in
+    // the Southern Ocean at 161 degrees west. GeoTools takes the point into the raster, where the
+    // zone's projection takes it back to itself, and from there to 24.6 degrees east and 47.3
+    // degrees north. It is not in the raster.
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      GridCoverage2D raster =
+          RasterConstructors.makeEmptyRaster(
+              1, "d", 100, 100, 500000, 5800000, 20000, -20000, 0, 0, 32633);
+      Assert.assertFalse(
+          RasterPredicates.rsIntersects(raster, geometryOf("POINT (-161 -64)", 4326)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
+  }
+
+  @Test
+  public void testPointPastTheEndOfWebMercatorOnAnotherDatum()
+      throws FactoryException, ParseException {
+    // A point of Web Mercator past the end of its world, at 180.75 degrees east, has a longitude
+    // outside -180 to 180 and is no place, in a raster of the whole world in WGS84 or in NAD83.
+    // On the way to NAD83 the change of datum takes the point to -179.25 degrees, where it does
+    // not come back from, while the projection of Web Mercator takes it back.
+    Geometry past = geometryOf("POINT (20121521.56 -6926796.78)", 3857);
+    for (int srid : new int[] {4326, 4269}) {
+      GridCoverage2D world =
+          RasterConstructors.makeEmptyRaster(1, "d", 360, 180, -180, 90, 1, -1, 0, 0, srid);
+      Assert.assertFalse("" + srid, RasterPredicates.rsIntersects(world, past));
+    }
+  }
 }

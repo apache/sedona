@@ -312,6 +312,37 @@ public class WGS84EnvelopesTest {
   }
 
   @Test
+  public void testRasterInAProjectionOfASphereIsWhereItIs() throws FactoryException {
+    // Tiles of 100 km in projections of spheres: EASE-Grid North and South, the US National Atlas
+    // and the Mercator projection of a sphere. GeoTools takes a point from them to WGS84 and back
+    // 12 to 130 m from where it was, as it drops the height that the change of datum gives the
+    // point. Each tile is still a few degrees wide, and its area too.
+    double[][] tiles = {
+      {3408, -1600000, -1500000, -45, 70.31},
+      {3409, -1600000, -1500000, -135, -70.31},
+      {2163, -1600000, -1500000, -116.02, 29.89},
+      {3785, -12000000, 3100000, -107.35, 26.56}
+    };
+    for (double[] tile : tiles) {
+      Geometry area = WGS84Envelopes.ofRaster(raster((int) tile[0], tile[1], tile[2], 1000, 100));
+      Envelope envelope = area.getEnvelopeInternal();
+      String name = "EPSG:" + (int) tile[0] + " " + envelope;
+      assertTrue(name, envelope.getWidth() < 5 && envelope.getHeight() < 2);
+      // The middle of the tile.
+      assertTrue(name, area.intersects(at(tile[3], tile[4])));
+      assertFalse(name, area.intersects(at(tile[3] + 10, tile[4])));
+    }
+
+    // A tile of 1 m in EPSG:3785 and a point that the predicates take from WGS84 into its CRS 11.5
+    // m north of it, as near as the way there and the way back differ, so on its side. The area is
+    // made the other way, where the point is 21.8 m north of the tile, and holds it all the same.
+    GridCoverage2D small = raster(3785, -11950050, 3050001, 0.01, 100);
+    Geometry beside = at(-107.349121118348, 26.564124652032);
+    assertTrue(RasterPredicates.rsIntersects(small, beside));
+    assertTrue(WGS84Envelopes.ofRaster(small).intersects(beside));
+  }
+
+  @Test
   public void testRasterWithoutACrsIsItsOwnEnvelope() throws FactoryException {
     Envelope envelope = WGS84Envelopes.ofRaster(raster(0, 10, 30, 0.5, 20)).getEnvelopeInternal();
     assertEquals(new Envelope(10, 20, 20, 30), envelope);

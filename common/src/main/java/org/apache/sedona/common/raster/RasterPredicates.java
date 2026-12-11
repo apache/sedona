@@ -37,6 +37,7 @@ import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.ReferenceIdentifier;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.crs.GeographicCRS;
+import org.geotools.api.referencing.crs.ProjectedCRS;
 import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
@@ -723,6 +724,50 @@ public class RasterPredicates {
   }
 
   /**
+   * The longitudes and latitudes a CRS is made from, on its own datum: those a projection is made
+   * from, those of a CRS in longitude and latitude, and WGS84 for any other CRS.
+   */
+  private static CoordinateReferenceSystem longitudesAndLatitudesOf(CoordinateReferenceSystem crs) {
+    if (crs instanceof ProjectedCRS) {
+      return ((ProjectedCRS) crs).getBaseCRS();
+    }
+    return crs instanceof GeographicCRS ? crs : DefaultGeographicCRS.WGS84;
+  }
+
+  /** The way from a CRS to {@link #longitudesAndLatitudesOf} it. See {@link #isOnTheGlobe}. */
+  static MathTransform toItsLongitudeAndLatitude(CoordinateReferenceSystem crs) {
+    return CachedCRSTransformFinder.findTransform(crs, longitudesAndLatitudesOf(crs));
+  }
+
+  /**
+   * Whether a point of a CRS that is not in longitude and latitude is on the globe: it has a
+   * longitude and a latitude and returns from them to where it was. GeoTools gives a longitude and
+   * a latitude to a point that a projection is not made for as well, and they mean nothing. A
+   * longitude outside -180 to 180 is none either, as {@link #isSamePlace} has it: Web Mercator
+   * takes a point past the end of its world to 180.75 degrees east and back.
+   *
+   * <p>A point returns from the longitude and latitude of its own datum. Where a datum changes,
+   * GeoTools drops the height the change gives a point, so a point of the projection of a sphere,
+   * such as EPSG:3408 or EPSG:2163, returns from WGS84 up to 130 m from where it was.
+   *
+   * @param toItsLongitudeAndLatitude see {@link #toItsLongitudeAndLatitude}
+   */
+  static boolean isOnTheGlobe(MathTransform toItsLongitudeAndLatitude, Coordinate point) {
+    double[] there = {point.x, point.y};
+    try {
+      return transform(toItsLongitudeAndLatitude, there, there)
+          // Whichever of the two is the longitude.
+          && Math.abs(there[0]) <= 180
+          && Math.abs(there[1]) <= 180
+          && transform(toItsLongitudeAndLatitude.inverse(), there, there)
+          && isSamePlace(point, new Coordinate(there[0], there[1]), 0);
+    } catch (TransformException e) {
+      // No way back.
+      return false;
+    }
+  }
+
+  /**
    * Compares a geometry with a raster in another CRS, in the CRS of the raster. One is made for one
    * geometry.
    *
@@ -824,6 +869,14 @@ public class RasterPredicates {
     private final double[] target = new double[2];
     /** Where the last point came back to from the raster's CRS. */
     private final double[] returned = new double[2];
+    /**
+     * The ways from the geometry's CRS to {@link #longitudesAndLatitudesOf} it and to those of the
+     * raster's CRS, and from the raster's CRS to its own. Null until a point does not come back.
+     */
+    private MathTransform toItsLongitudeAndLatitude;
+
+    private MathTransform toTheRastersLongitudeAndLatitude;
+    private MathTransform rasterToItsLongitudeAndLatitude;
 
     IntoRasterCRS(
         CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS, Coordinate[] footprint)
@@ -898,11 +951,58 @@ public class RasterPredicates {
         return null;
       }
       return isSamePlace(
-              point,
-              new Coordinate(returned[0], returned[1]),
-              isLongitudeLatitude ? turnOfLongitude : 0)
+                  point,
+                  new Coordinate(returned[0], returned[1]),
+                  isLongitudeLatitude ? turnOfLongitude : 0)
+              || isPlaceOfBothProjections(point)
           ? inFrame(new Coordinate(target[0], target[1]), true)
           : null;
+    }
+
+    /**
+     * Whether a point that does not come back from the raster's CRS to where it was is a place all
+     * the same: the projection of each CRS takes it back from its own longitude and latitude, that
+     * of the geometry's CRS at the point, and that of the raster's at the longitude and latitude of
+     * the point on the raster's datum. Then only the change of datum between the two makes the
+     * point miss: GeoTools drops the height that the change gives a point, so a point of the
+     * projection of a sphere, such as EPSG:3408 or EPSG:2163, comes back from WGS84 up to 130 m
+     * from where it was.
+     *
+     * <p>The raster's projection is asked at the longitude and latitude, not where the point is in
+     * the raster's CRS: far from its central meridian, the projection of a UTM zone gives a point
+     * coordinates that come back to themselves through it, and mean nothing.
+     *
+     * @param point the point that was transformed last
+     */
+    private boolean isPlaceOfBothProjections(Coordinate point) {
+      if (toTheRastersLongitudeAndLatitude == null) {
+        toItsLongitudeAndLatitude = toItsLongitudeAndLatitude(crs);
+        toTheRastersLongitudeAndLatitude =
+            CachedCRSTransformFinder.findTransform(crs, longitudesAndLatitudesOf(rasterCRS));
+        rasterToItsLongitudeAndLatitude = toItsLongitudeAndLatitude(rasterCRS);
+      }
+      if (!(isLongitudeLatitude
+          ? longitudesAndLatitudes.covers(point)
+          : isOnTheGlobe(toItsLongitudeAndLatitude, point))) {
+        return false;
+      }
+      if (rasterLongitude >= 0) {
+        // The longitude and latitude of a raster in longitude and latitude are places.
+        return true;
+      }
+      double[] lonLat = {point.x, point.y};
+      double[] back = new double[2];
+      try {
+        if (!transform(toTheRastersLongitudeAndLatitude, lonLat, lonLat)
+            || !transform(rasterToItsLongitudeAndLatitude.inverse(), lonLat, back)
+            || !transform(rasterToItsLongitudeAndLatitude, back, back)) {
+          return false;
+        }
+      } catch (TransformException e) {
+        // No way into the raster's CRS.
+        return false;
+      }
+      return isSamePlace(new Coordinate(lonLat[0], lonLat[1]), new Coordinate(back[0], back[1]), 0);
     }
 
     /**
