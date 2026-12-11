@@ -24,21 +24,42 @@ import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocalWithNeighborField
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
 import org.apache.spark.sql.DataFrame
-import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeReference, Expression, GetStructField}
+import org.apache.spark.sql.catalyst.expressions.{Attribute, AttributeReference, Expression, GetStructField, Literal}
 import org.apache.spark.sql.functions.{col, monotonically_increasing_id, struct}
 import org.apache.spark.sql.sedona_sql.UDT.{GeographyUDT, GeometryUDT}
 import org.apache.spark.sql.types._
+import org.apache.spark.unsafe.types.UTF8String
 
 private[apache] case class ST_DBSCAN(children: Seq[Expression])
     extends RowIdentityPhysicalFunction {
 
   override def projectableInputIndices: Set[Int] = Set(0)
 
+  private def getTemporaryColumnName(suffix: String, existingNames: Seq[String]): String = {
+    var candidate =
+      "__sedona_dbscan_" + java.util.UUID.randomUUID().toString.replace("-", "") + suffix
+    while (existingNames.exists(name => name.equalsIgnoreCase(candidate))) {
+      candidate =
+        "__sedona_dbscan_" + java.util.UUID.randomUUID().toString.replace("-", "") + suffix
+    }
+    candidate
+  }
+
+  private def isCoreColumnName: String =
+    if (children.length > 5) getScalarValue[UTF8String](5, "isCoreColumnName").toString
+    else "isCore"
+
+  private def clusterColumnName: String =
+    if (children.length > 6) getScalarValue[UTF8String](6, "clusterColumnName").toString
+    else "cluster"
+
   override def dataType: DataType =
-    StructType(Seq(StructField("isCore", BooleanType), StructField("cluster", LongType)))
+    StructType(
+      Seq(StructField(isCoreColumnName, BooleanType), StructField(clusterColumnName, LongType)))
 
   override def inputTypes: Seq[AbstractDataType] =
-    Seq(GeometryUDT(), DoubleType, IntegerType, BooleanType)
+    Seq(GeometryUDT(), DoubleType, IntegerType, BooleanType, BooleanType, StringType, StringType)
+      .take(children.length)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression =
     copy(children = newChildren)
@@ -47,25 +68,32 @@ private[apache] case class ST_DBSCAN(children: Seq[Expression])
       dataframe: DataFrame,
       resultAttrs: Seq[Attribute],
       requiredOutput: Option[Seq[String]]): DataFrame = {
-    require(
-      !dataframe.columns.contains("__isCore"),
-      "__isCore is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
-    require(
-      !dataframe.columns.contains("__cluster"),
-      "__cluster is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
+    val existingColumnNames = dataframe.columns.toSeq :+ getResultName(resultAttrs)
+    val tempIsCoreColumnName = getTemporaryColumnName("_isCore", existingColumnNames)
+    val tempClusterColumnName = getTemporaryColumnName("_cluster", existingColumnNames)
+
+    val includeOutliers: Boolean = children.lift(4) match {
+      case None | Some(Literal(null, _)) =>
+        SedonaConf.fromActiveSession().getDBSCANIncludeOutliers
+      case _ => getScalarValue[Boolean](4, "includeOutliers")
+    }
 
     dbscan(
       dataframe,
       getScalarValue[Double](1, "epsilon"),
       getScalarValue[Int](2, "minPts"),
       geometryColumnName,
-      SedonaConf.fromActiveSession().getDBSCANIncludeOutliers,
+      includeOutliers,
       getScalarValue[Boolean](3, "useSpheroid"),
-      "__isCore",
-      "__cluster",
+      tempIsCoreColumnName,
+      tempClusterColumnName,
       requiredOutput)
-      .withColumn(getResultName(resultAttrs), struct(col("__isCore"), col("__cluster")))
-      .drop("__isCore", "__cluster")
+      .withColumn(
+        getResultName(resultAttrs),
+        struct(
+          col(tempIsCoreColumnName).as(isCoreColumnName),
+          col(tempClusterColumnName).as(clusterColumnName)))
+      .drop(tempIsCoreColumnName, tempClusterColumnName)
   }
 }
 

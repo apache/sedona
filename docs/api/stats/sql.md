@@ -57,7 +57,7 @@ names in parentheses are python variable names
 - epsilon - minimum distance parameter of DBSCAN algorithm
 - minPts (min_pts) - minimum number of points parameter of DBSCAN algorithm
 - geometry - name of the geometry column
-- includeOutliers (include_outliers) - whether to include outliers in the output. Default is false
+- includeOutliers (include_outliers) - whether to include outliers in the output. Default is true
 - useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false
 
 The output is the input DataFrame with the cluster label added to each row. Outlier will have a cluster value of -1 if included.

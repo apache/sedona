@@ -23,10 +23,10 @@ import org.apache.sedona.stats.Weighting.{addBinaryDistanceBandColumn, addWeight
 import org.apache.sedona.stats.clustering.DBSCAN.dbscan
 import org.apache.sedona.stats.hotspotDetection.GetisOrd.gLocal
 import org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor
-import org.apache.spark.sql.DataFrame
+import org.apache.spark.sql.{DataFrame, Row}
 import org.apache.spark.sql.execution.LogicalRDD
 import org.apache.spark.sql.functions.{col, expr, lit}
-import org.apache.spark.sql.types.LongType
+import org.apache.spark.sql.types.{BooleanType, LongType, StructField, StructType}
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_DBSCAN, ST_LocalOutlierFactor}
 import org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec
 import org.apache.spark.sql.execution.FileSourceScanExec
@@ -113,6 +113,46 @@ class GeoStatsSuite extends TestBaseScala {
 
     val functionDf = dbscan(getData, 1.0, 4).select(col("id"), col("cluster"), col("isCore"))
 
+    assert(sqlDf.join(functionDf, "id").count() == getData.count())
+  }
+
+  it("test dbscan can exclude outliers") {
+    val sqlDf = getData
+      .withColumn("sql_results", expr("ST_DBSCAN(geometry, 0.5, 4, false, false)"))
+      .select(
+        col("id"),
+        col("sql_results.cluster").as("cluster"),
+        col("sql_results.isCore").as("isCore"))
+
+    val functionDf =
+      dbscan(getData, 0.5, 4, includeOutliers = false)
+        .select(col("id"), col("cluster"), col("isCore"))
+
+    assert(sqlDf.join(functionDf, "id").count() == 8)
+    assert(sqlDf.filter(col("cluster") === -1L).count() == 0)
+  }
+
+  it("test dbscan with custom result field names") {
+    val sqlDf = getData
+      .withColumn(
+        "sql_results",
+        expr("ST_DBSCAN(geometry, 1.0, 4, false, true, 'isCoreLabel', 'clusterLabel')"))
+      .select(col("id"), col("sql_results"))
+
+    val functionDf =
+      dbscan(
+        getData,
+        1.0,
+        4,
+        useSpheroid = false,
+        includeOutliers = true,
+        isCoreColumnName = "isCoreLabel",
+        clusterColumnName = "clusterLabel")
+        .select(col("id"), col("clusterLabel"), col("isCoreLabel"))
+
+    assert(
+      sqlDf.schema("sql_results").dataType == StructType(
+        Seq(StructField("isCoreLabel", BooleanType), StructField("clusterLabel", LongType))))
     assert(sqlDf.join(functionDf, "id").count() == getData.count())
   }
 
@@ -372,15 +412,30 @@ class GeoStatsSuite extends TestBaseScala {
     assert(result.length > 0)
   }
 
-  it("test DBSCAN with a column named __isCore in input df") {
-    val exception = intercept[IllegalArgumentException] {
-      getData
-        .withColumn("__isCore", lit(1))
-        .withColumn("sql_result", expr("ST_DBSCAN(geometry, 0.1, 4, false)"))
-        .collect()
+  it("test DBSCAN preserves input columns __isCore and __cluster") {
+    val input = spark
+      .createDataFrame(
+        Seq((1, 0.0, "a", "alpha"), (2, 0.5, "b", "beta"), (3, 10.0, "c", "gamma")))
+      .toDF("id", "x", "__isCore", "__cluster")
+      .selectExpr("id", "ST_Point(x, 0.0) AS geometry", "__isCore", "__cluster")
+    val inputRows = input.orderBy("id").collect()
+    val result =
+      input.withColumn("sql_result", expr("ST_DBSCAN(geometry, 1.0, 2, false, true)"))
+    val rows = result.orderBy("id").collect()
+
+    assert(result.columns.toSeq == input.columns.toSeq :+ "sql_result")
+    assert(rows.length == 3)
+    input.schema.fields.foreach { field =>
+      assert(result.schema(field.name) == field)
+      assert(
+        rows.map(_.getAs[Any](field.name)).toSeq ==
+          inputRows.map(_.getAs[Any](field.name)).toSeq)
     }
-    assert(
-      exception.getMessage == "requirement failed: __isCore is a  reserved name by the dbscan algorithm. Please rename the columns before calling the ST_DBSCAN function.")
+    val clusters = rows.map(_.getAs[Row]("sql_result"))
+    assert(clusters.map(_.getAs[Boolean]("isCore")).toSeq == Seq(true, true, false))
+    assert(clusters(0).getAs[Long]("cluster") == clusters(1).getAs[Long]("cluster"))
+    assert(clusters(0).getAs[Long]("cluster") != -1L)
+    assert(clusters(2).getAs[Long]("cluster") == -1L)
   }
 
   it("keeps the GLocal focal field name when Spark inlines its input column") {
