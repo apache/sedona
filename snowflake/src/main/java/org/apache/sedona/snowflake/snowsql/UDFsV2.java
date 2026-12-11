@@ -1271,6 +1271,17 @@ public class UDFsV2 {
     return GeometrySerde.serGeoJson(Functions.setSRID(GeometrySerde.deserGeoJson(geometry), srid));
   }
 
+  @UDFAnnotations.GeometryOnly
+  @UDFAnnotations.ParamMeta(
+      argNames = {"geom1", "geom2"},
+      argTypes = {"Geometry", "Geometry"},
+      returnTypes = "Geometry")
+  public static String ST_ShortestLine(String geom1, String geom2) {
+    return GeometrySerde.serGeoJson(
+        Functions.shortestLine(
+            GeometrySerde.deserGeoJson(geom1), GeometrySerde.deserGeoJson(geom2)));
+  }
+
   @UDFAnnotations.ParamMeta(
       argNames = {"geometry", "distanceTolerance"},
       argTypes = {"Geometry", "double"},

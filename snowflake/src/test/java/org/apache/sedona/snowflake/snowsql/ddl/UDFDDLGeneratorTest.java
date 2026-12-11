@@ -40,6 +40,7 @@ public class UDFDDLGeneratorTest {
       List<String> ddls = UDFDDLGenerator.buildAll(configs(), "@ApacheSedona", false, "");
       assertGeometryOnlyTargets(ddls, "ST_SharedPaths");
       assertGeometryOnlyTargets(ddls, "ST_EqualsIdentical");
+      assertGeometryOnlyTargets(ddls, "ST_ShortestLine");
     } finally {
       restoreGeometryType(originalGeometryType);
     }
@@ -52,6 +53,7 @@ public class UDFDDLGeneratorTest {
     try {
       assertGeographyGenerationRejected("ST_SharedPaths", String.class, String.class);
       assertGeographyGenerationRejected("ST_EqualsIdentical", String.class, String.class);
+      assertGeographyGenerationRejected("ST_ShortestLine", String.class, String.class);
     } finally {
       restoreGeometryType(originalGeometryType);
     }
