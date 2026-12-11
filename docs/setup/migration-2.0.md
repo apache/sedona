@@ -27,11 +27,23 @@ when you upgrade from 1.x. The [release notes](release-notes.md#sedona-200) list
 ## Check your platform
 
 * **Spark 3.5 or newer.** Spark 3.4 is no longer supported, and no `sedona-spark-3.4_*`
-  artifacts are published for 2.0. Supported versions are Spark 3.5, 4.0 and 4.1. The Python
-  package requires `pyspark>=3.5.0`.
+  artifacts are published for 2.0. Supported versions are Spark 3.5, 4.0, 4.1 and 4.2. The
+  Python package requires `pyspark>=3.5.0`.
+* **Spark 4.2 uses Spark's native spatial types.** The `sedona-spark-4.2_2.13` and
+  `sedona-spark-shaded-4.2_2.13` artifacts use Spark's `GEOMETRY` and `GEOGRAPHY` types. See
+  [Spark 4.2 native types](sql-geometry-serialization.md#spark-42-native-types).
 * **Flink 1.19 or newer.** Flink 1.12 to 1.18 are no longer supported. Flink 2.2 is supported.
   Stateful Flink jobs that hold an `ST_MinimumBoundingRadius` result in their state can't
   restore from a checkpoint or savepoint taken with 1.x. Restart them without state.
+
+## Sedona types stored in plain Parquet files
+
+Sedona 2.0 stores a `GeometryUDT` or `GeographyUDT` value as a four-byte little-endian SRID
+followed by ISO WKB. A Parquet file (not GeoParquet) that Sedona 1.x wrote with columns of these
+types holds the old bytes, and Sedona 2.0 can't read them. Before upgrading, export such columns
+as EWKB with the Sedona version that wrote them, and load them back with Sedona 2.0.
+[Migrating persisted UDT values](sql-geometry-serialization.md#migrating-persisted-udt-values)
+shows how. GeoParquet files and WKB or EWKB columns are not affected.
 
 ## Element and pixel positions now count from 1
 
@@ -196,6 +208,10 @@ The same change reaches the other APIs:
 
 * **WKB output keeps M.** `ST_AsBinary`, `ST_AsEWKB` and `ST_AsHEXEWKB` now write the M
   ordinate of measured geometries, so these inputs produce XYM or XYZM rather than XY or XYZ.
+* **WKT output keeps every digit.** `ST_AsText` and `ST_AsEWKT` write each coordinate with the
+  digits needed to read the same value back. Coordinates that were cut to 16 decimal places
+  change, for example `0.30000000000000004` where it was `0.3`. Use `ST_ReducePrecision` to round
+  them.
 * **`ST_IsPolygonCW` and `ST_IsPolygonCCW`** look inside nested `GeometryCollection` values and
   return `true` for inputs with no polygons, as PostGIS does. In Flink, a `NULL` input now returns
   `NULL`.

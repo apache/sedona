@@ -19,10 +19,86 @@
 
 ## Sedona 2.0.0
 
-See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading from 1.x.
+Sedona 2.0.0 is compiled against:
+
+- **Spark**: 3.5, 4.0, 4.1, 4.2
+- **Flink**: 1.19, tested with Flink 1.19 to 2.2
+- **Snowflake**: 7+
+
+**Java Requirements:**
+
+- Spark 3.5: Java 11
+- Spark 4.0, 4.1 & 4.2: Java 17
+
+This is a major release. It adds Spark 4.2 with Spark's native spatial types, GeoParquet 2.0, and the Geography type in KNN joins and the statistics functions. Some behaviours change on purpose, mostly to match PostGIS and GDAL. See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading from 1.x.
+
+### New Contributors
+
+* @joshmanis618-stack made their first contribution in https://github.com/apache/sedona/pull/3211
+* @nightcityblade made their first contribution in https://github.com/apache/sedona/pull/3241
+* @pttydou made their first contribution in https://github.com/apache/sedona/pull/3278
+* @minhpham1810 made their first contribution in https://github.com/apache/sedona/pull/3279
+* @zhangxinyao88 made their first contribution in https://github.com/apache/sedona/pull/3301
+* @MohammedThowfiq made their first contribution in https://github.com/apache/sedona/pull/3309
+* @jjj-n made their first contribution in https://github.com/apache/sedona/pull/3310
+* @Eliaaazzz made their first contribution in https://github.com/apache/sedona/pull/3317
+* @ryux1 made their first contribution in https://github.com/apache/sedona/pull/3326
+* @akashchamp made their first contribution in https://github.com/apache/sedona/pull/3354
+* @mtcd001-tech made their first contribution in https://github.com/apache/sedona/pull/3384
+* @AzazelSensei made their first contribution in https://github.com/apache/sedona/pull/3385
+* @kalayciburak made their first contribution in https://github.com/apache/sedona/pull/3399
+* @TravisMai made their first contribution in https://github.com/apache/sedona/pull/3455
+* @vera-rubin made their first contribution in https://github.com/apache/sedona/pull/3465
+* @simenojensen made their first contribution in https://github.com/apache/sedona/pull/3470
+* @Mayukh-D made their first contribution in https://github.com/apache/sedona/pull/3483
+* @ump45nose made their first contribution in https://github.com/apache/sedona/pull/3508
+* @ShivanshhhG made their first contribution in https://github.com/apache/sedona/pull/3505
+* @PDGGK made their first contribution in https://github.com/apache/sedona/pull/3520
+* @linetor-hyundai made their first contribution in https://github.com/apache/sedona/pull/3547
+* @FurkhanShaikh made their first contribution in https://github.com/apache/sedona/pull/3549
+* @sguhathakurata-CLGX made their first contribution in https://github.com/apache/sedona/pull/3555
+* @rohan4naik made their first contribution in https://github.com/apache/sedona/pull/3566
+* @sharanggupta made their first contribution in https://github.com/apache/sedona/pull/3587
+* @abhishekkandel45 made their first contribution in https://github.com/apache/sedona/pull/3603
+* @MaxonT made their first contribution in https://github.com/apache/sedona/pull/3607
+* @EduardoLZevallos made their first contribution in https://github.com/apache/sedona/pull/3610
+* @kevinWangSheng made their first contribution in https://github.com/apache/sedona/pull/3631
+* @quatrecentdouze made their first contribution in https://github.com/apache/sedona/pull/3652
+* @Ayush21-AI made their first contribution in https://github.com/apache/sedona/pull/3654
+
+### Highlights
+
+* [X] [<a href='https://github.com/apache/sedona/issues/3124'>GH-3124</a>] - Spark 4.2 support: the Spark 4.2 artifacts use Spark's native `GEOMETRY` and `GEOGRAPHY` types. See [Spark 4.2 native types](sql-geometry-serialization.md#spark-42-native-types)
+* [X] [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - GeoParquet 2.0: read and write the Parquet `GEOMETRY` and `GEOGRAPHY` logical types, with row-group statistics and row-group skipping for spatial filters on geometry and geography columns
+* [X] [<a href='https://github.com/apache/sedona/issues/3178'>GH-3178</a>] - `ST_KNN` joins on the Geography type, backed by a new k-nearest-neighbour index for geographies
+* [X] [<a href='https://github.com/apache/sedona/issues/3638'>GH-3638</a>], [<a href='https://github.com/apache/sedona/issues/3656'>GH-3656</a>] - Geography columns in `ST_LocalOutlierFactor`, `ST_DBSCAN` and the distance band functions
+* [X] [<a href='https://github.com/apache/sedona/issues/3020'>GH-3020</a>], [<a href='https://github.com/apache/sedona/issues/3511'>GH-3511</a>] - New H3 functions: `ST_H3ToParent`, `ST_H3ToChildren`, `ST_H3ToCenterChild`, `ST_H3Compact`, `ST_H3Uncompact` and `ST_H3ToPoint`
+* [X] [<a href='https://github.com/apache/sedona/issues/2397'>GH-2397</a>] - `spark.sedona.function.prefix` registers every Sedona SQL function under a prefix, such as `sedona_ST_Buffer`, and leaves the plain names to the platform
+* [X] [<a href='https://github.com/apache/sedona/issues/3403'>GH-3403</a>], [<a href='https://github.com/apache/sedona/issues/3174'>GH-3174</a>], [<a href='https://github.com/apache/sedona/issues/3255'>GH-3255</a>] - Closer to PostGIS and GDAL: element and pixel positions count from 1, polygon orientation follows PostGIS, and lines and polygons are rasterized as GDAL does
+* [X] [<a href='https://github.com/apache/sedona/issues/2103'>GH-2103</a>], [<a href='https://github.com/apache/sedona/issues/3522'>GH-3522</a>] - The Python statistics API runs on Spark Connect, and `sedona.spark` imports with `pyspark-client`
+* [X] [<a href='https://github.com/apache/sedona/issues/2511'>GH-2511</a>] - `to_sedonadb()` turns a SedonaSpark DataFrame into a SedonaDB data frame
+* [X] [<a href='https://github.com/apache/sedona/issues/3053'>GH-3053</a>], [<a href='https://github.com/apache/sedona/issues/3338'>GH-3338</a>] - Flink 2.2 support, and the R interface on Spark 4.x
+* [X] Distributed GeoPandas API expansion: `overlay`, `explode`, `sjoin_nearest`, `read_feather` and `to_feather`, coordinate `transform`, coverage validation and simplification, and more
 
 ### Breaking Changes
 
+* **Spark 3.4 is no longer supported**: no `sedona-spark-3.4_*` artifacts are published. The supported
+  versions are Spark 3.5, 4.0, 4.1 and 4.2, and the Python package requires `pyspark>=3.5.0`.
+* **Flink**: The minimum supported Flink version is now 1.19 (previously 1.12). Flink 1.12 - 1.18
+  are no longer supported, as the Apache Flink community itself no longer supports those
+  versions. Flink 2.2 is now supported alongside 1.19+.
+* **Flink `ST_MinimumBoundingRadius`**: this function's result type changed from a Kryo-derived
+  `RAW` type to an explicit `GeometryDoublePairTypeSerializer`, as part of the Flink 1.19+/2.x
+  compatibility work. Fresh, stateless queries are unaffected, but **stateful Table/SQL jobs
+  whose state contains a serialized `ST_MinimumBoundingRadius` result cannot restore from a
+  checkpoint or savepoint taken with the previous serializer** — such jobs need to be restarted
+  without state, or migrated before upgrading.
+* **Geometry and geography values stored in plain Parquet**: Sedona's `GeometryUDT` and
+  `GeographyUDT` now hold a value as a four-byte little-endian SRID followed by ISO WKB. A Parquet
+  file (not GeoParquet) that Sedona 1.x wrote with columns of these types can't be read by Sedona
+  2.0. Export such columns as EWKB with the Sedona version that wrote them before upgrading. See
+  [Migrating persisted UDT values](sql-geometry-serialization.md#migrating-persisted-udt-values).
+  GeoParquet files and WKB or EWKB columns are not affected.
 * **Positions count from 1, as in PostGIS**: `ST_GeometryN` and `ST_InteriorRingN` read `n`
   1-based, and the grid-coordinate forms of `RS_Value` and `RS_Values` read `(1, 1)` as the
   upper-left pixel. They were 0-based: an unchanged positive geometry or ring index selects
@@ -39,24 +115,59 @@ See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading
   `RS_ReplaceBandNoDataValue(raster, bandIndex, noDataValue)`. Change
   `RS_SetBandNoDataValue(raster, band, value, true)` to `RS_ReplaceBandNoDataValue(raster, band, value)`,
   and drop a `false` fourth argument.
-
+* **`ST_KNN` no longer takes `use_spheroid`**: the fourth argument of `ST_KNN` is now
+  `include_tie_breakers`. A query that still passes `ST_KNN(a, b, k, true)` does not fail: it
+  ranks the neighbors in the plane and also returns ties. To rank neighbors on the sphere, use the
+  Geography type. The fourth argument of the Scala DataFrame `ST_KNN` changes the same way, and
+  the RDD `JoinQuery.KNNJoinQuery` and `JoinQuery.JoinParams` no longer take a `DistanceMetric`. See
+  [`ST_KNN` ranks geometries in the plane only](migration-2.0.md#st_knn-use_spheroid).
+* **The statistics functions no longer take `useSphere` or `useSpheroid`**: `ST_LocalOutlierFactor`,
+  `ST_DBSCAN`, `ST_BinaryDistanceBandColumn` and `ST_WeightedDistanceBandColumn`, and their Scala
+  and Python forms, raise an error when the argument is passed. Pass a geography column to measure
+  on the sphere. Called without a column name, the Scala and Python functions now consider
+  geography columns as well.
 * **WKB output**: `ST_AsBinary`, `ST_AsEWKB`, and `ST_AsHEXEWKB` now retain M for measured
   geometries in Spark, Flink, and Snowflake, including geometries read from WKT. Earlier
   versions dropped M, so these inputs now produce XYM or XYZM instead of XY or XYZ.
-* **Flink**: The minimum supported Flink version is now 1.19 (previously 1.12). Flink 1.12 - 1.18
-  are no longer supported, as the Apache Flink community itself no longer supports those
-  versions. Flink 2.2 is now supported alongside 1.19+.
-* **Flink `ST_MinimumBoundingRadius`**: this function's result type changed from a Kryo-derived
-  `RAW` type to an explicit `GeometryDoublePairTypeSerializer`, as part of the Flink 1.19+/2.x
-  compatibility work. Fresh, stateless queries are unaffected, but **stateful Table/SQL jobs
-  whose state contains a serialized `ST_MinimumBoundingRadius` result cannot restore from a
-  checkpoint or savepoint taken with the previous serializer** — such jobs need to be restarted
-  without state, or migrated before upgrading.
+* **WKT output keeps every digit**: `ST_AsText` and `ST_AsEWKT` write each coordinate with the
+  digits needed to read the same value back. Coordinates that were cut to 16 decimal places
+  change, for example `0.30000000000000004` where it was `0.3`. Use `ST_ReducePrecision` to round.
 * **`ST_IsPolygonCW` and `ST_IsPolygonCCW`**: these predicates now match PostGIS by
   recursively inspecting polygonal components in nested `GeometryCollection` values and returning
   `true` when an input has no polygonal components; earlier releases returned `false` for those
   inputs. Flink SQL `NULL` now returns `NULL`, matching Spark and Snowflake, and its wrappers return
   nullable `Boolean` instead of primitive `boolean`.
+* **Mixed coordinate layouts in polygons and multi-geometries**: Serializing a `Polygon`,
+  `MultiPoint`, `MultiLineString`, or `MultiPolygon` whose parts mix XY, XYZ, XYM, or XYZM layouts
+  now raises `IllegalArgumentException` instead of silently losing or corrupting ordinates based on
+  part order. This can affect `ST_Collect` when same-type inputs use different layouts. Normalize
+  all parts to one layout, or use a `GeometryCollection`, whose members are serialized
+  independently.
+* **The raster predicates do not take a missing CRS for WGS84**: `RS_Intersects`, `RS_Contains`
+  and `RS_Within` raise an error when one side has a CRS and the other has none, and `RS_DWithin`
+  raises an error when either side has none. To keep the old results, set the SRID with
+  `ST_SetSRID(geom, 4326)` or `RS_SetSRID(raster, 4326)`.
+* **`RS_CRS` returns `'0'` for a raster without a CRS**, where it returned `NULL`, and
+  `RS_SetCRS(raster, '0')` removes the CRS. The `crs` column of the `geotiff.metadata` and
+  `netcdf.metadata` readers is `'0'` for such files.
+* **A raster and a point in another CRS are compared in the raster's CRS** by `RS_Intersects`,
+  `RS_Contains` and `RS_Within`, not in WGS84. Results change for points near the sides of a
+  raster in a conic, azimuthal or polar projection, and points are now found in a raster around a
+  pole or in a projected raster wider than 180 degrees of longitude.
+* **Lines select pixels as GDAL does** in `RS_AsRaster`, `RS_ZonalStats`, `RS_ZonalStatsAll`,
+  `RS_Clip` and `RS_SetValues`. With `allTouched` set to `false`, the default, a line selects
+  fewer pixels than in 1.9.1. Pass `allTouched = true` to keep selecting the pixels under a line.
+* **Rasters whose CRS has no EPSG code**, such as a CRS set from a PROJ string, are treated as
+  rasters with a CRS by `RS_ZonalStats`, `RS_ZonalStatsAll`, `RS_Value`, `RS_Values` and
+  `RS_SetValues`. They used to be treated as rasters without a CRS.
+* **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name, where
+  they used nearest neighbour.
+* **`RS_SetBandNoDataValue(raster, band, NULL)`** removes the band's no-data value in Spark SQL,
+  and `RS_AsGeoTiff` no longer writes a no-data value of `0` for a raster that has none.
+* **Distance filters in meters no longer skip GeoParquet files**: `ST_DistanceSphere`,
+  `ST_DistanceSpheroid` and `ST_DWithin` with `useSpheroid` set to `true` on a geometry column read
+  every row of a GeoParquet dataset or a STAC collection. Store the column as a geography column,
+  or read it as geographies in the query, to skip data by a distance in meters.
 * **GeoPandas `set_crs`**: `GeoSeries.set_crs` and `GeoDataFrame.set_crs` now default to
   `allow_override=False`, matching GeoPandas. Replacing or removing an existing CRS now requires
   `allow_override=True`; direct `.crs` assignment remains an explicit override. Calls using the
@@ -70,17 +181,70 @@ See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading
   evaluating the same failed result again can hang because of
   [SPARK-49979](https://issues.apache.org/jira/browse/SPARK-49979). This includes
   failed `inplace=True` results. Spark 3.5.4 and newer fix this upstream issue.
-* **Mixed coordinate layouts in polygons and multi-geometries**: Serializing a `Polygon`,
-  `MultiPoint`, `MultiLineString`, or `MultiPolygon` whose parts mix XY, XYZ, XYM, or XYZM layouts
-  now raises `IllegalArgumentException` instead of silently losing or corrupting ordinates based on
-  part order. This can affect `ST_Collect` when same-type inputs use different layouts. Normalize
-  all parts to one layout, or use a `GeometryCollection`, whose members are serialized
-  independently.
+
+See [Other behaviour changes](migration-2.0.md#other-behaviour-changes) in the migration guide for
+the details and examples of these changes.
+
+### Deprecations
+
+* [<a href='https://github.com/apache/sedona/issues/3263'>GH-3263</a>] - `ST_Force_2D` is deprecated in favour of `ST_Force2D`, the name PostGIS uses. The old name still works and logs a warning.
 
 ### New Features
 
+#### Spark 4.2 and Spark Connect
+
+* [<a href='https://github.com/apache/sedona/issues/3124'>GH-3124</a>] - Use Spark 4.2's native `GEOMETRY` and `GEOGRAPHY` types in the Spark 4.2 artifacts
+* [<a href='https://github.com/apache/sedona/issues/3124'>GH-3124</a>] - Add Python predicates that recognize both native and Sedona spatial columns
+* [<a href='https://github.com/apache/sedona/issues/3522'>GH-3522</a>] - Make `sedona.spark` importable with `pyspark-client` (Spark Connect only)
+* [<a href='https://github.com/apache/sedona/issues/2103'>GH-2103</a>] - Run the Python statistics API on Spark Connect
+* [<a href='https://github.com/apache/sedona/issues/2397'>GH-2397</a>] - Add `spark.sedona.function.prefix` to register Sedona functions under a prefix
+
+#### GeoParquet
+
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Read Parquet `GEOMETRY` columns in the GeoParquet reader, and read Parquet `GEOGRAPHY` columns as geographies
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Write GeoParquet 2.0 files with the Parquet `GEOMETRY` and `GEOGRAPHY` logical types on Spark 4.1 and later, with `geoparquet.version` set to `2.0.0`; the default version stays `1.1.0`
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Keep M coordinates and write Z and M bounds in GeoParquet 2.0 files
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Write row-group statistics for geography columns in GeoParquet 2.0 files
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Skip the files and row groups that a predicate on a geometry or geography column rules out, including a geometry column that a query reads as geographies
+* [<a href='https://github.com/apache/sedona/issues/3146'>GH-3146</a>] - Take the CRS of a `GeometryUDT` column from its first geometry when writing GeoParquet
+
+#### Geography Type
+
+* [<a href='https://github.com/apache/sedona/issues/3178'>GH-3178</a>] - Add a k-nearest-neighbour index for the Geography type
+* [<a href='https://github.com/apache/sedona/issues/3178'>GH-3178</a>] - Add Geography support for `ST_KNN` as a broadcast join
+* [<a href='https://github.com/apache/sedona/issues/3638'>GH-3638</a>] - Support geography columns in `ST_LocalOutlierFactor`
+* [<a href='https://github.com/apache/sedona/issues/3656'>GH-3656</a>] - Support geography columns in DBSCAN and the distance band functions
+
+#### Sedona SQL
+
+* [<a href='https://github.com/apache/sedona/issues/2800'>GH-2800</a>] - Add `ST_SharedPaths` to Spark, Flink, Snowflake and the GeoPandas API
+* [<a href='https://github.com/apache/sedona/issues/3260'>GH-3260</a>] - Add `ST_EqualsIdentical` to Spark, Flink and Snowflake
+* [<a href='https://github.com/apache/sedona/issues/3020'>GH-3020</a>] - Add `ST_H3ToParent`, `ST_H3ToChildren`, `ST_H3ToCenterChild`, `ST_H3Compact` and `ST_H3Uncompact`
+* [<a href='https://github.com/apache/sedona/issues/3511'>GH-3511</a>] - Add `ST_H3ToPoint`
+* [<a href='https://github.com/apache/sedona/issues/3556'>GH-3556</a>] - Add an `include_tie_breakers` argument to `ST_KNN`
+* [<a href='https://github.com/apache/sedona/issues/2417'>GH-2417</a>] - Support `GeometryCollection` inputs in `ST_Crosses`
+* [<a href='https://github.com/apache/sedona/issues/3653'>GH-3653</a>] - Add `ST_GeomFromEWKT` and `ST_ShortestLine` to the Snowflake module
+
+#### Raster
+
+* [<a href='https://github.com/apache/sedona/issues/3423'>GH-3423</a>] - Add `RS_ReplaceBandNoDataValue`, split out of `RS_SetBandNoDataValue`
+* [<a href='https://github.com/apache/sedona/issues/3426'>GH-3426</a>] - Rename `RS_Union` and `RS_Union_Aggr` to `RS_Stack` and `RS_Stack_Aggr`
+* [<a href='https://github.com/apache/sedona/issues/3365'>GH-3365</a>] - Support NaN as a raster band no-data value
+* [<a href='https://github.com/apache/sedona/issues/3372'>GH-3372</a>] - Allow a NaN no-data value in `RS_AsRaster`
+* [<a href='https://github.com/apache/sedona/issues/1951'>GH-1951</a>] - Support zstd-compressed NetCDF4 in `RS_FromNetCDF`
+* [<a href='https://github.com/apache/sedona/issues/3153'>GH-3153</a>] - `RS_CRS` returns `'0'` for a raster without a CRS, and `RS_SetCRS` takes it
+
+#### Python, SedonaFlink and R
+
+* [<a href='https://github.com/apache/sedona/issues/2511'>GH-2511</a>] - Add `to_sedonadb()` for SedonaSpark to SedonaDB conversion
+* [<a href='https://github.com/apache/sedona/issues/3053'>GH-3053</a>] - Add Flink 2.2 support
+* [<a href='https://github.com/apache/sedona/issues/3338'>GH-3338</a>] - Support Spark 4.x in the R interface
+
 #### GeoPandas API
 
+* [<a href='https://github.com/apache/sedona/issues/3243'>GH-3243</a>] - Implement distributed `overlay` and `GeoDataFrame.explode`
+* [<a href='https://github.com/apache/sedona/issues/3252'>GH-3252</a>] - Align the `GeoDataFrame` compatibility APIs with GeoPandas
+* [<a href='https://github.com/apache/sedona/issues/2800'>GH-2800</a>] - Implement distributed `shared_paths`
 * [<a href='https://github.com/apache/sedona/issues/2068'>GH-2068</a>] - Implement the `limit` parameter for `GeoSeries.fillna`
 * [<a href='https://github.com/apache/sedona/issues/3182'>GH-3182</a>] - Add distributed point-only inner `sjoin_nearest` joins using existing Sedona KNN tie semantics, with optional distance output and a maximum-distance result filter
 * [<a href='https://github.com/apache/sedona/issues/3257'>GH-3257</a>] - Implement distributed GeoSeries and GeoDataFrame Hilbert-distance spatial ordering
@@ -90,18 +254,92 @@ See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading
 * [<a href='https://github.com/apache/sedona/issues/3288'>GH-3288</a>] - Implement `GeoDataFrame.from_dict` for in-memory dictionaries
 * [<a href='https://github.com/apache/sedona/issues/3344'>GH-3344</a>] - Expose `SpatialIndex.valid_query_predicates`
 * [<a href='https://github.com/apache/sedona/issues/3357'>GH-3357</a>] - Implement `list_layers` for GeoPackage using the native Spark reader
+* [<a href='https://github.com/apache/sedona/issues/3364'>GH-3364</a>] - Implement `GeoDataFrame.to_feather`
+* [<a href='https://github.com/apache/sedona/issues/3467'>GH-3467</a>] - Implement `read_feather`
 * [<a href='https://github.com/apache/sedona/issues/3370'>GH-3370</a>] - Add distributed `simplify_coverage` for GeoSeries and GeoDataFrame, using reliable Spark checkpoints
 * [<a href='https://github.com/apache/sedona/issues/3388'>GH-3388</a>] - Add distributed coordinate `transform` for GeoSeries and GeoDataFrame with batch-local callbacks
 
 ### Bug Fixes
 
-#### Python
-
-* [<a href='https://github.com/apache/sedona/issues/3393'>GH-3393</a>] - Preserve empty multipart geometry members during Python deserialization, including empty MultiPoint members with newer GEOS versions
-
 #### Sedona SQL
 
+* [<a href='https://github.com/apache/sedona/issues/3267'>GH-3267</a>] - Preserve recoverable geometry dimensions
+* [<a href='https://github.com/apache/sedona/issues/3329'>GH-3329</a>] - Preserve the dimensions of empty Points, LineStrings and Polygons
+* [<a href='https://github.com/apache/sedona/issues/3369'>GH-3369</a>] - Preserve declared coordinate layouts through serialization, file readers and WKB output, and keep empty components in `ST_SetSRID`
+* [<a href='https://github.com/apache/sedona/issues/3486'>GH-3486</a>] - Keep the Z or M dimension of WKT tagged Z, M or ZM even when its values are all NaN
 * [<a href='https://github.com/apache/sedona/issues/3359'>GH-3359</a>] - Return 2D results from `ST_NDims`, `ST_CoordDim` and `ST_Zmflag` for empty geometries instead of throwing
+* [<a href='https://github.com/apache/sedona/issues/3440'>GH-3440</a>] - Return `NULL` or `false` instead of throwing for empty geometries in spheroid and sphere distance
+* [<a href='https://github.com/apache/sedona/issues/3570'>GH-3570</a>] - Fix `ST_AsGeoJSON` for empty points and GeoJSON reading of empty geometries
+* [<a href='https://github.com/apache/sedona/issues/3576'>GH-3576</a>] - Return `false` from `ST_IsClosed` for empty geometries and check collection members
+* [<a href='https://github.com/apache/sedona/issues/3662'>GH-3662</a>] - Return `NULL` from `ST_LongestLine` and `ST_MaxDistance` for an empty geometry
+* [<a href='https://github.com/apache/sedona/issues/3564'>GH-3564</a>] - Report a geometry as invalid when the validator throws
+* [<a href='https://github.com/apache/sedona/issues/3464'>GH-3464</a>] - Interpolate `ST_AddMeasure` using cumulative lengths
+* [<a href='https://github.com/apache/sedona/issues/3519'>GH-3519</a>] - Interpolate `ST_InterpolatePoint` measures within the closest segment
+* [<a href='https://github.com/apache/sedona/issues/3551'>GH-3551</a>] - Fix `ST_Force3DM` and `ST_Force4D` for XYZM input and mixed-dimension collections
+* [<a href='https://github.com/apache/sedona/issues/3548'>GH-3548</a>] - Fix `ST_Force4D` thread safety
+* [<a href='https://github.com/apache/sedona/issues/3590'>GH-3590</a>] - Fix the `ST_RemoveRepeatedPoints` tolerance for MultiPoints
+* [<a href='https://github.com/apache/sedona/issues/3666'>GH-3666</a>] - Make `ST_RemoveRepeatedPoints` thread-safe
+* [<a href='https://github.com/apache/sedona/issues/3592'>GH-3592</a>] - Stop envelope polygons and 3D `ST_Expand` polygons from sharing their closing coordinate
+* [<a href='https://github.com/apache/sedona/issues/3588'>GH-3588</a>] - Write WKT and EWKT coordinates with every digit needed to read them back
+* [<a href='https://github.com/apache/sedona/issues/3472'>GH-3472</a>] - Fix NaN from `ST_Transform` for NAD27 EPSG codes
+* [<a href='https://github.com/apache/sedona/issues/3276'>GH-3276</a>] - Stop the straight skeleton from flooding stderr on rasterized outlines
+
+#### Spatial Joins
+
+* [<a href='https://github.com/apache/sedona/issues/3398'>GH-3398</a>] - Keep extra predicates on broadcast and nested KNN joins
+* [<a href='https://github.com/apache/sedona/issues/3449'>GH-3449</a>] - Give an empty query geometry no neighbors in planar KNN joins
+* [<a href='https://github.com/apache/sedona/issues/3534'>GH-3534</a>] - Fix KNN input binding for computed geometry operands
+* [<a href='https://github.com/apache/sedona/issues/3632'>GH-3632</a>] - Place an object once in each partition of a KNN join
+* [<a href='https://github.com/apache/sedona/issues/3546'>GH-3546</a>] - Keep grouped join geometries separate on hash collisions
+* [<a href='https://github.com/apache/sedona/issues/3533'>GH-3533</a>] - Preserve S2 semantics in geography distance joins
+* [<a href='https://github.com/apache/sedona/issues/3154'>GH-3154</a>] - Find the area of a raster for a join from points along its outline, so joins find rasters around a pole or wider than 180 degrees
+
+#### Raster
+
+* [<a href='https://github.com/apache/sedona/issues/3120'>GH-3120</a>] - Fix rasterization at grid-aligned endpoints
+* [<a href='https://github.com/apache/sedona/issues/3414'>GH-3414</a>] - Rasterize points by grid index and bound writes to the raster grid
+* [<a href='https://github.com/apache/sedona/issues/3425'>GH-3425</a>] - Align rasterization boundary handling with GDAL's half-open cells
+* [<a href='https://github.com/apache/sedona/issues/3255'>GH-3255</a>] - Walk line segments exactly: clipping, decimal grid lines and `allTouched` for lines
+* [<a href='https://github.com/apache/sedona/issues/3322'>GH-3322</a>] - Burn a line without `allTouched` as GDAL does
+* [<a href='https://github.com/apache/sedona/issues/3606'>GH-3606</a>] - Give each polygon edge its own scanlines and keep every intercept of a scanline
+* [<a href='https://github.com/apache/sedona/issues/3469'>GH-3469</a>] - Rasterize each polygon ring separately in the viz utilities
+* [<a href='https://github.com/apache/sedona/issues/1272'>GH-1272</a>] - Return the containing pixel from `ST_Pixelize` for sub-pixel geometries
+* [<a href='https://github.com/apache/sedona/issues/3639'>GH-3639</a>] - `RS_Clip` tests the geometry that it rasterizes
+* [<a href='https://github.com/apache/sedona/issues/3323'>GH-3323</a>], [<a href='https://github.com/apache/sedona/issues/3155'>GH-3155</a>] - Compare a point with a raster in the raster's CRS, also when the two are on different datums
+* [<a href='https://github.com/apache/sedona/issues/3153'>GH-3153</a>] - The raster predicates do not take a missing CRS for WGS84
+* [<a href='https://github.com/apache/sedona/issues/3657'>GH-3657</a>] - `RS_ZonalStats`, `RS_Value` and `RS_SetValues` work on a raster whose CRS has no EPSG code
+* [<a href='https://github.com/apache/sedona/issues/3395'>GH-3395</a>] - Extrapolate out-of-grid coordinates in `RS_PixelAsPoint`
+* [<a href='https://github.com/apache/sedona/issues/3245'>GH-3245</a>] - Fix the `RS_AsCOG` `ArrayIndexOutOfBoundsException` for byte-band rasters
+* [<a href='https://github.com/apache/sedona/issues/3311'>GH-3311</a>] - Make `RS_SetBandNoDataValue` honor `NULL` to remove a band's no-data value in Spark SQL
+* [<a href='https://github.com/apache/sedona/issues/3330'>GH-3330</a>] - Preserve the other raster bands when replacing no-data values
+* [<a href='https://github.com/apache/sedona/issues/3367'>GH-3367</a>] - Write the band no-data value, NaN included, to GeoTIFF and COG output
+* [<a href='https://github.com/apache/sedona/issues/3433'>GH-3433</a>] - Write GeoTIFF and COG outputs in little endian byte order
+* [<a href='https://github.com/apache/sedona/issues/3320'>GH-3320</a>] - Raise an error on unknown resample algorithm names
+* [<a href='https://github.com/apache/sedona/issues/3443'>GH-3443</a>] - Merge the JAI-EXT registry files when shading GeoTools
+
+#### Data Sources
+
+* [<a href='https://github.com/apache/sedona/issues/3383'>GH-3383</a>] - Preserve GeoParquet XYZ layouts and document M conversion
+* [<a href='https://github.com/apache/sedona/issues/3560'>GH-3560</a>] - Read the X and Y bounds of a GeoParquet bbox that has Z or M bounds
+* [<a href='https://github.com/apache/sedona/issues/3568'>GH-3568</a>] - Read a GeoParquet file without geometries in a column next to files that state its CRS
+* [<a href='https://github.com/apache/sedona/issues/3352'>GH-3352</a>], [<a href='https://github.com/apache/sedona/issues/3409'>GH-3409</a>], [<a href='https://github.com/apache/sedona/issues/3502'>GH-3502</a>] - Read NULL GeoPackage values of every type as null
+* [<a href='https://github.com/apache/sedona/issues/3421'>GH-3421</a>] - Read shapefiles whose `.shx` content lengths do not match the `.shp` record headers
+* [<a href='https://github.com/apache/sedona/issues/3277'>GH-3277</a>] - Avoid duplicate STAC datetime filters
+* [<a href='https://github.com/apache/sedona/issues/3283'>GH-3283</a>], [<a href='https://github.com/apache/sedona/issues/3286'>GH-3286</a>] - Honor `max_items` in STAC client searches with bbox and datetime filters, including multi-bbox searches
+* [<a href='https://github.com/apache/sedona/issues/3290'>GH-3290</a>] - Push down bbox and datetime for uncapped STAC client searches
+* [<a href='https://github.com/apache/sedona/issues/3612'>GH-3612</a>] - Read the X and Y bounds of a STAC collection extent that has an elevation
+* [<a href='https://github.com/apache/sedona/issues/3554'>GH-3554</a>] - Use signature matching to select `checkAndGlobPathIfNecessary`
+
+#### Python
+
+* [<a href='https://github.com/apache/sedona/issues/3260'>GH-3260</a>] - Preserve M and ZM in Python `GeometryUDT` serialization
+* [<a href='https://github.com/apache/sedona/issues/3393'>GH-3393</a>] - Preserve empty multipart geometry members during Python deserialization, including empty MultiPoint members with newer GEOS versions
+* [<a href='https://github.com/apache/sedona/issues/3532'>GH-3532</a>] - Fix Python geography SQL serialization
+* [<a href='https://github.com/apache/sedona/issues/3628'>GH-3628</a>] - Look up the SRIDs that PySpark 4.2 lacks in the JVM registry
+* [<a href='https://github.com/apache/sedona/issues/3351'>GH-3351</a>] - Preserve generated GeoArrow column names
+* [<a href='https://github.com/apache/sedona/issues/3535'>GH-3535</a>] - Preserve geometry column order in GeoArrow schema inference
+* [<a href='https://github.com/apache/sedona/issues/3651'>GH-3651</a>] - Evaluate computed arguments of the statistics functions into their own columns
+* [<a href='https://github.com/apache/sedona/issues/3517'>GH-3517</a>] - Complete the GeoStats type annotations and legacy compatibility re-exports
 
 #### GeoPandas API
 
@@ -110,6 +348,37 @@ See [Migrating to Sedona 2.0](migration-2.0.md) for what to check when upgrading
 * [<a href='https://github.com/apache/sedona/issues/3293'>GH-3293</a>] - Prevent `GeoDataFrame` construction from mutating caller-owned GeoPandas geometry columns
 * [<a href='https://github.com/apache/sedona/issues/3306'>GH-3306</a>] - Defer GeoSeries fillna index validation and reuse its distributed alignment
 * [<a href='https://github.com/apache/sedona/issues/3307'>GH-3307</a>] - Preserve left-index and null-value semantics when `GeoSeries.fillna` uses another GeoSeries
+* [<a href='https://github.com/apache/sedona/issues/3333'>GH-3333</a>] - Handle leading nulls in local GeoSeries construction
+* [<a href='https://github.com/apache/sedona/issues/3375'>GH-3375</a>] - Write the frame's CRS when saving GeoParquet
+* [<a href='https://github.com/apache/sedona/issues/3124'>GH-3124</a>] - Preserve GeoSeries indexes in `to_geoframe`
+* [<a href='https://github.com/apache/sedona/issues/3620'>GH-3620</a>] - Explode the geometry column that is named in `GeoDataFrame.explode`
+* [<a href='https://github.com/apache/sedona/issues/3495'>GH-3495</a>] - Fix the `buffer` docs, the `read_file` warning and the `from_wkt` and `from_wkb` arguments
+
+#### SedonaFlink and Snowflake
+
+* [<a href='https://github.com/apache/sedona/issues/3669'>GH-3669</a>] - Stop Flink functions from changing the column they read
+* [<a href='https://github.com/apache/sedona/issues/3453'>GH-3453</a>] - Return `NULL` from Snowflake `ST_Distance` and `ST_HausdorffDistance` for empty geometries
+
+### Improvements
+
+* [<a href='https://github.com/apache/sedona/issues/3609'>GH-3609</a>] - Upgrade GeoTools to 33.7 and geotools-wrapper to 2.0.0-33.7
+* [<a href='https://github.com/apache/sedona/issues/3539'>GH-3539</a>] - Bump Guava from 33.4.7-jre to 33.7.2-jre
+* [<a href='https://github.com/apache/sedona/issues/3298'>GH-3298</a>] - Bump GraphFrames from 0.11.0 to 0.12.2
+* [<a href='https://github.com/apache/sedona/issues/3545'>GH-3545</a>] - Store ISO WKB in GeoParquet files
+* [<a href='https://github.com/apache/sedona/issues/2409'>GH-2409</a>] - Clip zonal statistics to the window of the geometry
+* [<a href='https://github.com/apache/sedona/issues/1776'>GH-1776</a>] - Report oversized raster values with tiling guidance
+* [<a href='https://github.com/apache/sedona/issues/3411'>GH-3411</a>] - Give a clear error when GeoParquet has no input files to read
+* [<a href='https://github.com/apache/sedona/issues/3436'>GH-3436</a>] - Fail a GeoParquet write without a geometry column before launching tasks
+* [<a href='https://github.com/apache/sedona/issues/3477'>GH-3477</a>] - Export only the module's own functions from the Python DataFrame API modules
+* [<a href='https://github.com/apache/sedona/issues/1764'>GH-1764</a>] - Document Spark Connect server setup
+* [<a href='https://github.com/apache/sedona/issues/1781'>GH-1781</a>] - Document parameterized spatial SQL queries
+* [<a href='https://github.com/apache/sedona/issues/1024'>GH-1024</a>] - Add Sedona R instructions to the AWS EMR setup page
+* [<a href='https://github.com/apache/sedona/issues/2009'>GH-2009</a>] - Explain the Python optional dependencies and install extras
+* [<a href='https://github.com/apache/sedona/issues/3488'>GH-3488</a>], [<a href='https://github.com/apache/sedona/issues/3490'>GH-3490</a>], [<a href='https://github.com/apache/sedona/issues/3493'>GH-3493</a>] - Document every parameter of the Python DataFrame, GeoPandas, STAC, raster and GeoArrow APIs
+* Add a GeoPandas API coverage reference page
+* [<a href='https://github.com/apache/sedona/issues/2426'>GH-2426</a>] - Add a branded documentation 404 page
+* [<a href='https://github.com/apache/sedona/issues/3004'>GH-3004</a>] - Publish sitemaps at documentation language roots
+* [<a href='https://github.com/apache/sedona/issues/1328'>GH-1328</a>] - Add Open Graph and Twitter Card meta tags to the documentation website
 
 ## Sedona 1.9.1
 
