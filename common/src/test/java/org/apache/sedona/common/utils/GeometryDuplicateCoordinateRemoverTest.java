@@ -26,11 +26,8 @@ import java.util.List;
 import java.util.Random;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
-import org.locationtech.jts.geom.GeometryFactory;
 
 public class GeometryDuplicateCoordinateRemoverTest {
-  private static final GeometryFactory FACTORY = new GeometryFactory();
-
   private static class CountingCoordinate extends Coordinate {
     static long comparisons;
 
@@ -65,10 +62,10 @@ public class GeometryDuplicateCoordinateRemoverTest {
       Coordinate[] points = new Coordinate[infinitePoint ? size + 1 : size];
       for (int i = 0; i < size; i++) points[i] = new CountingCoordinate(0, 2.0 * i);
       if (infinitePoint) points[size] = new CountingCoordinate(Double.POSITIVE_INFINITY, 0);
-      GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), tolerance);
       CountingCoordinate.comparisons = 0;
       Coordinate[] result =
-          GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false);
+          GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(
+              points, false, tolerance);
       assertEquals(points.length, result.length);
       assertTrue(
           "distance comparisons: " + CountingCoordinate.comparisons,
@@ -82,20 +79,19 @@ public class GeometryDuplicateCoordinateRemoverTest {
       new Coordinate(0, 0), new Coordinate(0.75, 0), new Coordinate(1.5, 0),
       new Coordinate(0, 1), new Coordinate(0, 3), new Coordinate(0.25, 3)
     };
-    GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), 1);
     assertArrayEquals(
         new Coordinate[] {
           new Coordinate(0, 0), new Coordinate(0, 1), new Coordinate(0, 3), new Coordinate(1.5, 0)
         },
-        GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false));
+        GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false, 1));
   }
 
   @Test
   public void tinyToleranceKeepsDistantPoints() {
     Coordinate[] points = {new Coordinate(0, 0), new Coordinate(0, 1e-180)};
-    GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), 1e-200);
     assertArrayEquals(
-        points, GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false));
+        points,
+        GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false, 1e-200));
   }
 
   @Test
@@ -118,10 +114,9 @@ public class GeometryDuplicateCoordinateRemoverTest {
         }
         if (!duplicate) expected.add(point);
       }
-      GeometryDuplicateCoordinateRemover.process(FACTORY.createMultiPoint(), 1);
       assertArrayEquals(
           expected.toArray(new Coordinate[0]),
-          GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false));
+          GeometryDuplicateCoordinateRemover.removeDuplicatePointsMultiPoint(points, false, 1));
     }
   }
 }
