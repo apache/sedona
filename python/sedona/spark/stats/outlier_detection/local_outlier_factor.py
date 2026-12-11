@@ -62,7 +62,6 @@ def local_outlier_factor(
                 "k": k,
                 "geometry": geometry,
                 "handleTies": handle_ties,
-                "useSphere": use_spheroid,
                 "resultColumnName": result_column_name,
             },
         )

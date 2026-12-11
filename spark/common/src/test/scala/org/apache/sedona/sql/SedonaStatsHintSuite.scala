@@ -57,14 +57,6 @@ class SedonaStatsHintSuite extends TestBaseScala {
     session
   }
 
-  /** Runs `body` with `session` as the active session of this thread. */
-  private def asActive[T](session: SparkSession)(body: => T): T = {
-    val previous = SparkSession.getActiveSession
-    SparkSession.setActiveSession(session)
-    try body
-    finally previous.fold(SparkSession.clearActiveSession())(SparkSession.setActiveSession)
-  }
-
   /** Calls a function as the Python stats API does on Spark Connect. */
   private def hinted(df: DataFrame, function: String, args: Map[String, Any]): DataFrame =
     ConnectCall(df, function, args)
@@ -401,18 +393,12 @@ class SedonaStatsHintSuite extends TestBaseScala {
           "k" -> k,
           "geometry" -> null,
           "handleTies" -> handleTies,
-          "useSphere" -> false,
           "resultColumnName" -> "lof")
         val viaHint = hinted(scattered, "local_outlier_factor", args)
-        // LocalOutlierFactor switches ties on in the active session, so the session of the data
-        // must be active, as it is in an application with one session.
-        val direct = asActive(ext) {
-          LocalOutlierFactor.localOutlierFactor(scattered, k, null, handleTies, false, "lof")
-        }
+        val direct = LocalOutlierFactor.localOutlierFactor(scattered, k, null, handleTies, "lof")
         assert(viaHint.columns.toSeq == direct.columns.toSeq)
-        val expected = asActive(ext) {
+        val expected =
           direct.select("id", "lof").collect().map(r => r.getInt(0) -> r.getDouble(1)).toMap
-        }
         val actual =
           viaHint.select("id", "lof").collect().map(r => r.getInt(0) -> r.getDouble(1)).toMap
         assert(actual.keySet == expected.keySet)

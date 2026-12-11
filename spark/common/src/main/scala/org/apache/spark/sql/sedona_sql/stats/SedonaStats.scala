@@ -186,7 +186,6 @@ object SedonaStats {
         call.int("k"),
         call.stringOrNull("geometry"),
         call.bool("handleTies"),
-        call.bool("useSphere"),
         call.string("resultColumnName"))
     case "g_local" =>
       GetisOrd.gLocal(
