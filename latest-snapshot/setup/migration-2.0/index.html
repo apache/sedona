@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6074,8 +6073,10 @@ distance to every object of a searched partition for one query.</p>
   whole world, which was taken for a raster across the antimeridian. Results for a smaller raster
   in a UTM zone or in Web Mercator change little or not at all. A join on one of these predicates
   used to return nothing for most of a raster around a pole or wider than 180 degrees, and now
-  returns the points in all of it. A line or a polygon is still compared with a raster in WGS84.
-  See <a href="../../api/sql/Raster-Predicates/RS_Intersects/">RS_Intersects</a>.</li>
+  returns the points in all of it. A point in longitude and latitude with a longitude outside -180
+  to 180 degrees, such as 184.93 degrees west in NAD27, is in no raster: the way from another
+  datum to WGS84 used to take it to 175.07 degrees east. A line or a polygon is still compared
+  with a raster in WGS84. See <a href="../../api/sql/Raster-Predicates/RS_Intersects/">RS_Intersects</a>.</li>
 <li><strong><code>RS_Resample</code> and <code>RS_ReprojectMatch</code></strong> raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.</li>
 <li><strong><code>RS_SetBandNoDataValue(raster, band, NULL)</code></strong> now removes that band's no-data value from
@@ -6095,6 +6096,17 @@ distance to every object of a searched partition for one query.</p>
 <li>For a raster without a CRS, <code>RS_ZonalStats</code> and <code>RS_ZonalStatsAll</code> transform a zone whose
   SRID is not 4326 to EPSG:4326, as the other three functions do. They used to take its
   coordinates as they are.</li>
+</ul>
+</li>
+<li><strong><code>RS_CRS</code> returns <code>'0'</code> for a raster without a CRS</strong>, in every format. It used to return
+  <code>NULL</code>, which took the row with it in <code>RS_SetCRS(a, RS_CRS(b))</code>.<ul>
+<li>Test for a raster without a CRS with <code>RS_CRS(rast) = '0'</code> in place of
+  <code>RS_CRS(rast) IS NULL</code>.</li>
+<li><code>RS_SetCRS(rast, '0')</code> removes the CRS of a raster, as <code>RS_SetSRID(rast, 0)</code> does. It used
+  to raise an error.</li>
+<li>The <code>crs</code> column of the <code>geotiff.metadata</code> and <code>netcdf.metadata</code> readers is <code>'0'</code> where it
+  was <code>NULL</code>: for a file without a CRS, and for a NetCDF file whose grid mapping is not
+  translated.</li>
 </ul>
 </li>
 <li><strong>GeoPandas <code>set_crs</code></strong> defaults to <code>allow_override=False</code>, as GeoPandas does, so replacing an
@@ -6127,7 +6139,7 @@ distance to every object of a searched partition for one query.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 08:28:33 UTC">December 11, 2026 08:28:33</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 09:21:27 UTC">December 11, 2026 09:21:27</span>
   </span>
 
     
