@@ -3955,12 +3955,53 @@ public class RasterEditorsTest extends RasterTestBase {
             "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
 
     // WHEN each pair in different CRSs is resampled THEN it is refused
-    for (GridCoverage2D[] pair :
-        new GridCoverage2D[][] {{lcc, otherLcc}, {lcc, noCrs}, {lcc, local}, {noCrs, otherLcc}}) {
+    GridCoverage2D[][] pairs = {{lcc, otherLcc}, {lcc, noCrs}, {lcc, local}, {noCrs, otherLcc}};
+    for (int i = 0; i < pairs.length; i++) {
+      GridCoverage2D[] pair = pairs[i];
       assertThrows(
+          "pair " + i,
           IllegalArgumentException.class,
           () -> RasterEditors.resample(pair[0], pair[1], false, "nearestneighbor"));
     }
+  }
+
+  @Test
+  public void testResampleRefRasterLocalCRSDiffName() throws FactoryException {
+    // GIVEN two rasters in local CRSs that differ only in name
+    String localCrs =
+        "LOCAL_CS[\"%s\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            String.format(localCrs, "site A"));
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            String.format(localCrs, "site B"));
+
+    // WHEN the raster is resampled onto the reference THEN it is refused
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterEditors.resample(raster, refRaster, false, "nearestneighbor"));
+  }
+
+  @Test
+  public void testResampleRefRasterSameLocalCRS() throws FactoryException, TransformException {
+    // GIVEN two rasters in the same local CRS
+    String localCrs =
+        "LOCAL_CS[\"site A\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), localCrs);
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), localCrs);
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
   }
 
   @Test
