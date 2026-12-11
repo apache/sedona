@@ -694,7 +694,8 @@ public class Rasterization {
     /**
      * A ring in longitude and latitude, with its sides that leave the area followed. Of a ring in
      * another CRS, each point has the longitude of the ones a turn apart that is nearest to the one
-     * before it, and a ring that goes around a pole is closed over the pole.
+     * before it, and a ring that goes around a pole is closed over the pole from its point nearest
+     * to the pole.
      */
     private LinearRing ring(LineString ring) throws TransformException {
       CoordinateSequence sequence = ring.getCoordinateSequence();
@@ -727,15 +728,30 @@ public class Rasterization {
           throw new TransformException("A ring of the geometry goes around a pole more than once");
         }
         if (turns != 0) {
-          // The ring goes once around a pole, the one on the side of its vertices.
+          // The ring goes once around a pole, the one on the side of its vertices. It is closed
+          // over the pole along the meridian of its point nearest to the pole, which no side of it
+          // crosses between the two: the points before that one go after the last, a turn further.
           double latitudes = 0;
           for (Coordinate coordinate : coordinates) {
             latitudes += coordinate.y;
           }
           double pole = latitudes > 0 ? 90 : -90;
-          coordinates.add(new Coordinate(longitude, pole));
-          coordinates.add(new Coordinate(first.x, pole));
-          coordinates.add(new Coordinate(first.x, first.y));
+          int nearest = 0;
+          for (int i = 1; i < coordinates.size(); i++) {
+            if (coordinates.get(i).y * pole > coordinates.get(nearest).y * pole) {
+              nearest = i;
+            }
+          }
+          List<Coordinate> around =
+              new ArrayList<>(coordinates.subList(nearest, coordinates.size()));
+          for (Coordinate coordinate : coordinates.subList(1, nearest + 1)) {
+            around.add(new Coordinate(coordinate.x + longitude - first.x, coordinate.y));
+          }
+          Coordinate start = around.get(0);
+          around.add(new Coordinate(around.get(around.size() - 1).x, pole));
+          around.add(new Coordinate(start.x, pole));
+          around.add(new Coordinate(start.x, start.y));
+          coordinates = around;
         }
       }
       return factory.createLinearRing(coordinates.toArray(new Coordinate[0]));

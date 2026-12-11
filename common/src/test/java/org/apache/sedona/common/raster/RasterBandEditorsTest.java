@@ -1660,6 +1660,53 @@ public class RasterBandEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testClipWithAProjectedPolygonAroundAPoleWithASlot()
+      throws FactoryException, TransformException, ParseException {
+    // Squares of NSIDC's polar stereographic projections around the north pole and the south
+    // pole, with a slot 400 km wide from a side to 500 km from the pole, written from each vertex.
+    // The slot's sides reach 1,000 km out of the square, to its points farthest from the pole, and
+    // the meridians of those points and of the vertices beside them cross the slot's end on their
+    // way to the pole. Tiles of UTM in the slot select nothing, and tiles beside it and beyond its
+    // end every pixel.
+    String[] square = {
+      "-2000000 -2000000", "-400000 -2000000", "-200000 -3000000", "-200000 -500000",
+      "200000 -500000", "200000 -3000000", "400000 -2000000", "2000000 -2000000",
+      "2000000 2000000", "-2000000 2000000"
+    };
+    int[] crs = {3413, 3031};
+    // Of each pole, where the tiles are: two in the slot, then two in the polygon.
+    double[][][] places = {
+      {{-60, 84}, {-30, 84}, {-60, 80}, {-45, 87}},
+      {{-165, -84}, {165, -84}, {-165, -80}, {177, -87}}
+    };
+    for (int pole = 0; pole < crs.length; pole++) {
+      GridCoverage2D[] tiles = new GridCoverage2D[4];
+      for (int i = 0; i < tiles.length; i++) {
+        double[] place = places[pole][i];
+        int utm = (place[1] > 0 ? 32600 : 32700) + (int) Math.floor((place[0] + 180) / 6) + 1;
+        Coordinate at = moved(place[0], place[1], 4326, utm);
+        tiles[i] = rasterOfOnes(8, 8, at.x - 400, at.y + 400, 100, utm);
+      }
+      for (int start = 0; start < square.length; start++) {
+        StringBuilder ring = new StringBuilder();
+        for (int i = 0; i <= square.length; i++) {
+          ring.append(i == 0 ? "" : ", ").append(square[(start + i) % square.length]);
+        }
+        Geometry polygon = Constructors.geomFromWKT("POLYGON ((" + ring + "))", crs[pole]);
+        for (int i = 0; i < tiles.length; i++) {
+          GridCoverage2D clipped =
+              RasterBandEditors.clip(tiles[i], 1, polygon, false, -9999, false, true);
+          if (i < 2) {
+            assertNull(crs[pole] + ": " + ring, clipped);
+          } else {
+            assertEquals(crs[pole] + ": " + ring, 64, selected(clipped));
+          }
+        }
+      }
+    }
+  }
+
+  @Test
   public void testClipWithAProjectedPolygonWhoseSidesCrossInLongitudeAndLatitude()
       throws FactoryException, TransformException, ParseException {
     // A rectangle of Web Mercator from about 135 to 94 degrees west and 35 to 55 degrees north:
