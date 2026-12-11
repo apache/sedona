@@ -67,20 +67,23 @@ The output is the input DataFrame with the cluster label added to each row. Outl
 The LOF function is provided at `org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor` in scala/java and `sedona.stats.outlier_detection.local_outlier_factor.local_outlier_factor` in python.
 
 The function annotates a dataframe with a column containing the local outlier factor for each data record.
-The dataframe should contain at least one `GeometryType` column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and neither is named 'geometry', the
 column name must be provided.
+
+Geometries are ranked and measured by their distance in the plane, in the units of the coordinates.
+Geographies are ranked and measured by their distance on the sphere, in meters. Their nearest rows
+are found by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.
 
 ### Parameters
 
 names in parentheses are python variable names
 
-- dataframe - dataframe containing the point geometries
+- dataframe - dataframe containing the point geometries or geographies
 - k - number of nearest neighbors that will be considered for the LOF calculation
-- geometry - name of the geometry column
+- geometry - name of the geometry or geography column
 - handleTies (handle_ties) - whether to handle ties in the k-distance calculation. Default is false
-- useSphere (use_spheroid) - must be false, the default. Neighbors are ranked by their distance in the plane, so true raises an error since v2.0.0. Transform geometries in longitude and latitude to a projected coordinate reference system first
 
 The output is the input DataFrame with the lof added to each row.
 

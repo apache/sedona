@@ -53,7 +53,8 @@ trait PhysicalFunction
   protected final lazy val geometryColumnName = getInputName(0, "geometry")
 
   protected def getInputName(i: Int, fieldName: String): String =
-    SpatialTypeSupport.unwrapGeometryInput(children(i)) match {
+    SpatialTypeSupport.unwrapGeographyInput(
+      SpatialTypeSupport.unwrapGeometryInput(children(i))) match {
       case ref: AttributeReference => ref.name
       case _ =>
         throw new IllegalArgumentException(

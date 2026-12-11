@@ -22,19 +22,31 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.StructType
 
 object DfUtils {
-  def getGeometryColumnName(schema: StructType): String = {
-    val geomFields = schema.fields.filter(field => SpatialTypeSupport.isGeometry(field.dataType))
+
+  /**
+   * The name of the spatial column of a schema: its only one, or the one named geometry.
+   *
+   * @param includeGeography
+   *   whether a geography column counts as well as a geometry column
+   */
+  def getGeometryColumnName(schema: StructType, includeGeography: Boolean = false): String = {
+    val geomFields = schema.fields.filter(field =>
+      SpatialTypeSupport.isGeometry(field.dataType) ||
+        (includeGeography && SpatialTypeSupport.isGeography(field.dataType)))
+    val (kind, column) =
+      if (includeGeography) ("geometry or geography", "geometry or geography column")
+      else ("GeometryType", "geometry column")
 
     if (geomFields.isEmpty)
       throw new IllegalArgumentException(
-        "No GeometryType column found. Provide a dataframe containing a geometry column.")
+        s"No $kind column found. Provide a dataframe containing a $column.")
 
     if (geomFields.length == 1)
       return geomFields.head.name
 
     if (geomFields.length > 1 && !geomFields.exists(_.name == "geometry"))
       throw new IllegalArgumentException(
-        "Multiple GeometryType columns found. Provide the column name as an argument.")
+        s"Multiple $kind columns found. Provide the column name as an argument.")
 
     "geometry"
   }
