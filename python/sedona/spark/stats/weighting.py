@@ -21,6 +21,39 @@ from typing import Optional, List
 
 from pyspark.sql import DataFrame, SparkSession
 
+from sedona.spark.stats._connect import call_stats, is_connect
+
+
+def _distance_band_on_connect(
+    dataframe: DataFrame,
+    threshold: float,
+    binary: bool,
+    alpha: float,
+    include_zero_distance_neighbors: bool,
+    include_self: bool,
+    self_weight: float,
+    geometry: Optional[str],
+    use_spheroid: bool,
+    saved_attributes: Optional[List[str]],
+    result_name: str,
+) -> DataFrame:
+    return call_stats(
+        dataframe,
+        "distance_band",
+        {
+            "threshold": threshold,
+            "binary": binary,
+            "alpha": alpha,
+            "includeZeroDistanceNeighbors": include_zero_distance_neighbors,
+            "includeSelf": include_self,
+            "selfWeight": self_weight,
+            "geometry": geometry,
+            "useSpheroid": use_spheroid,
+            "savedAttributes": saved_attributes,
+            "resultName": result_name,
+        },
+    )
+
 
 def add_distance_band_column(
     dataframe: DataFrame,
@@ -60,6 +93,21 @@ def add_distance_band_column(
         The input DataFrame with a weight column added containing neighbors and their weights added to each row.
 
     """
+    if is_connect(dataframe):
+        return _distance_band_on_connect(
+            dataframe,
+            float(threshold),
+            binary,
+            float(alpha),
+            include_zero_distance_neighbors,
+            include_self,
+            float(self_weight),
+            geometry,
+            use_spheroid,
+            saved_attributes,
+            result_name,
+        )
+
     sedona = SparkSession.getActiveSession()
     return DataFrame(
         sedona._jvm.org.apache.sedona.stats.Weighting.addDistanceBandColumnPython(
@@ -111,6 +159,21 @@ def add_binary_distance_band_column(
         row.
 
     """
+    if is_connect(dataframe):
+        return _distance_band_on_connect(
+            dataframe,
+            float(threshold),
+            True,
+            float(-1.0),
+            include_zero_distance_neighbors,
+            include_self,
+            float(1.0),
+            geometry,
+            use_spheroid,
+            saved_attributes,
+            result_name,
+        )
+
     sedona = SparkSession.getActiveSession()
 
     return DataFrame(
@@ -169,6 +232,21 @@ def add_weighted_distance_band_column(
         each row.
 
     """
+    if is_connect(dataframe):
+        return _distance_band_on_connect(
+            dataframe,
+            float(threshold),
+            False,
+            alpha,
+            include_zero_distance_neighbors,
+            include_self,
+            self_weight,
+            geometry,
+            use_spheroid,
+            saved_attributes,
+            result_name,
+        )
+
     sedona = SparkSession.getActiveSession()
 
     return DataFrame(

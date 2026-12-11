@@ -21,6 +21,8 @@ from typing import Optional
 
 from pyspark.sql import DataFrame, SparkSession
 
+from sedona.spark.stats._connect import call_stats, is_connect
+
 ID_COLUMN_NAME = "__id"
 CONTENTS_COLUMN_NAME = "__contents"
 
@@ -52,6 +54,18 @@ def local_outlier_factor(
     Returns:
         A PySpark DataFrame containing the lof for each row
     """
+    if is_connect(dataframe):
+        return call_stats(
+            dataframe,
+            "local_outlier_factor",
+            {
+                "k": k,
+                "geometry": geometry,
+                "handleTies": handle_ties,
+                "resultColumnName": result_column_name,
+            },
+        )
+
     sedona = SparkSession.getActiveSession()
 
     result_df = sedona._jvm.org.apache.sedona.stats.outlierDetection.LocalOutlierFactor.localOutlierFactor(

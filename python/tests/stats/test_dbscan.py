@@ -170,15 +170,15 @@ class TestDBScan(TestBase):
 
     def test_dbscan_invalid_epsilon(self, sample_dataframe):
         with pytest.raises(Exception):
-            dbscan(sample_dataframe, -0.1, 5, "arealandmark")
+            dbscan(sample_dataframe, -0.1, 5, "arealandmark").collect()
 
     def test_dbscan_invalid_min_pts(self, sample_dataframe):
         with pytest.raises(Exception):
-            dbscan(sample_dataframe, 0.1, -5, "arealandmark")
+            dbscan(sample_dataframe, 0.1, -5, "arealandmark").collect()
 
     def test_dbscan_invalid_geometry_column(self, sample_dataframe):
         with pytest.raises(Exception):
-            dbscan(sample_dataframe, 0.1, 5, "invalid_column")
+            dbscan(sample_dataframe, 0.1, 5, "invalid_column").collect()
 
     def test_return_empty_df_when_no_clusters(self, sample_data, sample_dataframe):
         # repeated broadcast joins with this small data size use a lot of RAM on broadcast references

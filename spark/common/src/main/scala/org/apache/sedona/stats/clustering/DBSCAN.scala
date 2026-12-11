@@ -20,6 +20,7 @@ package org.apache.sedona.stats.clustering
 
 import org.apache.sedona.util.DfUtils.getGeometryColumnName
 import org.apache.spark.sql.functions._
+import org.apache.spark.sql.sedona_sql.stats.CachedQueries
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.stats.SpatialRowHash
 import org.apache.spark.sql.sedona_sql.expressions.st_functions.{ST_Distance, ST_DistanceSpheroid}
@@ -106,20 +107,22 @@ object DBSCAN {
       .join(corePointsDF.alias("right"), col("left.dst") === col(s"right.id"))
       .select(col("left.src"), col(s"right.id").alias("dst"))
 
-    // GraphFrames only needs IDs for component computation. Keep native payload columns out
-    // of its internal cache, then restore them in their original order.
-    val vertices =
-      if (SpatialTypeSupport.usesNativeTypes) corePointsDF.select("id") else corePointsDF
-    val components = GraphFrame(vertices, coreEdgesDf).connectedComponents
+    // GraphFrames only needs the IDs. Give it only those, so that the components it returns hold
+    // no second copy of the columns and neighbors of the core points, which are in the checkpoint
+    // above, then restore those columns in their original order.
+    // GraphFrames returns the components cached, and also caches an index of the vertices. Keep
+    // the components in the checkpoint directory instead, as the core points, and remove both
+    // from the cache, so that DBSCAN leaves nothing cached. Both read the core points.
+    val components = GraphFrame(corePointsDF.select("id"), coreEdgesDf).connectedComponents
       .setUseLabelsAsComponents(false)
       .run
-    val connectedComponentsDF = if (SpatialTypeSupport.usesNativeTypes) {
-      corePointsDF
-        .join(components, Seq("id"))
-        .select(
-          (corePointsDF.columns.map(name => col(s"`${name.replace("`", "``")}`")) :+
-            col("component")): _*)
-    } else components
+      .checkpoint()
+    CachedQueries.uncacheQueriesReading(isCorePointsDF)
+    val connectedComponentsDF = corePointsDF
+      .join(components, Seq("id"))
+      .select(
+        (corePointsDF.columns.map(name => col(s"`${name.replace("`", "``")}`")) :+
+          col("component")): _*)
 
     val borderComponentsDF = borderPointsDF
       .select(struct("*").alias("leftContent"), explode(col("neighbors")).alias("neighbor"))

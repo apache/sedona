@@ -146,4 +146,4 @@ class TestLOF(TestBase):
 
     def test_raise_error_for_invalid_k_value(self):
         with pytest.raises(Exception):
-            local_outlier_factor(self.get_small_data(), -1)
+            local_outlier_factor(self.get_small_data(), -1).collect()

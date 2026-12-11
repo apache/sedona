@@ -19,6 +19,8 @@ from dataclasses import dataclass
 from pyspark.sql import DataFrame
 from pyspark.sql import SparkSession
 
+from sedona.spark.stats._connect import call_stats, is_connect
+
 
 @dataclass
 class MoranResult:
@@ -64,6 +66,18 @@ class Moran:
         Returns:
             A MoranResult with Moran's I and its z-score and p-value under the normality assumption.
         """
+        if is_connect(df):
+            row = call_stats(
+                df,
+                "moran",
+                {
+                    "twoTailed": two_tailed,
+                    "idColumn": id_column,
+                    "valueColumn": value_column,
+                },
+            ).first()
+            return MoranResult(i=row["i"], p_norm=row["p_norm"], z_norm=row["z_norm"])
+
         sedona = SparkSession.getActiveSession()
 
         _jvm = sedona._jvm

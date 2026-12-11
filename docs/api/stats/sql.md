@@ -26,6 +26,19 @@ that can be used to perform spatial analysis on these dataframes. The stats modu
 is designed to be used with the core module and the viz module to provide a
 complete set of geospatial analysis tools.
 
+## Spark Connect
+
+The Python functions on this page also run on Spark Connect.
+
+- The Spark Connect server needs the Sedona jar of the same release and the setting
+  `spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions`.
+- DBSCAN and the local outlier factor need a checkpoint directory on the server. On Spark 4.0 and
+  later, set `spark.checkpoint.dir` on the server. On Spark 3.5, the application that starts the
+  server must set the checkpoint directory.
+- On Spark Connect, a function that returns a DataFrame does its work when an action runs on that
+  DataFrame, such as `collect` or `count`. It does the work again at each action.
+- An error in an argument, such as a negative `epsilon`, also appears at the action, not at the call.
+
 ## Using DBSCAN
 
 The DBSCAN function is provided at `org.apache.sedona.stats.clustering.DBSCAN.dbscan` in scala/java and `sedona.stats.clustering.dbscan.dbscan` in python.
