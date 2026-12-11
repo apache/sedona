@@ -114,7 +114,7 @@ object Weighting {
         geometry
     }
     val isGeography =
-      isGeographyColumn(dataframe, geometryColumn, "The distance band functions")
+      isGeographyColumn(dataframe, geometryColumn, "A distance band function")
 
     // Always include the geometry column in the saved attributes
     val savedAttributesWithGeom =

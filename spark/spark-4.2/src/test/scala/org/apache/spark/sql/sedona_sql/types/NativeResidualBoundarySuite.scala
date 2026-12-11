@@ -91,7 +91,7 @@ class NativeResidualBoundarySuite extends AnyFunSuite {
     val id = AttributeReference("id", IntegerType)()
     val attributes = CreateStruct(Seq(shape, id))
     val binary = SpatialTypeSupport.adaptFunction(ST_BinaryDistanceBandColumn.apply)(
-      Seq(shape, Literal(1d), Literal(true), Literal(false), Literal(false), attributes))
+      Seq(shape, Literal(1d), Literal(true), Literal(false), attributes))
     val weighted = SpatialTypeSupport.adaptFunction(ST_WeightedDistanceBandColumn.apply)(
       Seq(
         shape,
@@ -100,7 +100,6 @@ class NativeResidualBoundarySuite extends AnyFunSuite {
         Literal(true),
         Literal(false),
         Literal(1d),
-        Literal(false),
         attributes))
     Seq(binary, weighted).foreach { expression =>
       val physical = expression.collectFirst { case p: DataframePhysicalFunction => p }.get
@@ -116,7 +115,7 @@ class NativeResidualBoundarySuite extends AnyFunSuite {
     val explicit = AttributeReference("legacy", GeometryUDT())()
     val attributes = CreateStruct(Seq(shape, explicit))
     val expression = SpatialTypeSupport.adaptFunction(ST_BinaryDistanceBandColumn.apply)(
-      Seq(shape, Literal(1d), Literal(true), Literal(false), Literal(false), attributes))
+      Seq(shape, Literal(1d), Literal(true), Literal(false), attributes))
     val physical = expression.collectFirst { case p: DataframePhysicalFunction => p }.get
     assert(physical.children.last.dataType == attributes.dataType)
     val result = physical.dataType.asInstanceOf[ArrayType].elementType.asInstanceOf[StructType]
