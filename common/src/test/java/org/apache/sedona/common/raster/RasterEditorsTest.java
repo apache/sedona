@@ -3964,28 +3964,38 @@ public class RasterEditorsTest extends RasterTestBase {
   }
 
   @Test
-  public void testResampleRefRasterSRIDZeroSameCRS() throws FactoryException, TransformException {
-    // GIVEN two rasters in the same CRS without an EPSG code, and two rasters without a CRS
+  public void testResampleRefRasterSameCRSWithoutEpsgCode()
+      throws FactoryException, TransformException {
+    // GIVEN two rasters in the same CRS without an EPSG code
     String proj =
         "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
-    GridCoverage2D lcc =
+    GridCoverage2D raster =
         RasterEditors.setCrs(
             RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
-    GridCoverage2D lccRef =
+    GridCoverage2D refRaster =
         RasterEditors.setCrs(
             RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj);
-    GridCoverage2D noCrs =
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterBothWithoutCRS() throws FactoryException, TransformException {
+    // GIVEN two rasters without a CRS
+    GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0);
-    GridCoverage2D noCrsRef =
+    GridCoverage2D refRaster =
         RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0);
 
-    // WHEN they are resampled onto the reference
-    GridCoverage2D lccResult = RasterEditors.resample(lcc, lccRef, false, "nearestneighbor");
-    GridCoverage2D noCrsResult = RasterEditors.resample(noCrs, noCrsRef, false, "nearestneighbor");
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
 
-    // THEN both take the grid of the reference
-    assertEquals(20, RasterAccessors.getWidth(lccResult));
-    assertEquals(20, RasterAccessors.getWidth(noCrsResult));
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
   }
 
   @Test
