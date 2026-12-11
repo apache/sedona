@@ -3063,6 +3063,52 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void removeRepeatedPointsIsThreadSafe() throws Exception {
+    // Concurrent calls with different tolerances and SRIDs must not affect each other.
+    String wkt = "LINESTRING (0 0, 0 0, 1 1, 1 1, 2 0, 2 0, 3 1, 3 1, 4 0, 4 0, 5 1, 5 1)";
+    Geometry line4326 = Constructors.geomFromWKT(wkt, 4326);
+    Geometry line3857 = Constructors.geomFromWKT(wkt, 3857);
+    // removeRepeatedPoints edits the coordinates of a line in place, so every call gets a copy.
+    Geometry expected4326 = Functions.removeRepeatedPoints(line4326.copy(), 0);
+    Geometry expected3857 = Functions.removeRepeatedPoints(line3857.copy(), 5);
+    int threads = 8;
+    int iterations = 5000;
+    java.util.concurrent.ExecutorService pool =
+        java.util.concurrent.Executors.newFixedThreadPool(threads);
+    try {
+      List<java.util.concurrent.Future<Integer>> futures = new ArrayList<>();
+      for (int t = 0; t < threads; t++) {
+        boolean noTolerance = t % 2 == 0;
+        Geometry input = noTolerance ? line4326 : line3857;
+        Geometry expected = noTolerance ? expected4326 : expected3857;
+        String expectedWkt = Functions.asWKT(expected);
+        int expectedSrid = expected.getSRID();
+        double tolerance = noTolerance ? 0 : 5;
+        futures.add(
+            pool.submit(
+                () -> {
+                  int mismatches = 0;
+                  for (int i = 0; i < iterations; i++) {
+                    Geometry actual = Functions.removeRepeatedPoints(input.copy(), tolerance);
+                    if (!Functions.asWKT(actual).equals(expectedWkt)
+                        || actual.getSRID() != expectedSrid) {
+                      mismatches++;
+                    }
+                  }
+                  return mismatches;
+                }));
+      }
+      int mismatches = 0;
+      for (java.util.concurrent.Future<Integer> future : futures) {
+        mismatches += future.get();
+      }
+      assertEquals(0, mismatches);
+    } finally {
+      pool.shutdownNow();
+    }
+  }
+
+  @Test
   public void simplify() throws ParseException {
     Geometry geom = Constructors.geomFromWKT("POINT (1 2)", 1111);
     geom = Functions.buffer(geom, 10, false, "quad_segs=12");
