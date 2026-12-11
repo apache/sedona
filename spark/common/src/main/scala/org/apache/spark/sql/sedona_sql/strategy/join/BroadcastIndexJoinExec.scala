@@ -259,25 +259,21 @@ case class BroadcastIndexJoinExec(
 
     val broadcastIndex = broadcast.executeBroadcast[SpatialIndex]()
 
-    // A join on a raster predicate does not compare a value with a CRS with one without. What
-    // the broadcast input holds is known now that its index is built. It can fail the join alone:
-    // by values with a CRS and values without one, or by a value without one where RS_DWithin
-    // needs one. Each row of the streamed input is then checked against it as it passes. No row
-    // is checked against an empty broadcast input, which has no pair to offer either.
-    val seen: Boolean => Unit = if (isRasterPredicate) {
+    // A join on a raster predicate compares values of one kind, see
+    // TraitJoinQueryBase.checkCRSOfTheColumns. What the broadcast input holds is known now that
+    // its index is built, and it can fail the join alone. Each row of the streamed input is then
+    // checked against it as it passes. A row is not checked against an empty broadcast input,
+    // which has no pair to offer, unless the join is on RS_DWithin.
+    val seen: TraitJoinQueryBase.CRSOfAValue => Unit = if (isRasterPredicate) {
       val crsOfBroadcast = broadcast.crsOfItsValues
       // The distance of RS_DWithin is with the side its expression belongs to: with the broadcast
       // input for a literal, and with this join otherwise.
       val everyValueNeedsACRS = distance.isDefined || broadcast.distance.isDefined
       TraitJoinQueryBase.checkCRSOfTheColumns(
         crsOfBroadcast,
-        TraitJoinQueryBase.CRSOfAColumn(withACRS = false, withoutACRS = false),
+        TraitJoinQueryBase.noValues,
         everyValueNeedsACRS)
-      hasACRS =>
-        TraitJoinQueryBase.checkCRSOfTheColumns(
-          crsOfBroadcast,
-          TraitJoinQueryBase.crsOfOneValue(hasACRS),
-          everyValueNeedsACRS)
+      new TraitJoinQueryBase.CheckedAgainst(crsOfBroadcast, everyValueNeedsACRS)
     } else {
       TraitJoinQueryBase.unseen
     }
@@ -310,7 +306,7 @@ case class BroadcastIndexJoinExec(
   private def createStreamShapes(
       streamResultsRaw: RDD[UnsafeRow],
       boundStreamShape: Expression,
-      seen: Boolean => Unit) = {
+      seen: TraitJoinQueryBase.CRSOfAValue => Unit) = {
     distance match {
       case Some(distanceExpression) if geographyShape =>
         val boundDistance =

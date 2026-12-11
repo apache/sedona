@@ -262,7 +262,11 @@ When one table involved a spatial join query is smaller than a threshold, Sedona
 
 The optimization for spatial join also works for raster predicates, such as `RS_Intersects`, `RS_Contains` and `RS_Within`.
 
-Since `v2.0.0`, a join on a raster predicate checks the CRSs of its two columns before it joins. Every raster and geometry of the two columns has a CRS, or none has: a value without a CRS is not taken to be in WGS84, so it is not compared with a value that has one. Otherwise the join raises an error, whichever pairs would have matched. A join on `RS_DWithin` needs a CRS on every value. A raster has no CRS when `RS_CRS(raster)` is `'0'`, and a geometry has none when its SRID is 0. For this check a partitioned join reads both inputs once more, and a broadcast join checks the rows of its other input as it reads them.
+Since `v2.0.0`, a join on a raster predicate checks the CRSs of its two columns before it compares a pair. The values of the two columns are all of one kind: every raster and geometry has a CRS, or none has, or every value is a raster in the same local CRS. A value without a CRS is not taken to be in WGS84, so it is not compared with a value that has one. Otherwise the join raises an error, whichever pairs would have matched. A join on `RS_DWithin` needs a CRS on every value, and not a local one. A raster has no CRS when `RS_CRS(raster)` is `'0'`, and a geometry has none when its SRID is 0.
+
+The check reads no input once more. A partitioned join counts the values while it shuffles them into its partitions, and checks the two columns when both are shuffled. A broadcast join counts the values of its broadcast input while it builds the index, and checks each row of its other input as it reads it.
+
+The check is part of the spatial join. A join that has an equality condition beside the raster predicate, such as `a.id = b.id AND RS_Intersects(a.rast, b.geom)`, is a join of Spark by the equality unless `sedona.join.optimizationmode` is `all` (see [Parameter](Parameter.md)). Spark has no spatial index of the two columns, so no pair is dropped by coordinates that do not belong together: the predicate is asked of each pair with equal keys, and it raises its own error for a pair it cannot compare.
 
 SQL Example:
 

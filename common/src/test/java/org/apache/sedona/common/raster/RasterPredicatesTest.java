@@ -21,6 +21,8 @@ package org.apache.sedona.common.raster;
 import java.awt.image.DataBuffer;
 import java.io.IOException;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.raster.serde.CRSSerializer;
+import org.apache.sedona.common.raster.serde.Serde;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
@@ -515,6 +517,33 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testNeitherSideHasACrsWhereTheRasterWasNotWritten() throws Exception {
+    // A raster without a CRS that is read by a JVM that did not write it, which an empty cache
+    // of the serializer stands for, is still a raster without a CRS.
+    GridCoverage2D written =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 100, 1000, 2000, 10, -10, 0, 0, 0);
+    byte[] stored = Serde.serialize(written);
+    CRSSerializer.invalidateCache();
+    GridCoverage2D raster = Serde.deserialize(stored);
+
+    Geometry inside = geometryOf("POINT (1500 1500)", 0);
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, inside));
+    Assert.assertTrue(RasterPredicates.rsContains(raster, inside));
+    Assert.assertFalse(RasterPredicates.rsWithin(raster, inside));
+    Assert.assertFalse(RasterPredicates.rsIntersects(raster, geometryOf("POINT (2500 1500)", 0)));
+    // with the raster as it was written, and with another that was read
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, written));
+    Assert.assertTrue(RasterPredicates.rsContains(written, raster));
+    CRSSerializer.invalidateCache();
+    Assert.assertTrue(RasterPredicates.rsIntersects(raster, Serde.deserialize(stored)));
+    // and a geometry with an SRID is not compared with it
+    assertNotCompared("EPSG:4326", raster, geometryOf("POINT (1500 1500)", 4326));
+    Assert.assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterPredicates.rsDWithin(raster, geometryOf("POINT (1500 1500)", 4326), 10));
+  }
+
+  @Test
   public void testOnlyOneSideHasACrsIsAnError() throws Exception {
     // A value without a CRS is not read as WGS84: with a value that has a CRS it is an error.
     GridCoverage2D without =
@@ -586,12 +615,24 @@ public class RasterPredicatesTest extends RasterTestBase {
     GridCoverage2D inWGS84 =
         RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 4, 6, 1, -1, 0, 0, 4326);
     GridCoverage2D without = RasterConstructors.makeEmptyRaster(1, "B", 2, 2, 4, 6, 1, -1, 0, 0, 0);
-    for (GridCoverage2D other : new GridCoverage2D[] {inWGS84, without}) {
+    // Another local CRS is another CRS, although its axes and its unit are the same
+    GridCoverage2D onAnotherSite =
+        RasterEditors.setCrs(without, LOCAL_CRS.replace("site", "other site"));
+    for (GridCoverage2D other : new GridCoverage2D[] {inWGS84, without, onAnotherSite}) {
       Assert.assertThrows(
           IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(site, other));
       Assert.assertThrows(
           IllegalArgumentException.class, () -> RasterPredicates.rsContains(other, site));
     }
+
+    // A raster in a local CRS is in that CRS wherever it is read: an empty cache of the
+    // serializer stands for a JVM that did not write the raster.
+    byte[] stored = Serde.serialize(inIt);
+    CRSSerializer.invalidateCache();
+    GridCoverage2D read = Serde.deserialize(stored);
+    Assert.assertTrue(RasterPredicates.rsIntersects(site, read));
+    Assert.assertTrue(RasterPredicates.rsContains(site, read));
+    assertNotCompared("no SRID", read, geometryOf("POINT (5 5)", 0));
   }
 
   @Test

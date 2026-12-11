@@ -97,21 +97,16 @@ case class DistanceJoinExec(
       // that doesn't carry the user-supplied distance still goes through the same path with a
       // zero radius — the Haversine expansion collapses to a no-op for ordinary footprints, and
       // the fallback ensures problematic ones get a global filter envelope.
-      checkCRSOfTheColumns(
-        leftRdd,
-        leftShapeExpr,
-        rightRdd,
-        rightShapeExpr,
-        everyValueNeedsACRS = true)
+      val (seenOnTheLeft, seenOnTheRight) = countTheCRSOfTheInputs(everyValueNeedsACRS = true)
       val zeroRadius = Literal(0.0, DoubleType)
       if (distanceBoundToLeft) {
         (
-          toExpandedWGS84EnvelopeRDD(leftRdd, leftShapeExpr, boundRadius),
-          toExpandedWGS84EnvelopeRDD(rightRdd, rightShapeExpr, zeroRadius))
+          toExpandedWGS84EnvelopeRDD(leftRdd, leftShapeExpr, boundRadius, seenOnTheLeft),
+          toExpandedWGS84EnvelopeRDD(rightRdd, rightShapeExpr, zeroRadius, seenOnTheRight))
       } else {
         (
-          toExpandedWGS84EnvelopeRDD(leftRdd, leftShapeExpr, zeroRadius),
-          toExpandedWGS84EnvelopeRDD(rightRdd, rightShapeExpr, boundRadius))
+          toExpandedWGS84EnvelopeRDD(leftRdd, leftShapeExpr, zeroRadius, seenOnTheLeft),
+          toExpandedWGS84EnvelopeRDD(rightRdd, rightShapeExpr, boundRadius, seenOnTheRight))
       }
     } else if (distanceBoundToLeft) {
       (

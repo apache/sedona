@@ -113,7 +113,7 @@ public class RasterPredicates {
               + "raster with RS_SetSRID or RS_SetCRS. To compare the coordinates as they are, "
               + "remove the SRID of the geometry with ST_SetSRID(geom, 0).");
     }
-    if (rasterHasOne && rasterCRS instanceof DefaultEngineeringCRS) {
+    if (RasterUtils.isLocalCRS(rasterCRS)) {
       throw new IllegalArgumentException(
           "The raster is in a local CRS, which nothing can be transformed into or out of, so it "
               + "cannot be compared with a geometry in EPSG:"
@@ -142,9 +142,14 @@ public class RasterPredicates {
               + "CRS of the raster without one with RS_SetSRID or RS_SetCRS. To compare the "
               + "coordinates as they are, remove the CRS of the other with RS_SetCRS(raster, '0').");
     }
-    if (leftHasOne
-        && (leftCRS instanceof DefaultEngineeringCRS || rightCRS instanceof DefaultEngineeringCRS)
-        && !CRS.equalsIgnoreMetadata(leftCRS, rightCRS)) {
+    boolean leftIsLocal = RasterUtils.isLocalCRS(leftCRS);
+    boolean rightIsLocal = RasterUtils.isLocalCRS(rightCRS);
+    if ((leftIsLocal || rightIsLocal)
+        && leftCRS != rightCRS
+        && !(leftIsLocal
+            && rightIsLocal
+            && RasterUtils.definitionOfLocalCRS(leftCRS)
+                .equals(RasterUtils.definitionOfLocalCRS(rightCRS)))) {
       throw new IllegalArgumentException(
           "A raster in a local CRS, which nothing can be transformed into or out of, can only be "
               + "compared with a raster in the same CRS. To compare the coordinates as they are, "

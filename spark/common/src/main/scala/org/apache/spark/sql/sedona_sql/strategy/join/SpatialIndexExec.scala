@@ -47,7 +47,11 @@ case class SpatialIndexExec(
 
   override def output: Seq[Attribute] = child.output
 
-  @transient private lazy val crsSoFar = new TraitJoinQueryBase.CRSOfAColumnSoFar(sparkContext)
+  @transient private lazy val crsSoFar = {
+    val soFar = new TraitJoinQueryBase.CRSOfAColumnSoFar
+    sparkContext.register(soFar)
+    soFar
+  }
 
   /**
    * What the values of this input say of their CRS, for a join on a raster predicate. It is known
@@ -65,7 +69,7 @@ case class SpatialIndexExec(
     val boundShape = BindReferences.bindReference(shape, child.output)
     val resultRaw = child.execute().asInstanceOf[RDD[UnsafeRow]].coalesce(1)
     val counted = crsSoFar
-    val seen: Boolean => Unit = hasACRS => counted.add(hasACRS)
+    val seen: TraitJoinQueryBase.CRSOfAValue => Unit = value => counted.add(value)
     val spatialRDD = distance match {
       case Some(distanceExpression) if geographyShape =>
         toExpandedGeographyEnvelopeRDD(

@@ -25,7 +25,7 @@ import org.apache.sedona.common.utils.RasterUtils
 import org.apache.sedona.core.spatialRDD.SpatialRDD
 import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.sql.utils.{GeometrySerializer, RasterSerializer}
-import org.apache.spark.SparkContext
+import org.apache.spark.{NarrowDependency, Partition, TaskContext}
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{Expression, UnsafeRow}
@@ -33,6 +33,9 @@ import org.apache.spark.sql.execution.SparkPlan
 import org.apache.spark.sql.sedona_sql.UDT.{Box2DUDT, Box3DUDT, RasterUDT}
 import org.apache.spark.sql.sedona_sql.expressions.SerdeAware
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.spark.util.AccumulatorV2
+import org.geotools.api.referencing.crs.CoordinateReferenceSystem
+import org.geotools.coverage.grid.GridCoverage2D
 import org.locationtech.jts.geom.{Geometry, GeometryFactory}
 import org.locationtech.jts.io.ByteOrderValues
 
@@ -46,33 +49,62 @@ trait TraitJoinQueryBase {
       rightShapeExpr: Expression): (SpatialRDD[Geometry], SpatialRDD[Geometry]) = {
     if (leftShapeExpr.dataType.isInstanceOf[RasterUDT] || rightShapeExpr.dataType
         .isInstanceOf[RasterUDT]) {
-      checkCRSOfTheColumns(
-        leftRdd,
-        leftShapeExpr,
-        rightRdd,
-        rightShapeExpr,
-        everyValueNeedsACRS = false)
-      (toWGS84EnvelopeRDD(leftRdd, leftShapeExpr), toWGS84EnvelopeRDD(rightRdd, rightShapeExpr))
+      val (seenOnTheLeft, seenOnTheRight) = countTheCRSOfTheInputs(everyValueNeedsACRS = false)
+      (
+        toWGS84EnvelopeRDD(leftRdd, leftShapeExpr, seenOnTheLeft),
+        toWGS84EnvelopeRDD(rightRdd, rightShapeExpr, seenOnTheRight))
     } else {
       (toSpatialRDD(leftRdd, leftShapeExpr), toSpatialRDD(rightRdd, rightShapeExpr))
     }
   }
 
+  // What the values of the two inputs of a join on a raster predicate say of their CRS, the left
+  // input first, and whether the join needs a CRS on every value. It is there once
+  // countTheCRSOfTheInputs was asked for it.
+  @transient private var crsOfTheInputs: Option[
+    (TraitJoinQueryBase.CRSOfAColumnSoFar, TraitJoinQueryBase.CRSOfAColumnSoFar, Boolean)] = None
+
+  /**
+   * Has the values of the two inputs of a join on a raster predicate counted by their CRS where
+   * the join goes through them, for [[checkCRSOfTheColumns]].
+   *
+   * @param everyValueNeedsACRS
+   *   whether the join is on RS_DWithin
+   * @return
+   *   what the left input and the right input are to tell of each of their values
+   */
+  protected def countTheCRSOfTheInputs(everyValueNeedsACRS: Boolean)
+      : (TraitJoinQueryBase.CRSOfAValue => Unit, TraitJoinQueryBase.CRSOfAValue => Unit) = {
+    val left = new TraitJoinQueryBase.CRSOfAColumnSoFar
+    val right = new TraitJoinQueryBase.CRSOfAColumnSoFar
+    sparkContext.register(left)
+    sparkContext.register(right)
+    crsOfTheInputs = Some((left, right, everyValueNeedsACRS))
+    (value => left.add(value), value => right.add(value))
+  }
+
   /**
    * Fails a join on a raster predicate whose two columns cannot be compared, see
-   * [[TraitJoinQueryBase.checkCRSOfTheColumns]]. It takes one pass over each input before any row
-   * is shuffled, so that both columns are known whichever pairs the index would keep.
+   * [[TraitJoinQueryBase.checkCRSOfTheColumns]]. The join calls it when its two inputs are ready
+   * to be shuffled into the partitions they are joined in.
+   *
+   * No input is read once more for it. The shuffle goes through every value of both inputs, and
+   * the join needs it done anyway: it is done here, the values are counted in it, and the two
+   * columns are checked before a pair is compared. The join then reads what was shuffled.
+   *
+   * Nothing is shuffled and nothing is checked where the input that sets the partitions is empty:
+   * such a join has no pair.
    */
   protected def checkCRSOfTheColumns(
-      leftRdd: RDD[UnsafeRow],
-      leftShapeExpr: Expression,
-      rightRdd: RDD[UnsafeRow],
-      rightShapeExpr: Expression,
-      everyValueNeedsACRS: Boolean): Unit = {
-    TraitJoinQueryBase.checkCRSOfTheColumns(
-      TraitJoinQueryBase.crsOfTheValues(leftRdd, leftShapeExpr),
-      TraitJoinQueryBase.crsOfTheValues(rightRdd, rightShapeExpr),
-      everyValueNeedsACRS)
+      leftShapes: SpatialRDD[Geometry],
+      rightShapes: SpatialRDD[Geometry]): Unit = {
+    for ((left, right, everyValueNeedsACRS) <- crsOfTheInputs
+      if leftShapes.spatialPartitionedRDD != null && rightShapes.spatialPartitionedRDD != null) {
+      new TraitJoinQueryBase.After(
+        Seq(leftShapes.spatialPartitionedRDD.rdd, rightShapes.spatialPartitionedRDD.rdd))
+        .foreach(_ => ())
+      TraitJoinQueryBase.checkCRSOfTheColumns(left.value, right.value, everyValueNeedsACRS)
+    }
   }
 
   def toSpatialRDD(rdd: RDD[UnsafeRow], shapeExpression: Expression): SpatialRDD[Geometry] = {
@@ -121,16 +153,17 @@ trait TraitJoinQueryBase {
   def toWGS84EnvelopeRDD(
       rdd: RDD[UnsafeRow],
       shapeExpression: Expression,
-      seen: Boolean => Unit = TraitJoinQueryBase.unseen): SpatialRDD[Geometry] = {
+      seen: TraitJoinQueryBase.CRSOfAValue => Unit = TraitJoinQueryBase.unseen)
+      : SpatialRDD[Geometry] = {
     // This RDD is for performing raster-geometry or raster-raster join, where we need to perform implicit CRS
     // transformation for both sides. We use expanded WGS84 envelope as the joined geometries and perform a
-    // coarse-grained spatial join. `seen` is told of each value whether it has a CRS.
+    // coarse-grained spatial join. `seen` is told of each value what its CRS is.
     val spatialRdd = new SpatialRDD[Geometry]
     val wgs84EnvelopeRdd = if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
       rdd.map { row =>
         val raster =
           RasterSerializer.deserialize(shapeExpression.eval(row).asInstanceOf[Array[Byte]])
-        seen(RasterUtils.hasCRS(raster.getCoordinateReferenceSystem))
+        seen(TraitJoinQueryBase.crsOfARaster(raster))
         val shape = JoinedGeometryRaster.rasterToWGS84Envelope(raster)
         shape.setUserData(row.copy)
         shape
@@ -139,7 +172,7 @@ trait TraitJoinQueryBase {
       rdd.map { row =>
         val value = TraitJoinQueryBase.shapeToGeometry(shapeExpression, row)
         if (value != null) {
-          seen(value.getSRID > 0)
+          seen(TraitJoinQueryBase.crsOfAGeometry(value))
         }
         val geometry =
           if (value == null) new GeometryFactory().createGeometryCollection() else value
@@ -190,7 +223,8 @@ trait TraitJoinQueryBase {
       rdd: RDD[UnsafeRow],
       shapeExpression: Expression,
       boundRadius: Expression,
-      seen: Boolean => Unit = TraitJoinQueryBase.unseen): SpatialRDD[Geometry] = {
+      seen: TraitJoinQueryBase.CRSOfAValue => Unit = TraitJoinQueryBase.unseen)
+      : SpatialRDD[Geometry] = {
     val spatialRdd = new SpatialRDD[Geometry]
     val expandedRdd = rdd.map { row =>
       val envelope = TraitJoinQueryBase.shapeToWGS84Envelope(shapeExpression, row, seen)
@@ -387,56 +421,117 @@ object TraitJoinQueryBase {
 
   /**
    * The raster payload format is unchanged; geometry inputs use their typed boundary. `seen` is
-   * told of a value that is not null whether it has a CRS.
+   * told of a value that is not null what its CRS is.
    */
   def shapeToWGS84Envelope(
       shapeExpression: Expression,
       row: InternalRow,
-      seen: Boolean => Unit = unseen): Geometry = {
+      seen: CRSOfAValue => Unit = unseen): Geometry = {
     if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
       val bytes = shapeExpression.eval(row).asInstanceOf[Array[Byte]]
       if (bytes == null) null
       else {
         val raster = RasterSerializer.deserialize(bytes)
-        seen(RasterUtils.hasCRS(raster.getCoordinateReferenceSystem))
+        seen(crsOfARaster(raster))
         JoinedGeometryRaster.rasterToWGS84Envelope(raster)
       }
     } else {
       val geometry = shapeToGeometry(shapeExpression, row)
       if (geometry == null) null
       else {
-        seen(geometry.getSRID > 0)
+        seen(crsOfAGeometry(geometry))
         JoinedGeometryRaster.geometryToWGS84Envelope(geometry)
       }
     }
   }
 
-  /** For a caller that does not ask whether the values have a CRS. */
-  val unseen: Boolean => Unit = _ => ()
+  /**
+   * What one value of an input of a join on a raster predicate says of its CRS. A value says one
+   * of three things, and the values of one join all say the same thing, see
+   * [[checkCRSOfTheColumns]].
+   */
+  sealed trait CRSOfAValue
+
+  /** A raster for which [[RasterUtils.hasCRS]] is false, or a geometry whose SRID is 0. */
+  case object NoCRS extends CRSOfAValue
+
+  /** A raster in a CRS that can be transformed to WGS84, or a geometry with an SRID. */
+  case object CRSOnTheGlobe extends CRSOfAValue
+
+  /** A raster in this local CRS, see [[RasterUtils.isLocalCRS]]. */
+  case class LocalCRS(crs: CoordinateReferenceSystem) extends CRSOfAValue
+
+  def crsOfARaster(raster: GridCoverage2D): CRSOfAValue = {
+    val crs = raster.getCoordinateReferenceSystem
+    if (!RasterUtils.hasCRS(crs)) NoCRS
+    else if (RasterUtils.isLocalCRS(crs)) LocalCRS(crs)
+    else CRSOnTheGlobe
+  }
+
+  def crsOfAGeometry(geometry: Geometry): CRSOfAValue =
+    if (geometry.getSRID > 0) CRSOnTheGlobe else NoCRS
+
+  /** For a caller that does not ask what the CRS of the values is. */
+  val unseen: CRSOfAValue => Unit = _ => ()
 
   /**
-   * What the values of one input of a join on a raster predicate say of their CRS. A raster has a
-   * CRS as [[RasterUtils.hasCRS]] says, and a geometry has one when it has an SRID. Nulls say
+   * What the values of one input of a join on a raster predicate say of their CRS. Nulls say
    * nothing.
+   *
+   * @param withACRS
+   *   some value is [[CRSOnTheGlobe]]
+   * @param withoutACRS
+   *   some value is [[NoCRS]]
+   * @param localCRSs
+   *   the definitions of the local CRSs that some raster is in, see
+   *   [[RasterUtils.definitionOfLocalCRS]]. No more than two are kept: two are too many for a
+   *   join.
    */
-  case class CRSOfAColumn(withACRS: Boolean, withoutACRS: Boolean) {
-    override def toString: String = (withACRS, withoutACRS) match {
-      case (true, true) => "values with a CRS and values without one"
-      case (true, false) => "values with a CRS"
-      case (false, true) => "values without a CRS"
-      case _ => "no values"
+  case class CRSOfAColumn(withACRS: Boolean, withoutACRS: Boolean, localCRSs: Set[String]) {
+
+    def and(other: CRSOfAColumn): CRSOfAColumn = CRSOfAColumn(
+      withACRS || other.withACRS,
+      withoutACRS || other.withoutACRS,
+      (localCRSs ++ other.localCRSs).take(2))
+
+    /** This column with one more value. It is this object where the value says nothing new. */
+    def and(value: CRSOfAValue): CRSOfAColumn = value match {
+      case NoCRS => if (withoutACRS) this else copy(withoutACRS = true)
+      case CRSOnTheGlobe => if (withACRS) this else copy(withACRS = true)
+      case LocalCRS(crs) =>
+        val definition = RasterUtils.definitionOfLocalCRS(crs)
+        if (localCRSs(definition)) this else copy(localCRSs = (localCRSs + definition).take(2))
+    }
+
+    override def toString: String = {
+      val kinds =
+        (if (withACRS) Seq("values with a CRS") else Nil) ++
+          (if (withoutACRS) Seq("values without a CRS") else Nil) ++
+          (localCRSs.size match {
+            case 0 => Nil
+            case 1 => Seq("rasters in a local CRS")
+            case _ => Seq("rasters in more than one local CRS")
+          })
+      kinds match {
+        case Seq() => "no values"
+        case Seq(one) => one
+        case _ => kinds.init.mkString(", ") + " and " + kinds.last
+      }
     }
   }
 
-  /** [[CRSOfAColumn]] of one value. */
-  def crsOfOneValue(hasACRS: Boolean): CRSOfAColumn = CRSOfAColumn(hasACRS, !hasACRS)
+  val noValues: CRSOfAColumn = CRSOfAColumn(withACRS = false, withoutACRS = false, Set.empty)
 
   /**
-   * The rule of a join on a raster predicate for its two columns: every value has a CRS, or none
-   * has. A value without a CRS is not read as WGS84, so it is not compared with a value that has
-   * one, and the join fails for the two columns, whichever of their pairs would have matched: the
-   * index would keep some pairs of the two kinds and drop others by coordinates that do not
-   * belong together. RS_DWithin measures in meters on the globe and needs a CRS on every value.
+   * The rule of a join on a raster predicate for its two columns. Its values are all of one kind:
+   * every value has a CRS, or none has, or every value is a raster in one and the same local CRS.
+   *
+   * A value is compared with a value of its kind only, as the predicate says for a pair. So the
+   * index of the join holds the values by coordinates of one kind, and across two kinds it would
+   * keep some pairs and drop others by coordinates that do not belong together. The join fails
+   * for the two columns therefore, whichever of their pairs would have matched.
+   *
+   * RS_DWithin measures in meters on the globe and needs a CRS with a place on it on every value.
    *
    * @throws IllegalArgumentException
    *   if the two inputs cannot be joined
@@ -445,68 +540,119 @@ object TraitJoinQueryBase {
       one: CRSOfAColumn,
       other: CRSOfAColumn,
       everyValueNeedsACRS: Boolean): Unit = {
-    val someWithACRS = one.withACRS || other.withACRS
-    val someWithoutACRS = one.withoutACRS || other.withoutACRS
-    if (everyValueNeedsACRS && someWithoutACRS) {
+    val both = one.and(other)
+    if (everyValueNeedsACRS && (both.withoutACRS || both.localCRSs.nonEmpty)) {
       throw new IllegalArgumentException(
-        "A join on RS_DWithin needs a CRS on every value, because RS_DWithin measures in " +
-          s"meters on the globe. One input has $one and the other has $other. Set the missing " +
-          "CRS with RS_SetSRID, RS_SetCRS or ST_SetSRID. For a distance in the units of the " +
-          "coordinates, join on ST_DWithin(RS_ConvexHull(raster), geom, distance).")
+        "A join on RS_DWithin needs a CRS on every value, and not a local one, because " +
+          s"RS_DWithin measures in meters on the globe. One input has $one and the other has " +
+          s"$other. Set the missing CRS with RS_SetSRID, RS_SetCRS or ST_SetSRID. For a " +
+          "distance in the units of the coordinates, join on " +
+          "ST_DWithin(RS_ConvexHull(raster), geom, distance).")
     }
-    if (someWithACRS && someWithoutACRS) {
+    val kinds = Seq(both.withACRS, both.withoutACRS, both.localCRSs.nonEmpty).count(identity)
+    if (kinds > 1 || both.localCRSs.size > 1) {
       throw new IllegalArgumentException(
-        "A join on a raster predicate compares values that all have a CRS, or values that all " +
-          s"have none. One input has $one and the other has $other. Set the missing CRS with " +
-          "RS_SetSRID, RS_SetCRS or ST_SetSRID. To compare the coordinates as they are, remove " +
-          "every CRS with RS_SetCRS(raster, '0') and ST_SetSRID(geom, 0).")
+        "A join on a raster predicate compares values that all have a CRS, values that all " +
+          "have none, or rasters that are all in the same local CRS. One input has " +
+          s"$one and the other has $other. Set the missing CRS with RS_SetSRID, RS_SetCRS or " +
+          "ST_SetSRID. To compare the coordinates as they are, remove every CRS with " +
+          "RS_SetCRS(raster, '0') and ST_SetSRID(geom, 0).")
     }
-  }
-
-  /** Whether the raster or the geometry of a row has a CRS, and None for a null. */
-  def hasCRS(shapeExpression: Expression, row: InternalRow): Option[Boolean] = {
-    if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
-      val bytes = shapeExpression.eval(row).asInstanceOf[Array[Byte]]
-      if (bytes == null) None
-      else {
-        Some(RasterUtils.hasCRS(RasterSerializer.deserialize(bytes).getCoordinateReferenceSystem))
-      }
-    } else {
-      Option(shapeToGeometry(shapeExpression, row)).map(_.getSRID > 0)
-    }
-  }
-
-  /** [[CRSOfAColumn]] of an input, in one pass over it. */
-  def crsOfTheValues(rdd: RDD[UnsafeRow], shapeExpression: Expression): CRSOfAColumn = {
-    val (withACRS, withoutACRS) = rdd
-      .mapPartitions { rows =>
-        var some = false
-        var none = false
-        rows.foreach { row =>
-          hasCRS(shapeExpression, row).foreach { has =>
-            if (has) some = true else none = true
-          }
-        }
-        Iterator((some, none))
-      }
-      .fold((false, false)) { case ((some, none), (moreSome, moreNone)) =>
-        (some || moreSome, none || moreNone)
-      }
-    CRSOfAColumn(withACRS, withoutACRS)
   }
 
   /**
-   * [[CRSOfAColumn]] of an input that is gone through once anyway, such as the one a broadcast
-   * join builds its index from: `add` is told of each value, and `value` is read on the driver
-   * once the input has been gone through.
+   * [[CRSOfAColumn]] of an input that a join goes through anyway. `add` is told of each value
+   * where the input is gone through, and `value` is read on the driver once it has been.
    */
-  class CRSOfAColumnSoFar(sparkContext: SparkContext) extends Serializable {
-    private val withACRS = sparkContext.longAccumulator
-    private val withoutACRS = sparkContext.longAccumulator
+  class CRSOfAColumnSoFar extends AccumulatorV2[CRSOfAValue, CRSOfAColumn] {
+    private var soFar = noValues
 
-    def add(hasACRS: Boolean): Unit = if (hasACRS) withACRS.add(1) else withoutACRS.add(1)
+    // The local CRS that was added last. The rasters of a column that are in one CRS mostly
+    // share its object, and its definition is then asked for once.
+    @transient private var lastLocalCRS: CoordinateReferenceSystem = _
 
-    def value: CRSOfAColumn = CRSOfAColumn(withACRS.sum > 0, withoutACRS.sum > 0)
+    override def isZero: Boolean = soFar == noValues
+
+    override def copy(): CRSOfAColumnSoFar = {
+      val copied = new CRSOfAColumnSoFar
+      copied.soFar = soFar
+      copied
+    }
+
+    override def reset(): Unit = {
+      soFar = noValues
+      lastLocalCRS = null
+    }
+
+    override def add(value: CRSOfAValue): Unit = value match {
+      case LocalCRS(crs) if crs eq lastLocalCRS =>
+      case LocalCRS(crs) =>
+        soFar = soFar.and(value)
+        lastLocalCRS = crs
+      case _ => soFar = soFar.and(value)
+    }
+
+    override def merge(other: AccumulatorV2[CRSOfAValue, CRSOfAColumn]): Unit =
+      soFar = soFar.and(other.value)
+
+    override def value: CRSOfAColumn = soFar
+  }
+
+  /**
+   * Checks each value of an input against an input that has been gone through, see
+   * [[checkCRSOfTheColumns]]. A broadcast join has it told of each row it streams.
+   */
+  class CheckedAgainst(known: CRSOfAColumn, everyValueNeedsACRS: Boolean)
+      extends (CRSOfAValue => Unit)
+      with Serializable {
+
+    // What the check says of a value does not change from one value to the next of its kind.
+    private val takesNoCRS = takes(NoCRS)
+    private val takesACRSOnTheGlobe = takes(CRSOnTheGlobe)
+    @transient private var localCRSItTakes: CoordinateReferenceSystem = _
+
+    private def check(value: CRSOfAValue): Unit =
+      checkCRSOfTheColumns(known, noValues.and(value), everyValueNeedsACRS)
+
+    private def takes(value: CRSOfAValue): Boolean =
+      try {
+        check(value)
+        true
+      } catch {
+        case _: IllegalArgumentException => false
+      }
+
+    override def apply(value: CRSOfAValue): Unit = value match {
+      case NoCRS if takesNoCRS =>
+      case CRSOnTheGlobe if takesACRSOnTheGlobe =>
+      case LocalCRS(crs) if crs eq localCRSItTakes =>
+      case LocalCRS(crs) =>
+        check(value)
+        localCRSItTakes = crs
+      case _ => check(value)
+    }
+  }
+
+  /**
+   * An RDD of nothing that comes after `rdds`. A job on it has the shuffles done that they need,
+   * and reads none of their rows.
+   */
+  class After(rdds: Seq[RDD[_]])
+      extends RDD[Unit](rdds.head.sparkContext, rdds.map(rdd => new ComesAfter(rdd))) {
+
+    override protected def getPartitions: Array[Partition] = Array(TheOnePartition)
+
+    override def compute(split: Partition, context: TaskContext): Iterator[Unit] = Iterator.empty
+  }
+
+  /** Comes after `rdd` and reads no partition of it. */
+  private class ComesAfter(rdd: RDD[_])
+      extends NarrowDependency[Any](rdd.asInstanceOf[RDD[Any]]) {
+    override def getParents(partitionId: Int): Seq[Int] = Nil
+  }
+
+  private object TheOnePartition extends Partition {
+    override def index: Int = 0
   }
 
   /**

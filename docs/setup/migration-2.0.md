@@ -266,10 +266,13 @@ The same change reaches the other APIs:
       its distance is in meters on the globe. For a distance in the units of the coordinates,
       use `ST_DWithin(RS_ConvexHull(raster), geom, distance)`.
     * A join on one of these predicates raises the error for its two columns as a whole: every
-      value of both columns has a CRS, or none has, whichever pairs would have matched. A
-      partitioned join reads both inputs once more to check this.
+      value of both columns has a CRS, or none has, whichever pairs would have matched. The
+      join reads no input once more for it. A join that Spark runs by an equality condition
+      beside the predicate, which is the default for such a condition, does not check the two
+      columns: there the predicate raises the error for a pair with equal keys.
     * A raster in a local CRS, such as one given as `LOCAL_CS[...]`, is compared with a raster
-      in the same CRS only. It was taken to be in WGS84 as well.
+      in the same local CRS only, and a join takes rasters that are all in the same one. It
+      was taken to be in WGS84 as well.
     * To keep the old results, set the SRID of geometries in longitude and latitude with
       `ST_SetSRID(geom, 4326)` and the CRS of such rasters with `RS_SetSRID(raster, 4326)`.
     * The other functions that take a raster and a geometry, such as `RS_Value`,

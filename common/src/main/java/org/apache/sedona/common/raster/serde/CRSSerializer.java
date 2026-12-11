@@ -29,9 +29,11 @@ import java.util.zip.DeflaterOutputStream;
 import java.util.zip.InflaterInputStream;
 import javax.measure.IncommensurableException;
 import org.apache.commons.io.IOUtils;
+import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.referencing.CRS;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.wkt.Formattable;
 import si.uom.NonSI;
 import si.uom.SI;
@@ -125,6 +127,13 @@ public class CRSSerializer {
       byte[] wktBytes = IOUtils.toByteArray(dis);
       String wktString = new String(wktBytes, StandardCharsets.UTF_8);
       CoordinateReferenceSystem crs = CRS.parseWKT(wktString);
+      if (!RasterUtils.hasCRS(crs)) {
+        // This is the CRS of a raster without one. WKT does not hold the wildcard flag of that
+        // CRS, so the CRS read from it is another one for GeoTools. Hand back the wildcard CRS,
+        // as the cache does in the JVM that wrote the raster: a raster is then the same whichever
+        // JVM reads it.
+        crs = DefaultEngineeringCRS.GENERIC_2D;
+      }
       crsSerializationCache.put(new CRSKey(crs), bytes);
       return crs;
     }

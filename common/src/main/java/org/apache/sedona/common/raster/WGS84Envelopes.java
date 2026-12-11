@@ -27,7 +27,6 @@ import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
-import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.crs.GeographicCRS;
@@ -35,6 +34,7 @@ import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.geometry.jts.JTS;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.LinearTransform;
 import org.locationtech.jts.algorithm.Orientation;
@@ -63,7 +63,10 @@ public final class WGS84Envelopes {
   /** How much is added on each side, as a part of the width and of the height. */
   private static final double MARGIN = 0.1;
 
-  /** The area of a raster in WGS84, or its own envelope if the raster has no CRS. */
+  /**
+   * The area of a raster in WGS84, or its own envelope if the raster has no CRS or is in a local
+   * CRS.
+   */
   public static Geometry ofRaster(GridCoverage2D raster) {
     Geometry footprint;
     try {
@@ -76,7 +79,9 @@ public final class WGS84Envelopes {
 
   /** The area of a raster given by its footprint in the raster's CRS. */
   static Geometry ofFootprint(Geometry footprint, CoordinateReferenceSystem crs) {
-    if (!RasterUtils.hasCRS(crs)) {
+    // A raster without a CRS and a raster in a local CRS have no place on the globe. Each is
+    // compared with its like only, by the coordinates as they are, so that is its area.
+    if (crs == null || crs instanceof DefaultEngineeringCRS) {
       return FACTORY.toGeometry(footprint.getEnvelopeInternal());
     }
     return ofOutline(footprint, crs);

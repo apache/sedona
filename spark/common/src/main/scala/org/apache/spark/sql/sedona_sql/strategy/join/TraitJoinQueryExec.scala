@@ -103,6 +103,9 @@ trait TraitJoinQueryExec extends TraitJoinQueryBase {
       }
     }
 
+    // A join on a raster predicate fails here if its two columns cannot be compared
+    checkCRSOfTheColumns(leftShapes, rightShapes)
+
     val joinParams = new JoinParams(
       sedonaConf.getUseIndex,
       spatialPredicate,

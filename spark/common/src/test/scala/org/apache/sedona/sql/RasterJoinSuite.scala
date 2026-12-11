@@ -18,7 +18,8 @@
  */
 package org.apache.sedona.sql
 
-import org.apache.sedona.common.raster.{RasterConstructors, RasterPredicates}
+import org.apache.sedona.common.raster.{RasterConstructors, RasterEditors, RasterPredicates}
+import org.apache.sedona.common.raster.serde.CRSSerializer
 import org.apache.spark.sql.DataFrame
 import org.apache.spark.sql.sedona_sql.strategy.join.{BroadcastIndexJoinExec, DistanceJoinExec, RangeJoinExec}
 import org.geotools.coverage.grid.GridCoverage2D
@@ -26,9 +27,18 @@ import org.locationtech.jts.geom.Geometry
 import org.locationtech.jts.io.WKTReader
 import org.scalatest.prop.TableDrivenPropertyChecks
 
+import java.nio.file.Files
+
 class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
   private val spatialJoinPartitionSideConfKey = "sedona.join.spatitionside"
+
+  // The plans of a join of `a` with `b`: a name, the configuration and the hint
+  private val plansOfAJoin: Seq[(String, Map[String, String], String)] = Seq(
+    ("left side as dominant side", Map(spatialJoinPartitionSideConfKey -> "left"), ""),
+    ("right side as dominant side", Map(spatialJoinPartitionSideConfKey -> "right"), ""),
+    ("broadcast left", Map.empty[String, String], "/*+ BROADCAST(a) */"),
+    ("broadcast right", Map.empty[String, String], "/*+ BROADCAST(b) */"))
 
   private val rasters: Seq[(GridCoverage2D, Int)] = Seq(
     // Japan
@@ -261,14 +271,9 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       df
     }
 
-    // The join itself refuses the two columns, whichever pairs would have matched: none of
-    // these values is near a value of the other kind.
-    def assertJoinFails(hint: String, condition: String): Unit = {
-      val error = intercept[Exception](join(hint, condition).collect())
-      val messages =
-        Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
-      assert(messages.exists(m => m != null && m.contains("A join on")), error)
-    }
+    // None of these values is near a value of the other kind
+    def assertJoinFails(hint: String, condition: String): Unit =
+      assertTheJoinFails(join(hint, condition))
 
     val plans = Seq(
       ("left side as dominant side", Map(spatialJoinPartitionSideConfKey -> "left"), ""),
@@ -349,6 +354,223 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         .createOrReplaceTempView("crs_other_rasters")
       val error = intercept[Exception](sparkSession.sql(sql).collect())
       assert(error.getMessage.contains("A join on"), error)
+    }
+  }
+
+  describe("rasters without a CRS that were stored") {
+    import sparkSession.implicits._
+
+    for ((plan, conf, hint) <- plansOfAJoin) {
+      it(s"are without a CRS where another JVM reads them, $plan") {
+        // The JVM that stored a raster keeps the object of its CRS, so only another JVM reads
+        // the CRS from what is stored. An empty cache of the serializer is that other JVM.
+        val path = Files.createTempDirectory("rasters-without-a-crs").resolve("rasters").toString
+        Seq(
+          (makeRaster(100, 100, 1000, 2000, 10, 0), 0),
+          (makeRaster(100, 100, 5000, 6000, 10, 0), 1))
+          .toDF("rast", "id")
+          .write
+          .parquet(path)
+        Seq(
+          (makeGeometry("POINT (1500 1500)", 0), 0),
+          (makeGeometry("POINT (5500 5500)", 0), 1),
+          (makeGeometry("POINT (9000 9000)", 0), 2))
+          .toDF("geom", "id")
+          .createOrReplaceTempView("stored_geometries")
+        CRSSerializer.invalidateCache()
+        sparkSession.read.parquet(path).createOrReplaceTempView("stored_rasters")
+        withConf(conf) {
+          val df = sparkSession.sql(
+            s"SELECT $hint a.id, b.id FROM stored_rasters a JOIN stored_geometries b " +
+              "ON RS_Intersects(a.rast, b.geom)")
+          assert(isUsingOptimizedSpatialJoin(df))
+          assert(pairsOf(df) == Seq((0, 0), (1, 1)))
+        }
+      }
+    }
+  }
+
+  describe("rasters in a local CRS") {
+    import sparkSession.implicits._
+
+    val site = "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], " +
+      "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]"
+
+    def onSite(
+        size: Int,
+        upperLeftX: Double,
+        upperLeftY: Double,
+        crs: String = site): GridCoverage2D =
+      RasterEditors.setCrs(makeRaster(size, size, upperLeftX, upperLeftY, 10, 0), crs)
+
+    val tiles = Seq((onSite(100, 1000, 2000), 0), (onSite(100, 5000, 6000), 1))
+    val patches =
+      Seq((onSite(10, 1400, 1600), 0), (onSite(10, 5400, 5600), 1), (onSite(10, 9000, 9000), 2))
+    // Rasters that are in another CRS, and far from every number above
+    val onAnotherSite = (onSite(10, 20000, 20000, site.replace("site", "other site")), 3)
+    val inWGS84 = (makeRaster(10, 10, 100, 50, 0.1, 4326), 4)
+    val withoutACRS = (makeRaster(10, 10, 30000, 30000, 10, 0), 5)
+
+    def join(
+        hint: String,
+        left: Seq[(GridCoverage2D, Int)],
+        right: DataFrame,
+        condition: String): DataFrame = {
+      left.toDF("rast", "id").createOrReplaceTempView("local_tiles")
+      right.createOrReplaceTempView("local_others")
+      val df = sparkSession.sql(
+        s"SELECT $hint a.id, b.id FROM local_tiles a JOIN local_others b ON $condition")
+      assert(isUsingOptimizedSpatialJoin(df))
+      df
+    }
+
+    for ((plan, conf, hint) <- plansOfAJoin) {
+      it(s"rasters in the same local CRS are compared by their coordinates as they are, $plan") {
+        withConf(conf) {
+          val others = patches.toDF("rast", "id")
+          assert(
+            pairsOf(join(hint, tiles, others, "RS_Intersects(a.rast, b.rast)")) ==
+              Seq((0, 0), (1, 1)))
+          assert(
+            pairsOf(join(hint, tiles, others, "RS_Contains(a.rast, b.rast)")) ==
+              Seq((0, 0), (1, 1)))
+        }
+      }
+
+      it(s"a raster in another CRS fails the join, wherever it lies, $plan") {
+        withConf(conf) {
+          for (other <- Seq(onAnotherSite, inWGS84, withoutACRS)) {
+            assertTheJoinFails(
+              join(
+                hint,
+                tiles,
+                (patches :+ other).toDF("rast", "id"),
+                "RS_Intersects(a.rast, b.rast)"))
+            assertTheJoinFails(
+              join(
+                hint,
+                tiles :+ other,
+                patches.toDF("rast", "id"),
+                "RS_Intersects(a.rast, b.rast)"))
+          }
+          assertTheJoinFails(
+            join(hint, tiles, Seq(inWGS84).toDF("rast", "id"), "RS_Intersects(a.rast, b.rast)"))
+        }
+      }
+
+      it(s"geometries fail the join, with an SRID and without one, $plan") {
+        withConf(conf) {
+          for (srid <- Seq(0, 4326)) {
+            val points = Seq((makeGeometry("POINT (40000 40000)", srid), 0)).toDF("geom", "id")
+            assertTheJoinFails(join(hint, tiles, points, "RS_Intersects(a.rast, b.geom)"))
+          }
+        }
+      }
+
+      it(s"RS_DWithin fails the join, $plan") {
+        withConf(conf) {
+          assertTheJoinFails(
+            join(hint, tiles, patches.toDF("rast", "id"), "RS_DWithin(a.rast, b.rast, 10)"))
+        }
+      }
+    }
+  }
+
+  describe("how often a join on a raster predicate reads its inputs") {
+    import sparkSession.implicits._
+
+    // Eight rasters of 10 by 10 degrees side by side, the same areas as polygons, and a point
+    // in each. Each row that is read is counted.
+    def rasters(read: org.apache.spark.util.LongAccumulator): DataFrame =
+      sparkSession.sparkContext
+        .parallelize(0 until 8, 2)
+        .map { i =>
+          read.add(1)
+          (RasterConstructors.makeEmptyRaster(1, "B", 10, 10, i * 10.0, 10, 1, -1, 0, 0, 4326), i)
+        }
+        .toDF("shape", "id")
+
+    def geometries(read: org.apache.spark.util.LongAccumulator, polygons: Boolean): DataFrame =
+      sparkSession.sparkContext
+        .parallelize(0 until 8, 2)
+        .map { i =>
+          read.add(1)
+          val x = i * 10
+          val geometry = new WKTReader().read(
+            if (polygons) s"POLYGON (($x 0, ${x + 10} 0, ${x + 10} 10, $x 10, $x 0))"
+            else s"POINT (${x + 5} 5)")
+          geometry.setSRID(4326)
+          (geometry, i)
+        }
+        .toDF("shape", "id")
+
+    // How many rows the join reads from its left input and from its right input
+    def rowsRead(ofRasters: Boolean, hint: String): (Long, Long) = {
+      val ofTheLeft = sparkSession.sparkContext.longAccumulator
+      val ofTheRight = sparkSession.sparkContext.longAccumulator
+      (if (ofRasters) rasters(ofTheLeft) else geometries(ofTheLeft, polygons = true))
+        .createOrReplaceTempView("read_left")
+      geometries(ofTheRight, polygons = false).createOrReplaceTempView("read_right")
+      val predicate = if (ofRasters) "RS_Intersects" else "ST_Intersects"
+      val df = sparkSession.sql(
+        s"SELECT $hint a.id, b.id FROM read_left a JOIN read_right b " +
+          s"ON $predicate(a.shape, b.shape)")
+      assert(isUsingOptimizedSpatialJoin(df))
+      assert(pairsOf(df) == (0 until 8).map(i => (i, i)))
+      (ofTheLeft.sum, ofTheRight.sum)
+    }
+
+    for (side <- Seq("left", "right")) {
+      it(s"as often as a join on a geometry predicate does, with the $side side as dominant side") {
+        withConf(Map(spatialJoinPartitionSideConfKey -> side)) {
+          val ofGeometries = rowsRead(ofRasters = false, hint = "")
+          assert(rowsRead(ofRasters = true, hint = "") == ofGeometries)
+        }
+      }
+    }
+
+    for (broadcast <- Seq("a", "b")) {
+      it(s"once, with $broadcast broadcast") {
+        assert(rowsRead(ofRasters = true, hint = s"/*+ BROADCAST($broadcast) */") == ((8, 8)))
+      }
+    }
+  }
+
+  describe("a join on a key and a raster predicate") {
+    import sparkSession.implicits._
+
+    // The raster of key 0 is in EPSG:4326, and the raster of key 1 has no CRS
+    val keyedRasters =
+      Seq((makeRaster(10, 10, 0, 10, 1, 4326), 0), (makeRaster(10, 10, 0, 10, 1, 0), 1))
+    val inTheRasterOfKey0 = (makeGeometry("POINT (5 5)", 4326), 0)
+
+    def join(mode: String, geometries: Seq[(Geometry, Int)]): DataFrame = {
+      keyedRasters.toDF("rast", "id").createOrReplaceTempView("keyed_rasters")
+      geometries.toDF("geom", "id").createOrReplaceTempView("keyed_geometries")
+      withConf(Map("sedona.join.optimizationmode" -> mode)) {
+        val df = sparkSession.sql(
+          "SELECT r.id, g.id FROM keyed_rasters r JOIN keyed_geometries g " +
+            "ON r.id = g.id AND RS_Intersects(r.rast, g.geom)")
+        assert(isUsingOptimizedSpatialJoin(df) == (mode == "all"))
+        df.collect()
+        df
+      }
+    }
+
+    it("is a join of Spark by the key in the mode nonequi: the predicate compares its pairs") {
+      // Spark pairs the rows by their keys and has no index of the two columns, so no pair is
+      // dropped by coordinates that do not belong together. The predicate is asked of each
+      // pair with equal keys, and it is the predicate that fails for a pair it cannot compare.
+      assert(pairsOf(join("nonequi", Seq(inTheRasterOfKey0))) == Seq((0, 0)))
+      val error = intercept[Exception](
+        join("nonequi", Seq(inTheRasterOfKey0, (makeGeometry("POINT (5 5)", 4326), 1))))
+      val messages =
+        Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
+      assert(messages.exists(m => m != null && m.contains("the raster has no CRS")), error)
+    }
+
+    it("is a join of Sedona by the predicate in the mode all: the two columns are checked") {
+      assertTheJoinFails(join("all", Seq(inTheRasterOfKey0)))
     }
   }
 
@@ -863,6 +1085,17 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     assert(actual.nonEmpty)
     assert(actual === expected)
   }
+
+  // The join itself refuses its two columns, whichever pairs would have matched
+  private def assertTheJoinFails(df: => DataFrame): Unit = {
+    val error = intercept[Exception](df.collect())
+    val messages =
+      Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
+    assert(messages.exists(m => m != null && m.contains("A join on")), error)
+  }
+
+  private def pairsOf(df: DataFrame): Seq[(Int, Int)] =
+    df.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
 
   private def isUsingOptimizedSpatialJoin(df: DataFrame): Boolean = {
     df.queryExecution.executedPlan.collect {

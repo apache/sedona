@@ -19,6 +19,7 @@
 package org.apache.sedona.sql
 
 import org.apache.sedona.common.raster.{MapAlgebra, RasterBandAccessors}
+import org.apache.sedona.common.raster.serde.CRSSerializer
 import org.apache.sedona.common.utils.RasterUtils
 import org.apache.spark.sql.expressions.Window
 import org.apache.spark.sql.functions._
@@ -545,6 +546,28 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
           |""".stripMargin)
         .first()
       assert(row.toSeq == Seq("0", "0", "0"))
+    }
+
+    it("Passed a stored raster without a CRS is without one where another JVM reads it") {
+      val path =
+        java.nio.file.Files.createTempDirectory("raster-without-a-crs").resolve("raster").toString
+      sparkSession
+        .sql("SELECT RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1) AS rast")
+        .write
+        .parquet(path)
+      // The JVM that stored the raster keeps the object of its CRS, so only another JVM reads
+      // the CRS from what is stored. An empty cache of the serializer is that other JVM.
+      CRSSerializer.invalidateCache()
+      val row = sparkSession.read
+        .parquet(path)
+        .selectExpr(
+          "RS_CRS(rast)",
+          "RS_SRID(rast)",
+          "RS_Intersects(rast, ST_Point(5, 5))",
+          "RS_Intersects(rast, ST_Point(50, 5))",
+          "RS_CRS(RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1, -1, 0, 0, 4326), RS_CRS(rast)))")
+        .first()
+      assert(row.toSeq == Seq("0", 0, true, false, "0"))
     }
 
     it("Passed RS_SetCRS with '0' leaves a raster without a CRS") {
