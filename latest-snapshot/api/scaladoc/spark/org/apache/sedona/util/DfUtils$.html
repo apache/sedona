@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.sedona.util.DfUtils</title>
@@ -405,6 +404,28 @@
                 <span class="name">@HotSpotIntrinsicCandidate</span><span class="args">()</span>
               
         </dd></dl></div>
+    </li><li name="org.apache.sedona.util.DfUtils#isGeographyColumn" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="isGeographyColumn(dataframe:org.apache.spark.sql.DataFrame,name:String,function:String):Boolean"></a><a id="isGeographyColumn(DataFrame,String,String):Boolean"></a>
+      <span class="permalink">
+      <a href="../../../../org/apache/sedona/util/DfUtils$.html#isGeographyColumn(dataframe:org.apache.spark.sql.DataFrame,name:String,function:String):Boolean" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">isGeographyColumn</span><span class="params">(<span name="dataframe">dataframe: <a href="../../spark/sql/index.html#DataFrame=org.apache.spark.sql.Dataset[org.apache.spark.sql.Row]" class="extmbr" name="org.apache.spark.sql.DataFrame">DataFrame</a></span>, <span name="name">name: <span class="extype" name="scala.Predef.String">String</span></span>, <span name="function">function: <span class="extype" name="scala.Predef.String">String</span></span>)</span><span class="result">: <span class="extype" name="scala.Boolean">Boolean</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">Whether the column that a name stands for is a geography rather than a geometry.</p><div class="fullcomment"><div class="comment cmt"><p>Whether the column that a name stands for is a geography rather than a geometry.</p><p>withColumnRenamed decides which column the name stands for, as it does where a function
+renames or selects the column later, so that the column that is checked is the column that is
+used. It renames none where the name matches no column.
+</p></div><dl class="paramcmts block"><dt class="param">function</dt><dd class="cmt"><p>
+  the function that takes the column, as the start of a sentence, for the error messages</p></dd></dl><dl class="attributes block"> <dt>Exceptions thrown</dt><dd><span class="cmt"><p><span class="extype" name="IllegalArgumentException"><code>IllegalArgumentException</code></span> 
+  when the name matches no column or more than one, or a column that is neither a geometry
+  nor a geography</p></span></dd></dl></div>
     </li><li name="scala.Any#isInstanceOf" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="isInstanceOf[T0]:Boolean"></a>
       <span class="permalink">
@@ -511,6 +532,22 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>AnyRef → Any</dd></dl></div>
+    </li><li name="org.apache.sedona.util.DfUtils#unusedColumnName" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="unusedColumnName(schema:org.apache.spark.sql.types.StructType,prefix:String):String"></a><a id="unusedColumnName(StructType,String):String"></a>
+      <span class="permalink">
+      <a href="../../../../org/apache/sedona/util/DfUtils$.html#unusedColumnName(schema:org.apache.spark.sql.types.StructType,prefix:String):String" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">unusedColumnName</span><span class="params">(<span name="schema">schema: <span class="extype" name="org.apache.spark.sql.types.StructType">StructType</span></span>, <span name="prefix">prefix: <span class="extype" name="scala.Predef.String">String</span></span>)</span><span class="result">: <span class="extype" name="scala.Predef.String">String</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">A name that no column of the schema has: the prefix followed by a number.</p>
     </li><li name="scala.AnyRef#wait" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="wait(x$1:Long,x$2:Int):Unit"></a><a id="wait(Long,Int):Unit"></a>
       <span class="permalink">

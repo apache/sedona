@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.RangeJoinExec</title>
@@ -203,7 +202,7 @@
                         <a class="class" href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping."></a>
                         <a href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping.">DistanceJoinExec</a>
                       </li><li class="current-entities indented7">
-                        <span class="separator"></span>
+                        <a class="object" href="GeographyJoinShape$.html" title=""></a>
                         <a class="class" href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry."></a>
                         <a href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry.">GeographyJoinShape</a>
                       </li><li class="current-entities indented7">
@@ -2622,7 +2621,8 @@ envelope is the Geography's lat/lng bounding rectangle expanded by <code>boundRa
 the Haversine-based polar-radius approximation in
 <a href="JoinedGeometry$.html#geometryToExpandedEnvelope(geom:org.locationtech.jts.geom.Geometry,distance:Double,isGeography:Boolean):org.locationtech.jts.geom.Geometry" class="extmbr" name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry#geometryToExpandedEnvelope">JoinedGeometry.geometryToExpandedEnvelope</a> (with <code>isGeography=true</code>). The Geography object
 and per-row radius are carried alongside the original row in <code>userData</code> via
-<a href="GeographyJoinShape.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape">GeographyJoinShape</a> so the join executor can perform S2-based ST_DWithin refinement.
+<a href="GeographyJoinShape.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape">GeographyJoinShape</a> so the join executor can perform S2-based ST_DWithin refinement. A row
+whose Geography is NULL or empty is left out: it matches nothing.
 </p></div><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase#toExpandedWGS84EnvelopeRDD" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="toExpandedWGS84EnvelopeRDD(rdd:org.apache.spark.rdd.RDD[org.apache.spark.sql.catalyst.expressions.UnsafeRow],shapeExpression:org.apache.spark.sql.catalyst.expressions.Expression,boundRadius:org.apache.spark.sql.catalyst.expressions.Expression):org.apache.sedona.core.spatialRDD.SpatialRDD[org.locationtech.jts.geom.Geometry]"></a><a id="toExpandedWGS84EnvelopeRDD(RDD[UnsafeRow],Expression,Expression):SpatialRDD[Geometry]"></a>
@@ -2669,7 +2669,7 @@ answer. Mid-latitude rasters retain the tight Haversine bound.
 is the Geography's lat/lng bounding rectangle (full-longitude when the rectangle wraps the
 antimeridian). The Geography object is carried alongside the original row in <code>userData</code> via
 <a href="GeographyJoinShape.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape">GeographyJoinShape</a> so the join executor can perform S2-based predicate refinement and
-emit the row.
+emit the row. A row whose Geography is NULL or empty is left out: it matches nothing.
 </p></div><dl class="attributes block"> <dt>Definition Classes</dt><dd><a href="TraitJoinQueryBase.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.TraitJoinQueryBase">TraitJoinQueryBase</a></dd></dl></div>
     </li><li name="org.apache.spark.sql.catalyst.trees.TreeNode#toJSON" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="toJSON:String"></a>

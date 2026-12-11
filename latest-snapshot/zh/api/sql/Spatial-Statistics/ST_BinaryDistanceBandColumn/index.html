@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -4189,6 +4188,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../flink/box2d/Box2D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box2D 函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../flink/Geography-Functions/" class="md-nav__link">
         
   
@@ -4197,6 +4224,34 @@
     
   
     地理函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../flink/box3d/Box3D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box3D 函数
   
 
     
@@ -5638,14 +5693,33 @@
 <p>Introduction: Introduction: Returns a <code>weights</code> column containing every record in a dataframe within a specified <code>threshold</code> distance.</p>
 <p>The <code>weights</code> column is an array of structs containing the <code>attributes</code> from each neighbor and that neighbor's weight. Since this is a binary distance band function, weights of neighbors within the threshold will always be
 <code>1.0</code>.</p>
-<p>Format: <code>ST_BinaryDistanceBandColumn(geometry:Geometry, threshold: Double, includeZeroDistanceNeighbors: boolean, includeSelf: boolean, useSpheroid: boolean, attributes: Struct)</code></p>
+<p>The function takes a geometry or a geography column:</p>
+<ul>
+<li>Geometries are measured by their distance in the plane, in the units of the coordinates.</li>
+<li>Geographies are measured by their distance on the sphere, in meters. Each row is matched with its neighbors by a broadcast join of the table with itself, so the whole table has to fit in memory.</li>
+</ul>
+<p>The spatial argument has to be a column, and <code>attributes</code> has to include it. The column can be computed by a subquery. To measure longitude and latitude coordinates on the sphere, convert the geometry to a geography, as in the second example.</p>
+<p>Format:</p>
+<p><code>ST_BinaryDistanceBandColumn(geometry: Geometry, threshold: Double, includeZeroDistanceNeighbors: boolean, includeSelf: boolean, attributes: Struct)</code></p>
+<p><code>ST_BinaryDistanceBandColumn(geography: Geography, threshold: Double, includeZeroDistanceNeighbors: boolean, includeSelf: boolean, attributes: Struct)</code></p>
 <p>Return type: <code>Array&lt;Struct&lt;neighbor: Integer, value: Double&gt;&gt;</code></p>
-<p>Since: <code>v1.7.1</code></p>
+<p>Since: <code>v1.7.1</code>. Geographies since <code>v2.0.0</code>.</p>
+<div class="admonition warning">
+<p class="admonition-title">Warning</p>
+<p>Before <code>v2.0.0</code>, the function took a fifth argument, <code>useSpheroid</code>, before <code>attributes</code>. It is removed, and a call with six arguments raises an error. See <a href="../../../../setup/migration-2.0/#st_knn-use_spheroid">Migrating to Sedona 2.0</a>.</p>
+</div>
 <p>SQL Example</p>
-<div class="highlight"><pre><span></span><code><span class="n">ST_BinaryDistanceBandColumn</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">,</span><span class="w"> </span><span class="k">false</span><span class="p">,</span><span class="w"> </span><span class="n">struct</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">geometry</span><span class="p">))</span>
+<div class="highlight"><pre><span></span><code><span class="n">ST_BinaryDistanceBandColumn</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">,</span><span class="w"> </span><span class="n">struct</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">geometry</span><span class="p">))</span>
 </code></pre></div>
 <p>Output:</p>
 <div class="highlight"><pre><span></span><code><span class="p">[</span><span class="err">{{</span><span class="mi">15</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="mi">3</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">9</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="err">{{</span><span class="mi">16</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="mi">3</span><span class="w"> </span><span class="mi">2</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="err">{{</span><span class="mi">17</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="mi">3</span><span class="w"> </span><span class="mi">2</span><span class="p">.</span><span class="mi">1</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="err">{{</span><span class="mi">18</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="mi">3</span><span class="w"> </span><span class="mi">2</span><span class="p">.</span><span class="mi">2</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">]</span>
+</code></pre></div>
+<p>SQL Example on the sphere. The table <code>places</code> has an <code>id</code> and points in longitude and latitude. Ids 1 to 4 lie on both sides of the antimeridian, 333.585 m apart in a row:</p>
+<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">geog</span><span class="p">,</span><span class="w"> </span><span class="n">ST_BinaryDistanceBandColumn</span><span class="p">(</span><span class="n">geog</span><span class="p">,</span><span class="w"> </span><span class="mi">500</span><span class="p">.</span><span class="mi">0</span><span class="p">,</span><span class="w"> </span><span class="k">true</span><span class="p">,</span><span class="w"> </span><span class="k">false</span><span class="p">,</span><span class="w"> </span><span class="n">struct</span><span class="p">(</span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">geog</span><span class="p">))</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">weights</span>
+<span class="k">FROM</span><span class="w"> </span><span class="p">(</span><span class="k">SELECT</span><span class="w"> </span><span class="n">id</span><span class="p">,</span><span class="w"> </span><span class="n">ST_GeomToGeography</span><span class="p">(</span><span class="n">ST_SetSRID</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span><span class="w"> </span><span class="mi">4326</span><span class="p">))</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">geog</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">places</span><span class="p">)</span>
+</code></pre></div>
+<p>Output, for the row with id 2:</p>
+<div class="highlight"><pre><span></span><code><span class="p">[</span><span class="err">{{</span><span class="mi">1</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="mi">179</span><span class="p">.</span><span class="mi">995</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="err">{{</span><span class="mi">3</span><span class="p">,</span><span class="w"> </span><span class="n">POINT</span><span class="w"> </span><span class="p">(</span><span class="o">-</span><span class="mi">179</span><span class="p">.</span><span class="mi">999</span><span class="w"> </span><span class="mi">0</span><span class="p">)</span><span class="err">}</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">.</span><span class="mi">0</span><span class="err">}</span><span class="p">]</span>
 </code></pre></div>
 
 
@@ -5667,7 +5741,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="March 4, 2026 08:31:50 UTC">March 4, 2026 08:31:50</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:31:30 UTC">December 11, 2026 18:31:30</span>
   </span>
 
     

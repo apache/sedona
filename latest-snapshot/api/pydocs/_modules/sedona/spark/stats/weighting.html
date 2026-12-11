@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.weighting &mdash; Apache Sedona Python Documentation</title>
@@ -248,7 +247,6 @@
     <span class="n">include_self</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="n">self_weight</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
     <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
     <span class="n">saved_attributes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span>
     <span class="n">result_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
@@ -263,7 +261,6 @@
             <span class="s2">"includeSelf"</span><span class="p">:</span> <span class="n">include_self</span><span class="p">,</span>
             <span class="s2">"selfWeight"</span><span class="p">:</span> <span class="n">self_weight</span><span class="p">,</span>
             <span class="s2">"geometry"</span><span class="p">:</span> <span class="n">geometry</span><span class="p">,</span>
-            <span class="s2">"useSpheroid"</span><span class="p">:</span> <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="s2">"savedAttributes"</span><span class="p">:</span> <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="s2">"resultName"</span><span class="p">:</span> <span class="n">result_name</span><span class="p">,</span>
         <span class="p">},</span>
@@ -279,28 +276,30 @@
     <span class="n">include_self</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">self_weight</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">saved_attributes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">result_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"weights"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Annotates a dataframe with a weights column containing the other records within the threshold and their weight.</span>
 
-<span class="sd">    The dataframe should contain at least one GeometryType column. Rows must be unique. If one</span>
-<span class="sd">    geometry column is present it will be used automatically. If two are present, the one named</span>
-<span class="sd">    'geometry' will be used. If more than one are present and neither is named 'geometry', the</span>
-<span class="sd">    column name must be provided. The new column is named by result_name, 'weights' by default.</span>
+<span class="sd">    The dataframe should contain at least one geometry or geography column. Rows must be unique.</span>
+<span class="sd">    If one such column is present it will be used automatically. If two are present, the one</span>
+<span class="sd">    named 'geometry' will be used. If more than one are present and neither is named 'geometry',</span>
+<span class="sd">    the column name must be provided. The new column is named by result_name, 'weights' by default.</span>
+
+<span class="sd">    Geometries are measured by their distance in the plane, in the units of the coordinates.</span>
+<span class="sd">    Geographies are measured by their distance on the sphere, in meters. Their neighbors are found</span>
+<span class="sd">    by a broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        dataframe: DataFrame with geometry column</span>
-<span class="sd">        threshold: Distance threshold for considering neighbors</span>
+<span class="sd">        dataframe: DataFrame with a geometry or geography column</span>
+<span class="sd">        threshold: Distance threshold for considering neighbors, in meters for a geography column</span>
 <span class="sd">        binary: whether to use binary weights or inverse distance weights for neighbors (dist^alpha)</span>
 <span class="sd">        alpha: alpha to use for inverse distance weights ignored when binary is true</span>
 <span class="sd">        include_zero_distance_neighbors: whether to include neighbors that are 0 distance. If 0 distance neighbors are</span>
 <span class="sd">            included, binary is false, and alpha is negative, their weight is infinite (division by zero)</span>
 <span class="sd">        include_self: whether to include self in the list of neighbors</span>
 <span class="sd">        self_weight: the value to use for the self weight</span>
-<span class="sd">        geometry: name of the geometry column</span>
-<span class="sd">        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false</span>
+<span class="sd">        geometry: name of the geometry or geography column</span>
 <span class="sd">        saved_attributes: the attributes to save in the neighbor column. Default is all columns.</span>
 <span class="sd">        result_name: the name of the resulting column. Default is 'weights'.</span>
 
@@ -318,7 +317,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="nb">float</span><span class="p">(</span><span class="n">self_weight</span><span class="p">),</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">)</span>
@@ -334,7 +332,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="nb">float</span><span class="p">(</span><span class="n">self_weight</span><span class="p">),</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">),</span>
@@ -348,24 +345,22 @@
     <span class="n">include_zero_distance_neighbors</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">include_self</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">saved_attributes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">result_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"weights"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Annotates a dataframe with a weights column containing the other records within the threshold and their weight.</span>
 
-<span class="sd">    Weights will always be 1.0. The dataframe should contain at least one GeometryType column. Rows must be unique. If</span>
-<span class="sd">    one geometry column is present it will be used automatically. If two are present, the one named 'geometry' will be</span>
-<span class="sd">    used. If more than one are present and neither is named 'geometry', the column name must be provided. The new column</span>
-<span class="sd">    is named by result_name, 'weights' by default.</span>
+<span class="sd">    Weights will always be 1.0. The dataframe should contain at least one geometry or geography column, measured as in</span>
+<span class="sd">    add_distance_band_column. Rows must be unique. If one such column is present it will be used automatically. If two</span>
+<span class="sd">    are present, the one named 'geometry' will be used. If more than one are present and neither is named 'geometry',</span>
+<span class="sd">    the column name must be provided. The new column is named by result_name, 'weights' by default.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        dataframe: DataFrame with geometry column</span>
-<span class="sd">        threshold: Distance threshold for considering neighbors</span>
+<span class="sd">        dataframe: DataFrame with a geometry or geography column</span>
+<span class="sd">        threshold: Distance threshold for considering neighbors, in meters for a geography column</span>
 <span class="sd">        include_zero_distance_neighbors: whether to include neighbors that are 0 distance. Default is True</span>
 <span class="sd">        include_self: whether to include self in the list of neighbors</span>
-<span class="sd">        geometry: name of the geometry column</span>
-<span class="sd">        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false</span>
+<span class="sd">        geometry: name of the geometry or geography column</span>
 <span class="sd">        saved_attributes: the attributes to save in the neighbor column. Default is all columns.</span>
 <span class="sd">        result_name: the name of the resulting column. Default is 'weights'.</span>
 
@@ -384,7 +379,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="nb">float</span><span class="p">(</span><span class="mf">1.0</span><span class="p">),</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">)</span>
@@ -401,7 +395,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="nb">float</span><span class="p">(</span><span class="mf">1.0</span><span class="p">),</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">),</span>
@@ -417,28 +410,26 @@
     <span class="n">include_self</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">self_weight</span><span class="p">:</span> <span class="nb">float</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
     <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">saved_attributes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
     <span class="n">result_name</span><span class="p">:</span> <span class="nb">str</span> <span class="o">=</span> <span class="s2">"weights"</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Annotates a dataframe with a weights column containing the other records within the threshold and their weight.</span>
 
-<span class="sd">    Weights will be distance^alpha. The dataframe should contain at least one GeometryType column. Rows must be unique. If</span>
-<span class="sd">    one geometry column is present it will be used automatically. If two are present, the one named 'geometry' will be</span>
-<span class="sd">    used. If more than one are present and neither is named 'geometry', the column name must be provided. The new column</span>
-<span class="sd">    is named by result_name, 'weights' by default.</span>
+<span class="sd">    Weights will be distance^alpha. The dataframe should contain at least one geometry or geography column, measured as</span>
+<span class="sd">    in add_distance_band_column. Rows must be unique. If one such column is present it will be used automatically. If</span>
+<span class="sd">    two are present, the one named 'geometry' will be used. If more than one are present and neither is named</span>
+<span class="sd">    'geometry', the column name must be provided. The new column is named by result_name, 'weights' by default.</span>
 
 <span class="sd">    Args:</span>
-<span class="sd">        dataframe: DataFrame with geometry column</span>
-<span class="sd">        threshold: Distance threshold for considering neighbors</span>
+<span class="sd">        dataframe: DataFrame with a geometry or geography column</span>
+<span class="sd">        threshold: Distance threshold for considering neighbors, in meters for a geography column</span>
 <span class="sd">        alpha: exponent of the distance weights, computed as dist^alpha. Use a negative value, such as -1.0, for</span>
 <span class="sd">            inverse distance weights</span>
 <span class="sd">        include_zero_distance_neighbors: whether to include neighbors that are 0 distance. Default is True. With a</span>
 <span class="sd">            negative alpha, their weight is infinite (division by zero)</span>
 <span class="sd">        include_self: whether to include self in the list of neighbors</span>
 <span class="sd">        self_weight: the value to use for the self weight. Default is 1.0</span>
-<span class="sd">        geometry: name of the geometry column</span>
-<span class="sd">        use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false</span>
+<span class="sd">        geometry: name of the geometry or geography column</span>
 <span class="sd">        saved_attributes: the attributes to save in the neighbor column. Default is all columns.</span>
 <span class="sd">        result_name: the name of the resulting column. Default is 'weights'.</span>
 
@@ -457,7 +448,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="n">self_weight</span><span class="p">,</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">)</span>
@@ -474,7 +464,6 @@
             <span class="n">include_self</span><span class="p">,</span>
             <span class="n">self_weight</span><span class="p">,</span>
             <span class="n">geometry</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">saved_attributes</span><span class="p">,</span>
             <span class="n">result_name</span><span class="p">,</span>
         <span class="p">),</span>

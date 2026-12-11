@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -4197,6 +4196,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../../../../api/flink/box2d/Box2D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box2D 函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../../../../api/flink/Geography-Functions/" class="md-nav__link">
         
   
@@ -4205,6 +4232,34 @@
     
   
     地理函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../../../../api/flink/box3d/Box3D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box3D 函数
   
 
     
@@ -5888,13 +5943,16 @@
 <p><img alt="A Getis-Ord hotspot map computed by Apache Sedona: 768 grid cells over western Poland, with one glowing, statistically significant cluster and the top cell annotated at z = 14.9" src="../../../../spatial-stats-hotspots.png" /></p>
 <p>Of 768 cells, <strong>26 are significant hotspots at the 99% level</strong> (z &gt; 2.58) — and they concentrate in one glowing patch, the region's biggest city, with the top cell at <strong>z = 14.9</strong>. Not "this looks busy," but <em>this is a hotspot with p ≈ 0</em>.</p>
 <h2 id="3-what-are-the-groupings-dbscan">3. What are the groupings? — DBSCAN<a class="headerlink" href="#3-what-are-the-groupings-dbscan" title="Permanent link">&para;</a></h2>
-<p>Hotspots test a value on a grid; DBSCAN works on the raw points — it finds arbitrarily-shaped dense groups and labels everything too sparse as noise. Distances here are real meters on the spheroid:</p>
+<p>Hotspots test a value on a grid; DBSCAN works on the raw points — it finds arbitrarily-shaped dense groups and labels everything too sparse as noise. On geographies, distances are real meters on the sphere:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.stats.clustering.dbscan</span><span class="w"> </span><span class="kn">import</span> <span class="n">dbscan</span>
 
-<span class="n">clustered</span> <span class="o">=</span> <span class="n">dbscan</span><span class="p">(</span><span class="n">pois</span><span class="p">,</span> <span class="n">epsilon</span><span class="o">=</span><span class="mf">500.0</span><span class="p">,</span> <span class="n">min_pts</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">use_spheroid</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+<span class="n">places</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span>
+    <span class="s2">"SELECT *, ST_GeomToGeography(ST_SetSRID(geometry, 4326)) AS geog FROM pois"</span>
+<span class="p">)</span>
+<span class="n">clustered</span> <span class="o">=</span> <span class="n">dbscan</span><span class="p">(</span><span class="n">places</span><span class="p">,</span> <span class="n">epsilon</span><span class="o">=</span><span class="mf">500.0</span><span class="p">,</span> <span class="n">min_pts</span><span class="o">=</span><span class="mi">20</span><span class="p">,</span> <span class="n">geometry</span><span class="o">=</span><span class="s2">"geog"</span><span class="p">)</span>
 </code></pre></div>
 <p><img alt="DBSCAN clusters over the same POIs: the eight largest clusters in distinct colors — each one a town — with 64 smaller clusters and noise dimmed" src="../../../../spatial-stats-clusters.png" /></p>
-<p><strong>72 clusters</strong> emerge, and the largest — from 2,611 POIs down through 639, 591, 376, 289 — are the region's towns, discovered from point density alone. No boundary polygons were consulted; the settlement pattern simply falls out of <code>ST_DistanceSpheroid</code> and a minimum-points rule.</p>
+<p><strong>72 clusters</strong> emerge, and the largest — from 2,611 POIs down through 639, 591, 376, 289 — are the region's towns, discovered from point density alone. No boundary polygons were consulted; the settlement pattern simply falls out of <code>ST_Distance</code> on geographies and a minimum-points rule.</p>
 <p>(DBSCAN builds a connectivity graph under the hood, so set a Spark checkpoint directory first — <code>sedona.sparkContext.setCheckpointDir(...)</code>, as in the setup above.)</p>
 <h2 id="4-who-doesnt-belong-local-outlier-factor">4. Who doesn't belong? — Local Outlier Factor<a class="headerlink" href="#4-who-doesnt-belong-local-outlier-factor" title="Permanent link">&para;</a></h2>
 <p>The inverse question: which points are suspiciously <em>far</em> from their neighbors? LOF compares each point's local density to that of its k nearest neighbors — a score well above 1 means "much lonelier than the company it keeps":</p>
@@ -5918,7 +5976,7 @@
 <p><img alt="The ten highest-LOF points highlighted against the dimmed dataset — isolated ruins, hunting stands, and one celebrity pine" src="../../../../spatial-stats-outliers.png" /></p>
 <p>The algorithm has no idea what these features are — and it independently surfaced ruins in the forest, hunting stands, a roadside motel, and <strong>Sosna Waligóra</strong>: a celebrity pine near Sulechów with a six-metre waistline, long billed as the thickest in Poland, holding court entirely alone beside a country road. The detector's verdict, in effect: <em>this tree has no neighbors</em>. Correct — and when your outlier detector independently rediscovers a beloved national monument whose whole scene is standing alone, it's working.</p>
 <h2 id="the-same-code-at-any-scale">The same code at any scale<a class="headerlink" href="#the-same-code-at-any-scale" title="Permanent link">&para;</a></h2>
-<p>Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's <code>ST_KNN</code> join — so the identical four snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package," no single machine holding all the points.</p>
+<p>Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's <code>ST_KNN</code> join — so the same snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.</p>
 <p>So next time someone squints at a dot map and says "looks clustered" — prove it, with a z-score, at scale.</p>
 <p><em>API details for every function are in the <a href="https://sedona.apache.org/latest/api/stats/sql/">Sedona stats reference</a>.</em></p>
 <div class="admonition tip">
@@ -5948,7 +6006,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 31, 2026 14:32:26 UTC">July 31, 2026 14:32:26</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:31:30 UTC">December 11, 2026 18:31:30</span>
   </span>
 
     

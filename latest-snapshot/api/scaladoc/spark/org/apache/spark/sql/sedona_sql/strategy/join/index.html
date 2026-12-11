@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join</title>
@@ -203,7 +202,7 @@
                         <a class="class" href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping."></a>
                         <a href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping.">DistanceJoinExec</a>
                       </li><li class="current-entities indented7">
-                        <span class="separator"></span>
+                        <a class="object" href="GeographyJoinShape$.html" title=""></a>
                         <a class="class" href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry."></a>
                         <a href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry.">GeographyJoinShape</a>
                       </li><li class="current-entities indented7">
@@ -452,24 +451,26 @@ ST_Distance(a.geom, b.geom) &lt;= 1
   spatial predicate as join condition</p></dd><dt class="param">extraCondition</dt><dd class="cmt"><p>
   extra join condition other than spatialPredicate</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="GeographyJoinShapeextendsProductwithSerializable"></a><a id="GeographyJoinShape:GeographyJoinShape"></a>
+      <a id="GeographyJoinShapeextendsSerializable"></a><a id="GeographyJoinShape:GeographyJoinShape"></a>
       <span class="permalink">
       <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/GeographyJoinShape.html" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
       <span class="modifier_kind">
-        <span class="modifier"></span>
-        <span class="kind">case class</span>
+        <span class="modifier">final </span>
+        <span class="kind">class</span>
       </span>
       <span class="symbol">
-        <a title="Payload stored in userData on each Geography index entry." href="GeographyJoinShape.html"><span class="name">GeographyJoinShape</span></a><span class="params">(<span name="geog">geog: <span class="extype" name="org.apache.sedona.common.S2Geography.Geography">Geography</span></span>, <span name="row">row: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span></span>, <span name="radius">radius: <span class="extype" name="scala.Double">Double</span> = <span class="symbol">0.0</span></span>)</span><span class="result"> extends <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+        <a title="Payload stored in userData on each Geography index entry." href="GeographyJoinShape.html"><span class="name">GeographyJoinShape</span></a><span class="result"> extends <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       
-      <p class="shortcomment cmt">Payload stored in <code>userData</code> on each Geography index entry.</p><div class="fullcomment"><div class="comment cmt"><p>Payload stored in <code>userData</code> on each Geography index entry. Carries both the deserialized
-Geography (for S2 predicate refinement) and the original row (for the join output). For
-<code>ST_DWithin</code> joins, <code>radius</code> carries the per-row distance threshold from the row that produced
-this shape; for non-distance predicates it remains 0.0.
+      <p class="shortcomment cmt">Payload stored in <code>userData</code> on each Geography index entry.</p><div class="fullcomment"><div class="comment cmt"><p>Payload stored in <code>userData</code> on each Geography index entry. Carries both the Geography (for S2
+predicate refinement) and the original row (for the join output). For <code>ST_DWithin</code> joins,
+<code>radius</code> carries the per-row distance threshold from the row that produced this shape; for
+non-distance predicates it remains 0.0.</p><p>The index of a broadcast join is the result of a task before it is broadcast, so the payload
+keeps the Geography as WKB with its SRID, which every Spark serializer can ship, and rebuilds
+the Geography from them once per JVM, as <span class="extype" name="GeographyKnnInput">GeographyKnnInput</span> does.
 </p></div></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinQueryDetection" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
       <a id="JoinQueryDetectionextendsProductwithSerializable"></a><a id="JoinQueryDetection:JoinQueryDetection"></a>
@@ -669,7 +670,23 @@ dataset for each query in the left dataset.
         <div class="values members">
               <h3>Value Members</h3>
               <ol>
-                <li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+                <li name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="GeographyJoinShape"></a><a id="GeographyJoinShape:GeographyJoinShape"></a>
+      <span class="permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/GeographyJoinShape$.html" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">object</span>
+      </span>
+      <span class="symbol">
+        <a title="" href="GeographyJoinShape$.html"><span class="name">GeographyJoinShape</span></a><span class="result"> extends <span class="extype" name="scala.Serializable">Serializable</span></span>
+      </span>
+      
+      
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
       <a id="JoinedGeometry"></a><a id="JoinedGeometry:JoinedGeometry"></a>
       <span class="permalink">
       <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/JoinedGeometry$.html" title="Permalink">

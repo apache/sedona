@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -4392,6 +4391,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../flink/box2d/Box2D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box2D Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../flink/Geography-Functions/" class="md-nav__link">
         
   
@@ -4400,6 +4427,34 @@
     
   
     Geography Functions
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../flink/box3d/Box3D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box3D Functions
   
 
     
@@ -6012,19 +6067,21 @@ complete set of geospatial analysis tools.</p>
 <h2 id="using-dbscan">Using DBSCAN<a class="headerlink" href="#using-dbscan" title="Permanent link">&para;</a></h2>
 <p>The DBSCAN function is provided at <code>org.apache.sedona.stats.clustering.DBSCAN.dbscan</code> in scala/java and <code>sedona.stats.clustering.dbscan.dbscan</code> in python.</p>
 <p>The function annotates a dataframe with a cluster label for each data record using the DBSCAN algorithm.
-The dataframe should contain at least one <code>GeometryType</code> column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and none are named 'geometry', the
 column name must be provided. The new column will be named 'cluster'.</p>
+<p>Geometries are measured by their distance in the plane, in the units of the coordinates.
+Geographies are measured by their distance on the sphere, in meters. Their neighbors are found by a
+broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.</p>
 <h3 id="parameters">Parameters<a class="headerlink" href="#parameters" title="Permanent link">&para;</a></h3>
 <p>names in parentheses are python variable names</p>
 <ul>
-<li>dataframe - dataframe to cluster. Must contain at least one GeometryType column</li>
-<li>epsilon - minimum distance parameter of DBSCAN algorithm</li>
+<li>dataframe - dataframe to cluster. Must contain at least one geometry or geography column</li>
+<li>epsilon - minimum distance parameter of DBSCAN algorithm, in meters for a geography column</li>
 <li>minPts (min_pts) - minimum number of points parameter of DBSCAN algorithm</li>
-<li>geometry - name of the geometry column</li>
+<li>geometry - name of the geometry or geography column</li>
 <li>includeOutliers (include_outliers) - whether to include outliers in the output. Default is false</li>
-<li>useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false</li>
 </ul>
 <p>The output is the input DataFrame with the cluster label added to each row. Outlier will have a cluster value of -1 if included.</p>
 <h2 id="using-local-outlier-factor-lof">Using Local Outlier Factor (LOF)<a class="headerlink" href="#using-local-outlier-factor-lof" title="Permanent link">&para;</a></h2>
@@ -6067,34 +6124,35 @@ weights column) and <code>star=true</code>. Significance is calculated with a z 
 <p>The Weighting functions are provided at <code>org.apache.sedona.stats.Weighting</code> in scala/java and <code>sedona.stats.weighting</code> in python.</p>
 <p>The function generates a column containing an array of structs containing a value column and a neighbor column.</p>
 <p>The generic <code>addDistanceBandColumn</code> (<code>add_distance_band_column</code> in python) function annotates a dataframe with a weights column containing the other records within the threshold and their weight.</p>
-<p>The dataframe should contain at least one <code>GeometryType</code> column. Rows must be unique. If one
-geometry column is present it will be used automatically. If two are present, the one named
+<p>The dataframe should contain at least one geometry or geography column. Rows must be unique. If one
+such column is present it will be used automatically. If two are present, the one named
 'geometry' will be used. If more than one are present and neither is named 'geometry', the
-column name must be provided. The new column will be named 'cluster'.</p>
+column name must be provided.</p>
+<p>Geometries are measured by their distance in the plane, in the units of the coordinates.
+Geographies are measured by their distance on the sphere, in meters. Their neighbors are found by a
+broadcast join of the dataframe with itself, so the whole dataframe has to fit in memory.</p>
 <h3 id="parameters_3">Parameters<a class="headerlink" href="#parameters_3" title="Permanent link">&para;</a></h3>
 <h4 id="adddistancebandcolumn">addDistanceBandColumn<a class="headerlink" href="#adddistancebandcolumn" title="Permanent link">&para;</a></h4>
 <p>names in parentheses are python variable names</p>
 <ul>
-<li>dataframe - DataFrame with geometry column</li>
-<li>threshold - Distance threshold for considering neighbors</li>
+<li>dataframe - DataFrame with a geometry or geography column</li>
+<li>threshold - Distance threshold for considering neighbors, in meters for a geography column</li>
 <li>binary - whether to use binary weights or inverse distance weights for neighbors (dist^alpha)</li>
 <li>alpha - alpha to use for inverse distance weights ignored when binary is true</li>
 <li>includeZeroDistanceNeighbors (include_zero_distance_neighbors) - whether to include neighbors that are 0 distance. If 0 distance neighbors are included and binary is false, values are infinity as per the floating point spec (divide by 0)</li>
 <li>includeSelf (include_self) - whether to include self in the list of neighbors</li>
 <li>selfWeight (self_weight) - the value to use for the self weight</li>
-<li>geometry - name of the geometry column</li>
-<li>useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false</li>
+<li>geometry - name of the geometry or geography column</li>
 </ul>
 <h4 id="addbinarydistancebandcolumn">addBinaryDistanceBandColumn<a class="headerlink" href="#addbinarydistancebandcolumn" title="Permanent link">&para;</a></h4>
 <p>names in parentheses are python variable names</p>
 <ul>
-<li>dataframe - DataFrame with geometry column</li>
-<li>threshold - Distance threshold for considering neighbors</li>
+<li>dataframe - DataFrame with a geometry or geography column</li>
+<li>threshold - Distance threshold for considering neighbors, in meters for a geography column</li>
 <li>includeZeroDistanceNeighbors (include_zero_distance_neighbors) - whether to include neighbors that are 0 distance. If 0 distance neighbors are included and binary is false, values are infinity as per the floating point spec (divide by 0)</li>
 <li>includeSelf (include_self) - whether to include self in the list of neighbors</li>
 <li>selfWeight (self_weight) - the value to use for the self weight</li>
-<li>geometry - name of the geometry column</li>
-<li>useSpheroid (use_spheroid) - whether to use a cartesian or spheroidal distance calculation. Default is false</li>
+<li>geometry - name of the geometry or geography column</li>
 </ul>
 <p>In both cases the output is the input DataFrame with the weights column added to each row.</p>
 <h2 id="moran-i">Moran I<a class="headerlink" href="#moran-i" title="Permanent link">&para;</a></h2>
@@ -6218,7 +6276,7 @@ function is:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 04:09:08 UTC">December 11, 2026 04:09:08</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:31:30 UTC">December 11, 2026 18:31:30</span>
   </span>
 
     

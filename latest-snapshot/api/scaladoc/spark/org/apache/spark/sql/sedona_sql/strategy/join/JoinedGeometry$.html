@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry</title>
@@ -203,7 +202,7 @@
                         <a class="class" href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping."></a>
                         <a href="DistanceJoinExec.html" title="Distance joins requires matching geometries to be in the same partition, despite not necessarily overlapping.">DistanceJoinExec</a>
                       </li><li class="current-entities indented7">
-                        <span class="separator"></span>
+                        <a class="object" href="GeographyJoinShape$.html" title=""></a>
                         <a class="class" href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry."></a>
                         <a href="GeographyJoinShape.html" title="Payload stored in userData on each Geography index entry.">GeographyJoinShape</a>
                       </li><li class="current-entities indented7">
@@ -470,10 +469,10 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>AnyRef → Any</dd></dl></div>
-    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry#geographyToEnvelopeGeometry" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
-      <a id="geographyToEnvelopeGeometry(geog:org.apache.sedona.common.S2Geography.Geography):org.locationtech.jts.geom.Geometry"></a><a id="geographyToEnvelopeGeometry(Geography):Geometry"></a>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry#geographyJoinShape" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
+      <a id="geographyJoinShape(geog:org.apache.sedona.common.S2Geography.Geography,row:org.apache.spark.sql.catalyst.expressions.UnsafeRow,radius:Double,expand:Boolean):org.locationtech.jts.geom.Geometry"></a><a id="geographyJoinShape(Geography,UnsafeRow,Double,Boolean):Geometry"></a>
       <span class="permalink">
-      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/JoinedGeometry$.html#geographyToEnvelopeGeometry(geog:org.apache.sedona.common.S2Geography.Geography):org.locationtech.jts.geom.Geometry" title="Permalink">
+      <a href="../../../../../../../org/apache/spark/sql/sedona_sql/strategy/join/JoinedGeometry$.html#geographyJoinShape(geog:org.apache.sedona.common.S2Geography.Geography,row:org.apache.spark.sql.catalyst.expressions.UnsafeRow,radius:Double,expand:Boolean):org.locationtech.jts.geom.Geometry" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -482,15 +481,20 @@
         <span class="kind">def</span>
       </span>
       <span class="symbol">
-        <span class="name">geographyToEnvelopeGeometry</span><span class="params">(<span name="geog">geog: <span class="extype" name="org.apache.sedona.common.S2Geography.Geography">Geography</span></span>)</span><span class="result">: <span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span></span>
+        <span class="name">geographyJoinShape</span><span class="params">(<span name="geog">geog: <span class="extype" name="org.apache.sedona.common.S2Geography.Geography">Geography</span></span>, <span name="row">row: <span class="extype" name="org.apache.spark.sql.catalyst.expressions.UnsafeRow">UnsafeRow</span></span>, <span name="radius">radius: <span class="extype" name="scala.Double">Double</span></span>, <span name="expand">expand: <span class="extype" name="scala.Boolean">Boolean</span></span>)</span><span class="result">: <span class="extype" name="org.locationtech.jts.geom.Geometry">Geometry</span></span>
       </span>
       
-      <p class="shortcomment cmt">Convert a Geography to a JTS Geometry whose envelope covers the Geography's lat/lng bounding
-rectangle.</p><div class="fullcomment"><div class="comment cmt"><p>Convert a Geography to a JTS Geometry whose envelope covers the Geography's lat/lng bounding
-rectangle. When the rectangle wraps the antimeridian we expand to the full longitude range
-[-180, 180]; this is a coarse filter that keeps the planar index simple (apache/sedona-db PR
-#775 made the same trade-off; #782 tracks the eventual split-at-±180 optimisation).
-</p></div></div>
+      <p class="shortcomment cmt">The shape that places a Geography in a join index: a JTS Geometry whose envelope covers the
+Geography's lat/lng bounding rectangle, expanded by <code>radius</code> meters when <code>expand</code> is set,
+with the Geography and its row as <a href="GeographyJoinShape.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape">GeographyJoinShape</a> user data.</p><div class="fullcomment"><div class="comment cmt"><p>The shape that places a Geography in a join index: a JTS Geometry whose envelope covers the
+Geography's lat/lng bounding rectangle, expanded by <code>radius</code> meters when <code>expand</code> is set,
+with the Geography and its row as <a href="GeographyJoinShape.html" class="extype" name="org.apache.spark.sql.sedona_sql.strategy.join.GeographyJoinShape">GeographyJoinShape</a> user data. When the rectangle wraps
+the antimeridian we expand to the full longitude range [-180, 180]; this is a coarse filter
+that keeps the planar index simple (apache/sedona-db PR #775 made the same trade-off; #782
+tracks the eventual split-at-±180 optimisation).
+</p></div><dl class="paramcmts block"><dt>returns</dt><dd class="cmt"><p>
+  the shape, or null for a NULL or empty Geography, which matches nothing, as an empty
+  geometry has no envelope in a planar index</p></dd></dl></div>
     </li><li name="org.apache.spark.sql.sedona_sql.strategy.join.JoinedGeometry#geometryToExpandedEnvelope" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="geometryToExpandedEnvelope(geom:org.locationtech.jts.geom.Geometry,distance:Double,isGeography:Boolean):org.locationtech.jts.geom.Geometry"></a><a id="geometryToExpandedEnvelope(Geometry,Double,Boolean):Geometry"></a>
       <span class="permalink">

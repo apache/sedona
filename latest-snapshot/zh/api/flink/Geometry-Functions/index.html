@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -17,7 +16,7 @@
         <link rel="prev" href="../Overview/">
       
       
-        <link rel="next" href="../Geography-Functions/">
+        <link rel="next" href="../box2d/Box2D-Functions/">
       
       
         
@@ -4416,6 +4415,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../box2d/Box2D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box2D 函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../Geography-Functions/" class="md-nav__link">
         
   
@@ -4424,6 +4451,34 @@
     
   
     地理函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../box3d/Box3D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box3D 函数
   
 
     
@@ -6771,6 +6826,12 @@
 <td style="text-align: left;">v1.5.1</td>
 </tr>
 <tr>
+<td style="text-align: left;"><a href="../Predicates/ST_3DDWithin/">ST_3DDWithin</a></td>
+<td style="text-align: left;">Boolean</td>
+<td style="text-align: left;">Returns true if A and B are within a specified 3D Euclidean 'distance'. Accepts Geometry or Box3D inputs.</td>
+<td style="text-align: left;">v1.9.1</td>
+</tr>
+<tr>
 <td style="text-align: left;"><a href="../Predicates/ST_Equals/">ST_Equals</a></td>
 <td style="text-align: left;">Boolean</td>
 <td style="text-align: left;">Return true if A equals to B</td>
@@ -7267,6 +7328,12 @@
 </thead>
 <tbody>
 <tr>
+<td style="text-align: left;"><a href="../Aggregate-Functions/ST_3DExtent/">ST_3DExtent</a></td>
+<td style="text-align: left;">Box3D</td>
+<td style="text-align: left;">Return the 3D bounding box of all geometries in A as a typed Box3D. Empty/NULL skipped; geometries without Z fold to z=0. Mirrors PostGIS <code>ST_3DExtent</code>.</td>
+<td style="text-align: left;">v1.9.1</td>
+</tr>
+<tr>
 <td style="text-align: left;"><a href="../Aggregate-Functions/ST_Collect_Agg/">ST_Collect_Agg</a></td>
 <td style="text-align: left;">Geometry or Geography</td>
 <td style="text-align: left;">Collects all non-null spatial values in a group without dissolving boundaries. Geography inputs must share an SRID.</td>
@@ -7277,6 +7344,12 @@
 <td style="text-align: left;">Geometry</td>
 <td style="text-align: left;">Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostG...</td>
 <td style="text-align: left;">v1.3.0</td>
+</tr>
+<tr>
+<td style="text-align: left;"><a href="../Aggregate-Functions/ST_Extent/">ST_Extent</a></td>
+<td style="text-align: left;">Box2D</td>
+<td style="text-align: left;">Return the planar bounding box of all geometries in A as a typed Box2D. Empty geometries and NULL values are skipped. Mirrors PostGIS <code>ST_Extent</code>.</td>
+<td style="text-align: left;">v1.9.1</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Aggregate-Functions/ST_Intersection_Agg/">ST_Intersection_Agg</a></td>
@@ -7676,7 +7749,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="November 1, 2026 00:07:04 UTC">November 1, 2026 00:07:04</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:28:08 UTC">December 11, 2026 18:28:08</span>
   </span>
 
     

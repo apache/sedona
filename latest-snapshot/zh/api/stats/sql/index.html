@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -4392,6 +4391,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../../flink/box2d/Box2D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box2D 函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../flink/Geography-Functions/" class="md-nav__link">
         
   
@@ -4400,6 +4427,34 @@
     
   
     地理函数
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../flink/box3d/Box3D-Functions/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Box3D 函数
   
 
     
@@ -6010,19 +6065,20 @@ viz 模块共同使用，从而提供一套完整的地理空间分析工具。<
 <h2 id="dbscan">使用 DBSCAN<a class="headerlink" href="#dbscan" title="Permanent link">&para;</a></h2>
 <p>DBSCAN 函数在 scala/java 中位于 <code>org.apache.sedona.stats.clustering.DBSCAN.dbscan</code>，在 python 中位于 <code>sedona.stats.clustering.dbscan.dbscan</code>。</p>
 <p>该函数使用 DBSCAN 算法为 dataframe 的每一条记录标注一个聚类标签。
-dataframe 应至少包含一列 <code>GeometryType</code> 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
 必须显式提供列名。新增列将命名为 'cluster'。</p>
+<p>几何对象按平面距离度量，单位与坐标相同。地理对象按球面距离度量，单位为米。
+地理对象的邻居通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。</p>
 <h3 id="_2">参数<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
 <p>括号中的名字是 python 中的变量名</p>
 <ul>
-<li>dataframe —— 待聚类的 dataframe。必须包含至少一列 GeometryType 列</li>
-<li>epsilon —— DBSCAN 算法的最小距离参数</li>
+<li>dataframe —— 待聚类的 dataframe。必须包含至少一列几何列或地理列</li>
+<li>epsilon —— DBSCAN 算法的最小距离参数，对地理列以米为单位</li>
 <li>minPts (min_pts) —— DBSCAN 算法的最小点数参数</li>
-<li>geometry —— 几何列的列名</li>
+<li>geometry —— 几何列或地理列的列名</li>
 <li>includeOutliers (include_outliers) —— 是否在输出中包含离群点。默认为 false</li>
-<li>useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false</li>
 </ul>
 <p>输出是输入 DataFrame，每一行新增了聚类标签。如果包含离群点，离群点的聚类值为 -1。</p>
 <h2 id="lof">使用局部离群因子（LOF）<a class="headerlink" href="#lof" title="Permanent link">&para;</a></h2>
@@ -6062,34 +6118,34 @@ Weighting Function</em> 一节。要计算 Gi*
 <p>Weighting 相关函数在 scala/java 中位于 <code>org.apache.sedona.stats.Weighting</code>，在 python 中位于 <code>sedona.stats.weighting</code>。</p>
 <p>该函数会新增一列，包含一组由 value 列和 neighbor 列构成的结构体数组。</p>
 <p>通用的 <code>addDistanceBandColumn</code>（python 中为 <code>add_distance_band_column</code>）函数会为 dataframe 添加一个 weights 列，包含距离阈值内的其他记录及其权重。</p>
-<p>dataframe 应至少包含一列 <code>GeometryType</code> 类型的列。各行必须唯一。如果仅有一列
-几何列，会自动使用该列。如果有两列，会使用名为
+<p>dataframe 应至少包含一列几何（geometry）或地理（geography）类型的列。各行必须唯一。如果仅有一列
+这样的列，会自动使用该列。如果有两列，会使用名为
 'geometry' 的那一列。如果有多于一列且没有任何一列名为 'geometry'，则
-必须显式提供列名。新增列将命名为 'cluster'。</p>
+必须显式提供列名。</p>
+<p>几何对象按平面距离度量，单位与坐标相同。地理对象按球面距离度量，单位为米。
+地理对象的邻居通过 dataframe 与自身的广播连接查找，因此整个 dataframe 必须能放入内存。</p>
 <h3 id="_6">参数<a class="headerlink" href="#_6" title="Permanent link">&para;</a></h3>
 <h4 id="adddistancebandcolumn">addDistanceBandColumn<a class="headerlink" href="#adddistancebandcolumn" title="Permanent link">&para;</a></h4>
 <p>括号中的名字是 python 中的变量名</p>
 <ul>
-<li>dataframe —— 包含几何列的 DataFrame</li>
-<li>threshold —— 判定邻居的距离阈值</li>
+<li>dataframe —— 包含几何列或地理列的 DataFrame</li>
+<li>threshold —— 判定邻居的距离阈值，对地理列以米为单位</li>
 <li>binary —— 邻居使用二进制权重还是反距离权重（dist^alpha）</li>
 <li>alpha —— 反距离权重使用的 alpha 值，当 binary 为 true 时忽略</li>
 <li>includeZeroDistanceNeighbors (include_zero_distance_neighbors) —— 是否包含距离为 0 的邻居。若包含且 binary 为 false，按浮点规范（除以 0），其值会是无穷大</li>
 <li>includeSelf (include_self) —— 是否将自身包含在邻居列表中</li>
 <li>selfWeight (self_weight) —— 自身权重的取值</li>
-<li>geometry —— 几何列的列名</li>
-<li>useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false</li>
+<li>geometry —— 几何列或地理列的列名</li>
 </ul>
 <h4 id="addbinarydistancebandcolumn">addBinaryDistanceBandColumn<a class="headerlink" href="#addbinarydistancebandcolumn" title="Permanent link">&para;</a></h4>
 <p>括号中的名字是 python 中的变量名</p>
 <ul>
-<li>dataframe —— 包含几何列的 DataFrame</li>
-<li>threshold —— 判定邻居的距离阈值</li>
+<li>dataframe —— 包含几何列或地理列的 DataFrame</li>
+<li>threshold —— 判定邻居的距离阈值，对地理列以米为单位</li>
 <li>includeZeroDistanceNeighbors (include_zero_distance_neighbors) —— 是否包含距离为 0 的邻居。若包含且 binary 为 false，按浮点规范（除以 0），其值会是无穷大</li>
 <li>includeSelf (include_self) —— 是否将自身包含在邻居列表中</li>
 <li>selfWeight (self_weight) —— 自身权重的取值</li>
-<li>geometry —— 几何列的列名</li>
-<li>useSpheroid (use_spheroid) —— 是否使用椭球距离计算（而非笛卡尔距离）。默认为 false</li>
+<li>geometry —— 几何列或地理列的列名</li>
 </ul>
 <p>以上两种函数的输出均为输入 DataFrame，每一行新增 weights 列。</p>
 <h2 id="moran-i">Moran I<a class="headerlink" href="#moran-i" title="Permanent link">&para;</a></h2>
@@ -6212,7 +6268,7 @@ Apache Sedona 的加权函数来构造该 weight DataFrame。需要注意的是�
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月11日 04:09:08 UTC">2026年12月11日 04:09:08</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月11日 18:31:30 UTC">2026年12月11日 18:31:30</span>
   </span>
 
     

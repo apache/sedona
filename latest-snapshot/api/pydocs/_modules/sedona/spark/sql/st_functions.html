@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.sql.st_functions &mdash; Apache Sedona Python Documentation</title>
@@ -3316,18 +3315,19 @@
     <span class="n">geometry</span><span class="p">:</span> <span class="n">ColumnOrName</span><span class="p">,</span>
     <span class="n">epsilon</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">float</span><span class="p">],</span>
     <span class="n">min_pts</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">int</span><span class="p">],</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Column</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Perform DBSCAN clustering on the given geometry column.</span>
+<span class="w">    </span><span class="sd">"""Perform DBSCAN clustering on the given geometry or geography column.</span>
 
-<span class="sd">    :param geometry: Geometry column or name.</span>
+<span class="sd">    Geometries are measured by their distance in the plane, in the units of the coordinates. Geographies are measured</span>
+<span class="sd">    by their distance on the sphere, in meters, and the whole table has to fit in memory.</span>
+
+<span class="sd">    :param geometry: Geometry or geography column or name.</span>
 <span class="sd">    :type geometry: ColumnOrName</span>
-<span class="sd">    :param epsilon: Maximum distance between two points for them to be considered neighbors.</span>
+<span class="sd">    :param epsilon: Maximum distance between two points for them to be considered neighbors, in meters for a</span>
+<span class="sd">        geography column.</span>
 <span class="sd">    :type epsilon: Union[ColumnOrName, float]</span>
 <span class="sd">    :param min_pts: Minimum number of neighbors a point must have to form a cluster.</span>
 <span class="sd">    :type min_pts: Union[ColumnOrName, int]</span>
-<span class="sd">    :param use_spheroid: Whether to use ST_DistanceSpheroid instead of ST_Distance as the distance metric. Default is False.</span>
-<span class="sd">    :type use_spheroid: Optional[Union[ColumnOrName, bool]], optional</span>
 <span class="sd">    :return: Struct with the cluster the point belongs to and whether it is a core point.</span>
 <span class="sd">    :rtype: Column</span>
 <span class="sd">    """</span>
@@ -3338,10 +3338,7 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">min_pts</span><span class="p">,</span> <span class="nb">int</span><span class="p">):</span>
         <span class="n">min_pts</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">min_pts</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
-        <span class="n">use_spheroid</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">)</span>
-
-    <span class="k">return</span> <span class="n">_call_st_function</span><span class="p">(</span><span class="s2">"ST_DBSCAN"</span><span class="p">,</span> <span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">epsilon</span><span class="p">,</span> <span class="n">min_pts</span><span class="p">,</span> <span class="n">use_spheroid</span><span class="p">))</span></div>
+    <span class="k">return</span> <span class="n">_call_st_function</span><span class="p">(</span><span class="s2">"ST_DBSCAN"</span><span class="p">,</span> <span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">epsilon</span><span class="p">,</span> <span class="n">min_pts</span><span class="p">))</span></div>
 
 
 <div class="viewcode-block" id="ST_LocalOutlierFactor"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.st_functions.ST_LocalOutlierFactor">[docs]</a><span class="nd">@validate_argument_types</span>
@@ -3398,23 +3395,22 @@
     <span class="n">threshold</span><span class="p">:</span> <span class="n">ColumnOrName</span><span class="p">,</span>
     <span class="n">include_zero_distance_neighbors</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">include_self</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">attributes</span><span class="p">:</span> <span class="n">ColumnOrName</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Column</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Creates a weights column containing the other records within the threshold and their weight.</span>
 
-<span class="sd">    Weights will always be 1.0.</span>
+<span class="sd">    Weights will always be 1.0. Geometries are measured by their distance in the plane, in the units of the</span>
+<span class="sd">    coordinates. Geographies are measured by their distance on the sphere, in meters, and the whole table has to fit in</span>
+<span class="sd">    memory.</span>
 
-<span class="sd">    :param geometry: Geometry column or name.</span>
+<span class="sd">    :param geometry: Geometry or geography column or name.</span>
 <span class="sd">    :type geometry: ColumnOrName</span>
-<span class="sd">    :param threshold: Distance threshold for considering neighbors.</span>
+<span class="sd">    :param threshold: Distance threshold for considering neighbors, in meters for a geography column.</span>
 <span class="sd">    :type threshold: ColumnOrName</span>
 <span class="sd">    :param include_zero_distance_neighbors: Whether to include neighbors that are 0 distance. Default is True.</span>
 <span class="sd">    :type include_zero_distance_neighbors: Union[ColumnOrName, bool]</span>
 <span class="sd">    :param include_self: Whether to include the record itself in its list of neighbors. Default is False.</span>
 <span class="sd">    :type include_self: Union[ColumnOrName, bool]</span>
-<span class="sd">    :param use_spheroid: Whether to use a cartesian or spheroidal distance calculation. Default is False.</span>
-<span class="sd">    :type use_spheroid: Union[ColumnOrName, bool]</span>
 <span class="sd">    :param attributes: Struct column of the attributes to save for each neighbor.</span>
 <span class="sd">    :type attributes: ColumnOrName</span>
 <span class="sd">    :return: Array of structs with each neighbor's attributes and its weight.</span>
@@ -3426,9 +3422,6 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">include_self</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
         <span class="n">include_self</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">include_self</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
-        <span class="n">use_spheroid</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">)</span>
-
     <span class="k">return</span> <span class="n">_call_st_function</span><span class="p">(</span>
         <span class="s2">"ST_BinaryDistanceBandColumn"</span><span class="p">,</span>
         <span class="p">(</span>
@@ -3436,7 +3429,6 @@
             <span class="n">threshold</span><span class="p">,</span>
             <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
             <span class="n">include_self</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">attributes</span><span class="p">,</span>
         <span class="p">),</span>
     <span class="p">)</span></div>
@@ -3450,21 +3442,21 @@
     <span class="n">include_zero_distance_neighbors</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">include_self</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">self_weight</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">float</span><span class="p">]</span> <span class="o">=</span> <span class="mf">1.0</span><span class="p">,</span>
-    <span class="n">use_spheroid</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="n">ColumnOrName</span><span class="p">,</span> <span class="nb">bool</span><span class="p">]</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">attributes</span><span class="p">:</span> <span class="n">ColumnOrName</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
 <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Column</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Creates a weights column containing the other records within the threshold and their weight.</span>
 
-<span class="sd">    Weights will be distance^alpha.</span>
+<span class="sd">    Weights will be distance^alpha. Geometries are measured by their distance in the plane, in the units of the</span>
+<span class="sd">    coordinates. Geographies are measured by their distance on the sphere, in meters, and the whole table has to fit in</span>
+<span class="sd">    memory.</span>
 
-<span class="sd">    :param geometry: name of the geometry column</span>
-<span class="sd">    :param threshold: Distance threshold for considering neighbors</span>
+<span class="sd">    :param geometry: name of the geometry or geography column</span>
+<span class="sd">    :param threshold: Distance threshold for considering neighbors, in meters for a geography column</span>
 <span class="sd">    :param alpha: alpha to use for inverse distance weights. Computation is dist^alpha. Default is -1.0</span>
 <span class="sd">    :param include_zero_distance_neighbors: whether to include neighbors that are 0 distance. If 0 distance neighbors are</span>
 <span class="sd">        included, values are infinity as per the floating point spec (divide by 0)</span>
 <span class="sd">    :param include_self: whether to include self in the list of neighbors</span>
 <span class="sd">    :param self_weight: the value to use for the self weight. Default is 1.0</span>
-<span class="sd">    :param use_spheroid: whether to use a cartesian or spheroidal distance calculation. Default is false</span>
 <span class="sd">    :param attributes: the attributes to save in the neighbor column.</span>
 
 <span class="sd">    """</span>
@@ -3480,9 +3472,6 @@
     <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">self_weight</span><span class="p">,</span> <span class="nb">float</span><span class="p">):</span>
         <span class="n">self_weight</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">self_weight</span><span class="p">)</span>
 
-    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">,</span> <span class="nb">bool</span><span class="p">):</span>
-        <span class="n">use_spheroid</span> <span class="o">=</span> <span class="n">lit</span><span class="p">(</span><span class="n">use_spheroid</span><span class="p">)</span>
-
     <span class="k">return</span> <span class="n">_call_st_function</span><span class="p">(</span>
         <span class="s2">"ST_WeightedDistanceBandColumn"</span><span class="p">,</span>
         <span class="p">(</span>
@@ -3492,7 +3481,6 @@
             <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
             <span class="n">include_self</span><span class="p">,</span>
             <span class="n">self_weight</span><span class="p">,</span>
-            <span class="n">use_spheroid</span><span class="p">,</span>
             <span class="n">attributes</span><span class="p">,</span>
         <span class="p">),</span>
     <span class="p">)</span></div>
