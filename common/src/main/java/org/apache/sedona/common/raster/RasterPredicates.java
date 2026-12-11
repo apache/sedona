@@ -34,6 +34,8 @@ import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.ReferenceIdentifier;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.crs.GeographicCRS;
+import org.geotools.api.referencing.crs.ProjectedCRS;
+import org.geotools.api.referencing.cs.CoordinateSystem;
 import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
@@ -404,7 +406,8 @@ public class RasterPredicates {
    * <p>A point is transformed into the CRS of the raster and compared with the footprint there,
    * where the sides of the footprint are straight and are curves in every other CRS. A point that
    * CRS cannot take is compared in WGS84 with the footprint transformed there, as a line or a
-   * polygon is. So a point is in a raster or not whatever it is collected with.
+   * polygon is, unless it is in longitude and latitude outside the ranges of its CRS: such a point
+   * is in no raster. So a point is in a raster or not whatever it is collected with.
    *
    * @param footprint the footprint of the raster, in its CRS
    * @param rasterCRS the CRS of the raster
@@ -431,7 +434,7 @@ public class RasterPredicates {
     if (isCRSMatchesSRID(rasterCRS, srid)) {
       return null;
     }
-    CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
+    CoordinateReferenceSystem crs = crsOf(srid);
     IntoRasterCRS intoRasterCRS;
     try {
       intoRasterCRS =
@@ -445,7 +448,12 @@ public class RasterPredicates {
     boolean isInside = false;
     for (Coordinate vertex : geometry.getCoordinates()) {
       int location = intoRasterCRS.locate(vertex);
-      if (location == Location.NONE) {
+      if (location == Location.NONE
+          && crs instanceof GeographicCRS
+          && !isInTheRangeOf(crs, vertex.x, vertex.y)) {
+        // No place: the way from another datum to WGS84 would take 185 degrees east to 175 west.
+        location = Location.EXTERIOR;
+      } else if (location == Location.NONE) {
         if (footprintInWGS84 == null) {
           footprintInWGS84 = transformGeometryToWGS84(footprint, rasterCRS);
         }
@@ -478,7 +486,8 @@ public class RasterPredicates {
    *
    * <p>A longitude outside -180 to 180 has not: a projection takes 237 degrees east to where it
    * takes 123 degrees west, and in WGS84, where a raster is compared with what its CRS cannot take
-   * and where a join looks for it, the two are 360 degrees apart. Such a vertex is compared there.
+   * and where a join looks for it, the two are 360 degrees apart. Such a vertex is compared there,
+   * or is in no raster if it is outside the ranges of its CRS, see {@link #comparePoints}.
    */
   private static boolean isSamePlace(
       Coordinate start, Coordinate returned, boolean isLongitudeLatitude) {
@@ -499,6 +508,44 @@ public class RasterPredicates {
   }
 
   /**
+   * The CRS of an SRID. A geometry has two coordinates here, so for a CRS with a height, as
+   * EPSG:4979 or a compound CRS, it is the CRS without the height.
+   */
+  private static CoordinateReferenceSystem crsOf(int srid) {
+    CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
+    if (crs.getCoordinateSystem().getDimension() > 2) {
+      CoordinateReferenceSystem withoutHeight = CRS.getHorizontalCRS(crs);
+      if (withoutHeight != null) {
+        return withoutHeight;
+      }
+    }
+    return crs;
+  }
+
+  /**
+   * Whether coordinates of a CRS in longitude and latitude are within the ranges of its axes: -180
+   * to 180 degrees of longitude, or -200 to 200 grads, and so on.
+   */
+  private static boolean isInTheRangeOf(CoordinateReferenceSystem crs, double x, double y) {
+    CoordinateSystem axes = crs.getCoordinateSystem();
+    return x >= axes.getAxis(0).getMinimumValue()
+        && x <= axes.getAxis(0).getMaximumValue()
+        && y >= axes.getAxis(1).getMinimumValue()
+        && y <= axes.getAxis(1).getMaximumValue();
+  }
+
+  /**
+   * The longitudes and latitudes a CRS is made from, on its own datum: those a projection is made
+   * from, those of a CRS in longitude and latitude, and WGS84 for any other CRS.
+   */
+  private static CoordinateReferenceSystem longitudesAndLatitudesOf(CoordinateReferenceSystem crs) {
+    if (crs instanceof ProjectedCRS) {
+      return ((ProjectedCRS) crs).getBaseCRS();
+    }
+    return crs instanceof GeographicCRS ? crs : DefaultGeographicCRS.WGS84;
+  }
+
+  /**
    * Finds where a point of another CRS is in the footprint of a raster, in the CRS of the raster.
    * One is made for one geometry.
    *
@@ -513,6 +560,7 @@ public class RasterPredicates {
   private static final class IntoRasterCRS {
     private static final int[] TURNS = {0, 360, -360};
 
+    private final CoordinateReferenceSystem crs;
     private final CoordinateReferenceSystem rasterCRS;
     private final MathTransform toRasterCRS;
     private final MathTransform back;
@@ -534,6 +582,7 @@ public class RasterPredicates {
     IntoRasterCRS(
         CoordinateReferenceSystem crs, CoordinateReferenceSystem rasterCRS, Coordinate[] footprint)
         throws TransformException {
+      this.crs = crs;
       this.rasterCRS = rasterCRS;
       this.toRasterCRS = CachedCRSTransformFinder.findTransform(crs, rasterCRS);
       this.back = toRasterCRS.inverse();
@@ -653,8 +702,47 @@ public class RasterPredicates {
         return null;
       }
       return isSamePlace(vertex, new Coordinate(returned[0], returned[1]), isLongitudeLatitude)
+              || isPlaceOfTheRastersProjection(source[0], source[1])
           ? new Coordinate(target[0], target[1])
           : null;
+    }
+
+    /**
+     * Whether a point that does not come back from the raster's CRS to where it was is a place all
+     * the same: the raster's projection takes the point's longitude and latitude on the raster's
+     * datum back to themselves. Where the datum changes, GeoTools drops the height that the change
+     * gives a point, so a point of the projection of a sphere, such as EPSG:3408 or EPSG:2163,
+     * comes back from WGS84 up to 130 m from where it was.
+     *
+     * <p>The raster's projection is asked at the longitude and latitude, not where the point is in
+     * the raster's CRS: far from its central meridian, the projection of a UTM zone gives a point
+     * coordinates that come back to themselves through it, and mean nothing.
+     */
+    private boolean isPlaceOfTheRastersProjection(double x, double y) {
+      if (isLongitudeLatitude && !isInTheRangeOf(crs, x, y)) {
+        return false;
+      }
+      if (rasterLongitude >= 0) {
+        // The longitude and latitude of a raster in longitude and latitude are places.
+        return true;
+      }
+      CoordinateReferenceSystem rasterLongitudesAndLatitudes = longitudesAndLatitudesOf(rasterCRS);
+      MathTransform rasterProjection =
+          CachedCRSTransformFinder.findTransform(rasterCRS, rasterLongitudesAndLatitudes);
+      double[] longitudeAndLatitude = {x, y};
+      double[] back = new double[2];
+      try {
+        CachedCRSTransformFinder.findTransform(crs, rasterLongitudesAndLatitudes)
+            .transform(longitudeAndLatitude, 0, longitudeAndLatitude, 0, 1);
+        rasterProjection.inverse().transform(longitudeAndLatitude, 0, back, 0, 1);
+        rasterProjection.transform(back, 0, back, 0, 1);
+      } catch (TransformException | RuntimeException e) {
+        return false;
+      }
+      return isSamePlace(
+          new Coordinate(longitudeAndLatitude[0], longitudeAndLatitude[1]),
+          new Coordinate(back[0], back[1]),
+          false);
     }
 
     /** Where the point that was transformed last is in the footprint, see SIDE_TOLERANCE. */

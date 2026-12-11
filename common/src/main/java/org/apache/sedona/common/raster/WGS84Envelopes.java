@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
+import com.google.common.geometry.S1Angle;
 import com.google.common.geometry.S1Interval;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
@@ -177,6 +178,13 @@ public final class WGS84Envelopes {
    * its CRS, which the predicates compare with in that CRS. The other has the great circles between
    * its corners, which RS_DWithin measures to. The middle of the shape is inside both, whichever
    * side of the outline is larger: a raster can cover more than half the globe.
+   *
+   * <p>The predicates take a point from WGS84 into the CRS of a raster, and the rectangle is made
+   * the other way. Where the datum changes, the two ways are apart: GeoTools drops the height that
+   * the change gives a point, so a point of the projection of a sphere, such as EPSG:3408 or
+   * EPSG:2163, comes back from WGS84 up to 130 m from where it was. A predicate takes a point that
+   * is within twice that of a side of a raster to be on it, so the rectangle is larger by twice how
+   * far apart the two ways are at the points of the outline.
    */
   private static S2LatLngRect boundOf(Geometry shape, MathTransform transform)
       throws TransformException {
@@ -185,14 +193,25 @@ public final class WGS84Envelopes {
     // A ring or a line that is too thin or too short for the globe makes an empty geography, so
     // the rectangle holds the points of the outline as well.
     S2LatLngRect bound = S2LatLngRect.empty();
+    MathTransform back = transform.inverse();
+    double[] otherWay = new double[2];
+    // How far apart the two ways are, in radians.
+    double apart = 0;
     for (Coordinate coordinate : sides.getCoordinates()) {
       S2LatLng place = S2LatLng.fromDegrees(coordinate.y, coordinate.x);
+      otherWay[0] = coordinate.x;
+      otherWay[1] = coordinate.y;
+      back.transform(otherWay, 0, otherWay, 0, 1);
+      transform.transform(otherWay, 0, otherWay, 0, 1);
+      S2LatLng thereTheOtherWay = S2LatLng.fromDegrees(otherWay[1], otherWay[0]);
       // False for a coordinate that is not a number as well.
-      if (!place.isValid()) {
+      if (!place.isValid() || !thereTheOtherWay.isValid()) {
         return S2LatLngRect.full();
       }
+      apart = Math.max(apart, place.getDistance(thereTheOtherWay).radians());
       bound = bound.addPoint(place);
     }
+    S1Angle twoWaysApart = S1Angle.radians(2 * apart);
     boolean reversed = false;
     Geography ofSides;
     if (shape instanceof Polygon) {
@@ -218,11 +237,11 @@ public final class WGS84Envelopes {
       // A point has no sides. And between corners that are more than half of all longitudes apart
       // a great circle runs the other way round, while a distance join pairs an outline that wide
       // with everything.
-      return bound;
+      return bound.expandedByDistance(twoWaysApart);
     }
     Geometry corners = JTS.transform(shape, transform);
     Geography ofCorners =
         Constructors.geomToS2Geography(reversed ? corners.reverse() : corners, true);
-    return bound.union(ofCorners.region().getRectBound());
+    return bound.union(ofCorners.region().getRectBound()).expandedByDistance(twoWaysApart);
   }
 }

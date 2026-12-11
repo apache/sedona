@@ -232,8 +232,10 @@ The same change reaches the other APIs:
   whole world, which was taken for a raster across the antimeridian. Results for a smaller raster
   in a UTM zone or in Web Mercator change little or not at all. A join on one of these predicates
   used to return nothing for most of a raster around a pole or wider than 180 degrees, and now
-  returns the points in all of it. A line or a polygon is still compared with a raster in WGS84.
-  See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
+  returns the points in all of it. A point in longitude and latitude with a longitude outside -180
+  to 180 degrees, such as 184.93 degrees west in NAD27, is in no raster: the way from another
+  datum to WGS84 used to take it to 175.07 degrees east. A line or a polygon is still compared
+  with a raster in WGS84. See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
