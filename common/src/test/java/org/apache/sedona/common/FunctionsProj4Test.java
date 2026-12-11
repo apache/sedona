@@ -486,16 +486,39 @@ public class FunctionsProj4Test extends TestBase {
 
   @Test
   public void testTransformWrapsLongitudePastAntimeridian() {
-    // x = 20037600 is a little east of 180 degrees. Like PROJ, the built-in EPSG:3857 wraps the
-    // longitude into -180..180; +over keeps it past 180 (GeoTools gave 180.00082337073323).
-    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0));
+    // Like PROJ, the built-in EPSG:3857 wraps longitudes into -180..180 in both directions.
+    // Expected values from PROJ 9.8.1 (pyproj 3.8.0).
+    Geometry inverse =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0)),
+            "EPSG:3857",
+            "EPSG:4326");
+    assertEquals(-179.9991766292668, inverse.getCoordinate().x, 1e-9);
 
-    Geometry wrapped = FunctionsProj4.transform(point, "EPSG:3857", "EPSG:4326");
-    Geometry over = FunctionsProj4.transform(point, WEB_MERCATOR_OVER, "EPSG:4326");
+    Geometry forward =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)), "EPSG:4326", "EPSG:3857");
+    assertEquals(-19926188.851995964, forward.getCoordinate().x, FP_TOLERANCE);
+  }
 
-    assertEquals(-179.99917662926677, wrapped.getCoordinate().x, FP_TOLERANCE);
-    assertEquals(180.00082337073323, over.getCoordinate().x, FP_TOLERANCE);
-    assertEquals(4326, over.getSRID());
+  @Test
+  public void testTransformOverKeepsLongitudePastAntimeridian() {
+    // +over keeps longitudes past 180 in both directions, as in PROJ.
+    // Expected values from PROJ 9.8.1 (pyproj 3.8.0).
+    Geometry inverse =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(20037600.0, 0.0)),
+            WEB_MERCATOR_OVER,
+            "EPSG:4326");
+    assertEquals(180.0008233707332, inverse.getCoordinate().x, 1e-9);
+    assertEquals(4326, inverse.getSRID());
+
+    Geometry forward =
+        FunctionsProj4.transform(
+            GEOMETRY_FACTORY.createPoint(new Coordinate(181.0, -16.5)),
+            "EPSG:4326",
+            WEB_MERCATOR_OVER);
+    assertEquals(20148827.833582517, forward.getCoordinate().x, FP_TOLERANCE);
   }
 
   @Test
@@ -504,19 +527,17 @@ public class FunctionsProj4Test extends TestBase {
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(179.9, -16.5));
     Geometry buffer = FunctionsProj4.transform(point, "EPSG:4326", "EPSG:3857").buffer(50000);
 
-    Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
-    Geometry over = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
-
     // Wrapped: a band almost 360 degrees wide that does not contain its center point
-    Envelope wrappedEnv = wrapped.getEnvelopeInternal();
-    assertEquals(-179.92811481186357, wrappedEnv.getMinX(), FP_TOLERANCE);
-    assertEquals(179.98762630902544, wrappedEnv.getMaxX(), FP_TOLERANCE);
+    Geometry wrapped = FunctionsProj4.transform(buffer, "EPSG:3857", "EPSG:4326");
+    assertTrue(wrapped.getEnvelopeInternal().getWidth() > 359);
     assertFalse(wrapped.contains(point));
 
-    // +over: one piece, the same as GeoTools
+    // +over: one piece, the same as GeoTools. The west and east edges are the buffer's vertices
+    // 50 km west and east of the center; expected values from PROJ 9.8.1 (pyproj 3.8.0).
+    Geometry over = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
     Envelope overEnv = over.getEnvelopeInternal();
-    assertEquals(179.45084235794027, overEnv.getMinX(), FP_TOLERANCE);
-    assertEquals(180.34915764205977, overEnv.getMaxX(), FP_TOLERANCE);
+    assertEquals(179.45084235794025, overEnv.getMinX(), 1e-9);
+    assertEquals(180.34915764205977, overEnv.getMaxX(), 1e-9);
     assertTrue(over.contains(point));
   }
 
@@ -536,8 +557,8 @@ public class FunctionsProj4Test extends TestBase {
     // Giving the same PROJ string as the source keeps the buffer in one piece
     Geometry back = FunctionsProj4.transform(buffer, WEB_MERCATOR_OVER, "EPSG:4326");
     Envelope env = back.getEnvelopeInternal();
-    assertEquals(179.45084235794027, env.getMinX(), FP_TOLERANCE);
-    assertEquals(180.34915764205977, env.getMaxX(), FP_TOLERANCE);
+    assertEquals(179.45084235794025, env.getMinX(), 1e-9);
+    assertEquals(180.34915764205977, env.getMaxX(), 1e-9);
     assertTrue(back.contains(point));
     assertEquals(4326, back.getSRID());
   }

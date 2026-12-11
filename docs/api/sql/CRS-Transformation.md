@@ -475,8 +475,6 @@ SELECT ST_Transform(
 
 You can also use `+over` in the target CRS. A PROJ string has no EPSG code, so the result has SRID 0. When you transform this result again, give the same PROJ string as the source CRS. If you leave out the source CRS, `ST_Transform` raises an error because the geometry has no SRID. If you give `EPSG:3857` as the source CRS, the longitudes are wrapped again.
 
-In Spark, `spark.sedona.crs.geotools=all` makes `ST_Transform` use GeoTools for vector data, which gives the same results as Sedona 1.7. See [Parameters](Parameter.md).
-
 ## Coordinate Order
 
 Sedona expects geometries to be in **longitude/latitude (lon/lat)** order. If your data is in lat/lon order, use `ST_FlipCoordinates` to swap the coordinates before transformation.
