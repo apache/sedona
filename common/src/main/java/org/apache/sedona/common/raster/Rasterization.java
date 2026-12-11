@@ -21,27 +21,44 @@ package org.apache.sedona.common.raster;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterScaleY;
 import static org.apache.sedona.common.utils.RasterUtils.getRasterUpperLeftY;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
+import com.github.benmanes.caffeine.cache.LoadingCache;
 import java.awt.image.DataBuffer;
 import java.awt.image.Raster;
 import java.awt.image.WritableRaster;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import javax.media.jai.RasterFactory;
 import org.apache.sedona.common.Functions;
+import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.geometry.BoundingBox;
 import org.geotools.api.referencing.FactoryException;
+import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.datum.PixelInCell;
+import org.geotools.api.referencing.operation.MathTransform;
+import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.coverage.grid.GridEnvelope2D;
 import org.geotools.coverage.grid.GridGeometry2D;
 import org.geotools.geometry.jts.JTS;
 import org.geotools.geometry.jts.ReferencedEnvelope;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
+import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
+import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.PolygonExtracter;
+import org.locationtech.jts.operation.overlayng.CoverageUnion;
+import org.locationtech.jts.operation.overlayng.OverlayNG;
+import org.locationtech.jts.operation.overlayng.OverlayNGRobust;
+import org.locationtech.jts.operation.union.UnaryUnionOp;
+import org.locationtech.jts.simplify.TopologyPreservingSimplifier;
 
 public class Rasterization {
   protected static List<Object> rasterize(
@@ -56,6 +73,29 @@ public class Rasterization {
   }
 
   protected static List<Object> rasterize(
+      Geometry geom,
+      GridCoverage2D raster,
+      String pixelType,
+      double value,
+      boolean useGeometryExtent,
+      boolean allTouched,
+      Double backgroundValue)
+      throws FactoryException {
+    return rasterizeInRasterCRS(
+        RasterUtils.transformToRasterCRS(raster, geom),
+        raster,
+        pixelType,
+        value,
+        useGeometryExtent,
+        allTouched,
+        backgroundValue);
+  }
+
+  /**
+   * Rasterizes a geometry that is in the raster's CRS already, such as the one {@link #inRasterCRS}
+   * returns: its coordinates are burned as they are.
+   */
+  static List<Object> rasterizeInRasterCRS(
       Geometry geom,
       GridCoverage2D raster,
       String pixelType,
@@ -133,7 +173,16 @@ public class Rasterization {
    */
   static Selection select(Geometry geom, GridCoverage2D raster, boolean allTouched)
       throws FactoryException {
-    return burn(geom, raster, "B", 1, Output.SPANS, allTouched, null).spans.selection();
+    return burn(
+            RasterUtils.transformToRasterCRS(raster, geom),
+            raster,
+            "B",
+            1,
+            Output.SPANS,
+            allTouched,
+            null)
+        .spans
+        .selection();
   }
 
   /** Where the pixels that a geometry burns go. */
@@ -154,6 +203,7 @@ public class Rasterization {
   /**
    * Burns a geometry on the grid of a raster.
    *
+   * @param geom the geometry in the raster's CRS
    * @return the band or the spans it was burned into, or null when the output would be cropped to
    *     the geometry's window and the geometry neither burns nor overlaps any pixel
    */
@@ -172,7 +222,6 @@ public class Rasterization {
     double[] rasterMetadata = RasterAccessors.metadata(raster);
     validateRasterMetadata(rasterMetadata);
     ReferenceGrid grid = ReferenceGrid.of(raster, rasterMetadata);
-    geom = RasterUtils.transformToRasterCRS(raster, geom);
     Polygon outline = grid.outline(geom.getFactory());
     if (!outline.intersects(geom)) {
       throw new IllegalArgumentException("Geometry does not intersect Raster.");
@@ -239,6 +288,1010 @@ public class Rasterization {
     }
     Polygon outline = ReferenceGrid.of(raster, rasterMetadata).outline(geom.getFactory());
     return RasterPredicates.intersects(outline, raster.getCoordinateReferenceSystem(), geom);
+  }
+
+  /**
+   * Whether a geometry that a caller has burned on the raster reaches it. What is burned is the
+   * geometry as it is in the raster's CRS, its vertices there and straight sides between them, so
+   * that is what is tested, as {@link #burn} tests it: against the outline of the grid, the two as
+   * they are. No predicate of two CRSs has a part in that. A geometry that cannot be moved into the
+   * raster's CRS is compared with the raster in WGS84 instead, see {@link
+   * RasterPredicates#intersectsInWGS84}.
+   *
+   * @param raster the raster
+   * @param geom the geometry in its own CRS
+   * @param burned the geometry as it is burned, see {@link #inRasterCRS}, or null if it cannot be
+   *     moved into the raster's CRS
+   */
+  static boolean reaches(GridCoverage2D raster, Geometry geom, Geometry burned)
+      throws FactoryException {
+    double[] rasterMetadata = RasterAccessors.metadata(raster);
+    Geometry footprint;
+    if (canLocateCells(rasterMetadata)) {
+      footprint = ReferenceGrid.of(raster, rasterMetadata).outline(geom.getFactory());
+    } else {
+      // No grid is read from such a raster, and burn rejects it for every geometry.
+      try {
+        footprint = GeometryFunctions.convexHull(raster);
+      } catch (TransformException e) {
+        throw new RuntimeException("Failed to calculate the convex hull of the raster", e);
+      }
+    }
+    if (burned == null) {
+      return RasterPredicates.intersectsInWGS84(
+          footprint, raster.getCoordinateReferenceSystem(), geom);
+    }
+    return footprint.intersects(burned);
+  }
+
+  /**
+   * The geometry that is burned on a raster, in the raster's CRS: its vertices moved there, with
+   * straight sides between them. It depends on the geometry and the raster's CRS, and not on the
+   * raster's extent, so a tile of a raster burns what the raster burns. A function that tests
+   * whether a geometry reaches a raster before it burns it tests this geometry, see {@link
+   * #reaches}, and burns it with {@link #rasterizeInRasterCRS}.
+   *
+   * <p>A geometry in the raster's CRS is burned as it is. A geometry without an SRID is in
+   * longitude and latitude, and so is a raster without a CRS.
+   *
+   * <p>A vertex that a projection is not made for gets coordinates there that mean nothing:
+   * GeoTools throws for it in some cases, and in most returns coordinates by which a triangle
+   * between three other continents has a tile of a UTM zone inside it. So the geometry is moved
+   * part by part, a part being a point, a line or a polygon. A part whose vertices are all in the
+   * area where the raster's CRS has places, see {@link AreaOfPlaces}, is moved vertex by vertex. Of
+   * a part with a vertex outside it, the part in the area is, see {@link Cut}. The other parts keep
+   * their vertices.
+   *
+   * @param raster the raster
+   * @param geometry the geometry in its own CRS
+   * @return the geometry in the raster's CRS: the geometry itself if it is in that CRS
+   * @throws RuntimeException with a TransformException as its cause if GeoTools cannot move the
+   *     geometry, or if two rings of a projected polygon that is cut, or two sides of one, cross
+   *     once moved
+   */
+  static Geometry inRasterCRS(GridCoverage2D raster, Geometry geometry) throws FactoryException {
+    CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
+    if (rasterCRS == null || rasterCRS instanceof DefaultEngineeringCRS) {
+      rasterCRS = DefaultGeographicCRS.WGS84;
+    }
+    int srid = geometry.getSRID() <= 0 ? 4326 : geometry.getSRID();
+    if (RasterPredicates.isCRSMatchesSRID(rasterCRS, srid)) {
+      return geometry;
+    }
+    CoordinateReferenceSystem crs = FunctionsGeoTools.sridToCRS(srid);
+    MathTransform move = CachedCRSTransformFinder.findTransform(crs, rasterCRS);
+    if (move.isIdentity()) {
+      return geometry;
+    }
+    CoordinateReferenceSystem wgs84 = FunctionsGeoTools.sridToCRS(4326);
+    double[] metadata = RasterAccessors.metadata(raster);
+    try {
+      Cut cut =
+          new Cut(
+              AREAS_OF_PLACES.get(rasterCRS),
+              srid == 4326 ? null : CachedCRSTransformFinder.findTransform(crs, wgs84),
+              move,
+              // A sixteenth of a pixel.
+              Math.min(Math.abs(metadata[4]), Math.abs(metadata[5])) / 16,
+              geometry.getFactory());
+      List<Geometry> parts = new ArrayList<>();
+      addParts(geometry, parts);
+      boolean[] inArea = new boolean[parts.size()];
+      boolean all = true;
+      for (int i = 0; i < inArea.length; i++) {
+        inArea[i] = cut.isInArea(parts.get(i));
+        all &= inArea[i];
+      }
+      if (all) {
+        return JTS.transform(geometry, move);
+      }
+      MathTransform moveFromWGS84 = CachedCRSTransformFinder.findTransform(wgs84, rasterCRS);
+      List<Geometry> moved = new ArrayList<>();
+      for (int i = 0; i < inArea.length; i++) {
+        Geometry part = parts.get(i);
+        if (inArea[i]) {
+          moved.add(JTS.transform(part, move));
+        } else if (part instanceof Point || !cut.mayReach(part)) {
+          // A point outside the area, or a part with no point in it, is left out.
+          continue;
+        } else if (part instanceof Polygon) {
+          addParts(JTS.transform(cut.polygon((Polygon) part), moveFromWGS84), moved);
+        } else {
+          addParts(JTS.transform(cut.line((LineString) part), move), moved);
+        }
+      }
+      return geometry.getFactory().buildGeometry(moved);
+    } catch (TransformException e) {
+      throw new RuntimeException(
+          String.format(
+              "Cannot transform the geometry from EPSG:%d to the raster's CRS, %s",
+              srid, rasterCRS.getName().getCode()),
+          e);
+    }
+  }
+
+  /** Adds the points, lines and polygons of a geometry that are not empty to a list. */
+  private static void addParts(Geometry geometry, List<Geometry> parts) {
+    if (geometry instanceof GeometryCollection) {
+      for (int i = 0; i < geometry.getNumGeometries(); i++) {
+        addParts(geometry.getGeometryN(i), parts);
+      }
+    } else if (!geometry.isEmpty()) {
+      parts.add(geometry);
+    }
+  }
+
+  /**
+   * The part of a line or a polygon in the area where a CRS has places. A side between two vertices
+   * in the area is kept as it is: straight in the raster's CRS, as every other side. A side with a
+   * vertex outside the area is followed along the path it has in the CRS of the geometry, where it
+   * is straight, to where it leaves the area, and keeps that path: its points there become
+   * vertices, close enough that the straight sides between them in the raster's CRS are within
+   * {@link #tolerance} of the path.
+   *
+   * <p>The points of a side are where it crosses the lines of a grid of powers of two in the CRS of
+   * the geometry, across the coordinate that changes most along the side: the coarsest line between
+   * two points first, see {@link #between}. They depend on where the side is, not on where it
+   * starts and ends, so a vertex added on a side far away leaves them where they are.
+   *
+   * <p>A line is cut side by side, in its order: it is not split where it crosses itself. A polygon
+   * is cut in longitude and latitude, as the intersection of it and the area, see {@link
+   * AreaOfPlaces#cut}. A polygon in another CRS is moved there first, ring by ring: a ring that
+   * goes around a pole is closed over the pole, and each hole is taken from the shell where it is
+   * and a turn of longitude to either side, so a shell and a hole need not be closed alike.
+   */
+  private static final class Cut {
+    /** The longest step in longitude or latitude, in degrees, between two points of a side. */
+    private static final double STEP = 0.25;
+
+    /** How close, in degrees, a side of a polygon in another CRS is followed to the area's edge. */
+    private static final double EDGE = 1e-5;
+
+    private final AreaOfPlaces area;
+
+    /** From the CRS of the geometry into longitude and latitude on WGS84, or null if in them. */
+    private final MathTransform toWGS84;
+
+    /** From the CRS of the geometry into the raster's CRS. */
+    private final MathTransform move;
+
+    /** How far, in the raster's CRS, a side that is followed may be from its path. */
+    private final double tolerance;
+
+    private final GeometryFactory factory;
+
+    Cut(
+        AreaOfPlaces area,
+        MathTransform toWGS84,
+        MathTransform move,
+        double tolerance,
+        GeometryFactory factory) {
+      this.area = area;
+      this.toWGS84 = toWGS84;
+      this.move = move;
+      this.tolerance = tolerance;
+      this.factory = factory;
+    }
+
+    /**
+     * A point of the geometry: in longitude and latitude, whether in the area, and in the raster's
+     * CRS.
+     */
+    private final class Sample {
+      final Coordinate point;
+      final Coordinate lonLat;
+      final boolean in;
+      private Coordinate inRaster;
+
+      Sample(Coordinate point) throws TransformException {
+        this.point = point;
+        this.lonLat = toWGS84 == null ? point : transform(toWGS84, point);
+        this.in = area.holds(lonLat.x, lonLat.y);
+      }
+
+      Coordinate inRaster() throws TransformException {
+        if (inRaster == null) {
+          inRaster = transform(move, point);
+        }
+        return inRaster;
+      }
+    }
+
+    /** A side from a to b, and the coordinate that changes most along it. */
+    private final class Side {
+      final Coordinate a;
+      final Coordinate b;
+      final boolean alongX;
+
+      Side(Coordinate a, Coordinate b) {
+        this.a = a;
+        this.b = b;
+        this.alongX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+      }
+
+      double along(Coordinate point) {
+        return alongX ? point.x : point.y;
+      }
+
+      /**
+       * The point of the side between two of its points where it crosses the coarsest line of the
+       * grid between them, or null if there is none.
+       */
+      Sample between(Sample from, Sample to) throws TransformException {
+        double u = coarsest(along(from.point), along(to.point));
+        if (Double.isNaN(u)) {
+          return null;
+        }
+        double t = (u - along(a)) / (along(b) - along(a));
+        Coordinate point =
+            alongX
+                ? new Coordinate(u, a.y + t * (b.y - a.y))
+                : new Coordinate(a.x + t * (b.x - a.x), u);
+        point.setZ(a.getZ() + t * (b.getZ() - a.getZ()));
+        return new Sample(point);
+      }
+    }
+
+    /** What the points of a side are for. */
+    private enum Purpose {
+      /** A line, cut side by side. */
+      LINE,
+      /** A polygon, cut in longitude and latitude. */
+      POLYGON,
+      /** The bounds of a part in longitude and latitude. */
+      BOUNDS
+    }
+
+    /**
+     * Whether a part can have points in the area: there is a cell in it or on its edge under the
+     * envelope of the part in longitude and latitude. A part in another CRS is in its envelope
+     * there, where its sides are straight, and that envelope is in longitude and latitude where its
+     * boundary goes around it, which is followed as a side is.
+     */
+    boolean mayReach(Geometry part) throws TransformException {
+      Envelope envelope = part.getEnvelopeInternal();
+      if (toWGS84 == null) {
+        return area.reaches(envelope);
+      }
+      Coordinate[] corners = {
+        new Coordinate(envelope.getMinX(), envelope.getMinY()),
+        new Coordinate(envelope.getMaxX(), envelope.getMinY()),
+        new Coordinate(envelope.getMaxX(), envelope.getMaxY()),
+        new Coordinate(envelope.getMinX(), envelope.getMaxY()),
+        new Coordinate(envelope.getMinX(), envelope.getMinY())
+      };
+      Sample previous = new Sample(corners[0]);
+      double first = previous.lonLat.x;
+      double longitude = first;
+      Envelope bounds = new Envelope(longitude, longitude, previous.lonLat.y, previous.lonLat.y);
+      for (int i = 1; i < corners.length; i++) {
+        Sample next = new Sample(corners[i]);
+        Side side = new Side(previous.point, next.point);
+        for (Sample sample : follow(side, previous, next, Purpose.BOUNDS, true)) {
+          longitude = nearest(sample.lonLat.x, longitude);
+          bounds.expandToInclude(longitude, sample.lonLat.y);
+        }
+        previous = next;
+      }
+      if (Math.abs(longitude - first) > 180) {
+        // The boundary goes around a pole.
+        return true;
+      }
+      bounds.expandBy(STEP);
+      return area.reaches(bounds);
+    }
+
+    boolean isInArea(Geometry part) throws TransformException {
+      if (toWGS84 == null) {
+        return area.holds(part);
+      }
+      for (Coordinate vertex : part.getCoordinates()) {
+        if (!new Sample(vertex).in) {
+          return false;
+        }
+      }
+      return true;
+    }
+
+    /** The part of a line in the area, in the CRS of the line. */
+    Geometry line(LineString line) throws TransformException {
+      CoordinateSequence sequence = line.getCoordinateSequence();
+      List<LineString> runs = new ArrayList<>();
+      List<Coordinate> run = new ArrayList<>();
+      Sample previous = null;
+      for (int i = 0; i < sequence.size(); i++) {
+        Sample next = new Sample(sequence.getCoordinate(i));
+        if (previous == null) {
+          if (next.in) {
+            run.add(next.point);
+          }
+        } else if (previous.in && next.in) {
+          add(run, next.point);
+        } else {
+          Side side = new Side(previous.point, next.point);
+          Sample from = previous;
+          for (Sample to : follow(side, previous, next, Purpose.LINE, toWGS84 != null)) {
+            if (from.in && to.in) {
+              add(run, to.point);
+            } else if (from.in) {
+              for (Sample sample : follow(side, from, edge(side, from, to), Purpose.LINE, false)) {
+                add(run, sample.point);
+              }
+              close(run, runs);
+            } else if (to.in) {
+              Sample edge = edge(side, to, from);
+              add(run, edge.point);
+              for (Sample sample : follow(side, edge, to, Purpose.LINE, false)) {
+                add(run, sample.point);
+              }
+            }
+            from = to;
+          }
+        }
+        previous = next;
+      }
+      close(run, runs);
+      return factory.buildGeometry(runs);
+    }
+
+    private static void add(List<Coordinate> run, Coordinate point) {
+      if (run.isEmpty() || !run.get(run.size() - 1).equals2D(point)) {
+        run.add(point);
+      }
+    }
+
+    private void close(List<Coordinate> run, List<LineString> runs) {
+      if (run.size() > 1) {
+        runs.add(factory.createLineString(run.toArray(new Coordinate[0])));
+      }
+      run.clear();
+    }
+
+    /** The part of a polygon in the area, in longitude and latitude. */
+    Geometry polygon(Polygon polygon) throws TransformException {
+      Geometry region;
+      if (toWGS84 == null) {
+        LinearRing[] holes = new LinearRing[polygon.getNumInteriorRing()];
+        for (int i = 0; i < holes.length; i++) {
+          holes[i] = ring(polygon.getInteriorRingN(i));
+        }
+        region = factory.createPolygon(ring(polygon.getExteriorRing()), holes);
+      } else {
+        region = factory.createPolygon(ring(polygon.getExteriorRing()));
+        Envelope ofShell = region.getEnvelopeInternal();
+        List<Polygon> holes = new ArrayList<>();
+        for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
+          Polygon hole = factory.createPolygon(ring(polygon.getInteriorRingN(i)));
+          List<Polygon> copies = new ArrayList<>();
+          for (int turn = -360; turn <= 360; turn += 360) {
+            Polygon copy =
+                (Polygon) AffineTransformation.translationInstance(turn, 0).transform(hole);
+            if (copy.getEnvelopeInternal().intersects(ofShell)) {
+              copies.add(copy);
+            }
+          }
+          if (copies.size() > 1) {
+            // The copies of a hole around a pole meet where it is closed over the pole.
+            PolygonExtracter.getPolygons(UnaryUnionOp.union(copies), holes);
+          } else {
+            holes.addAll(copies);
+          }
+        }
+        Geometry inHoles = factory.createMultiPolygon(holes.toArray(new Polygon[0]));
+        // A side between two vertices in the area is straight in longitude and latitude, where
+        // its path is a curve, so two rings, or two sides of one, can cross there where they do
+        // not in the CRS of the polygon. Nothing is cut of such a polygon.
+        if (!region.isValid() || !inHoles.isValid()) {
+          throw new TransformException(
+              "Two rings of a polygon, or two sides of one, cross once its vertices are moved");
+        }
+        if (!holes.isEmpty()) {
+          region = arealComponents(OverlayNGRobust.overlay(region, inHoles, OverlayNG.DIFFERENCE));
+        }
+      }
+      Envelope envelope = region.getEnvelopeInternal();
+      if (!area.reaches(envelope)) {
+        return factory.createPolygon();
+      }
+      return area.cut(region, factory);
+    }
+
+    /**
+     * A ring in longitude and latitude, with its sides that leave the area followed. Of a ring in
+     * another CRS, each point has the longitude of the ones a turn apart that is nearest to the one
+     * before it, and a ring that goes around a pole is closed over the pole from its point nearest
+     * to the pole.
+     */
+    private LinearRing ring(LineString ring) throws TransformException {
+      CoordinateSequence sequence = ring.getCoordinateSequence();
+      List<Coordinate> coordinates = new ArrayList<>();
+      double longitude = Double.NaN;
+      Sample previous = null;
+      for (int i = 0; i < sequence.size(); i++) {
+        Sample next = new Sample(sequence.getCoordinate(i));
+        if (previous != null) {
+          Side side = new Side(previous.point, next.point);
+          if (previous.in && next.in) {
+            Sample middle = toWGS84 == null ? null : side.between(previous, next);
+            if (middle != null) {
+              longitude = nearest(middle.lonLat.x, longitude);
+            }
+          } else {
+            List<Sample> samples = follow(side, previous, next, Purpose.POLYGON, toWGS84 != null);
+            for (Sample sample : samples.subList(0, samples.size() - 1)) {
+              longitude = add(coordinates, sample.lonLat, longitude);
+            }
+          }
+        }
+        longitude = add(coordinates, next.lonLat, longitude);
+        previous = next;
+      }
+      if (toWGS84 != null && !coordinates.isEmpty()) {
+        Coordinate first = coordinates.get(0);
+        double turns = Math.round((longitude - first.x) / 360);
+        if (Math.abs(turns) > 1) {
+          throw new TransformException("A ring of the geometry goes around a pole more than once");
+        }
+        if (turns != 0) {
+          // The ring goes once around a pole, the one on the side of its vertices. It is closed
+          // over the pole along the meridian of its point nearest to the pole, which no side of it
+          // crosses between the two: the points before that one go after the last, a turn further.
+          double latitudes = 0;
+          for (Coordinate coordinate : coordinates) {
+            latitudes += coordinate.y;
+          }
+          double pole = latitudes > 0 ? 90 : -90;
+          int nearest = 0;
+          for (int i = 1; i < coordinates.size(); i++) {
+            if (coordinates.get(i).y * pole > coordinates.get(nearest).y * pole) {
+              nearest = i;
+            }
+          }
+          List<Coordinate> around =
+              new ArrayList<>(coordinates.subList(nearest, coordinates.size()));
+          for (Coordinate coordinate : coordinates.subList(1, nearest + 1)) {
+            around.add(new Coordinate(coordinate.x + longitude - first.x, coordinate.y));
+          }
+          Coordinate start = around.get(0);
+          around.add(new Coordinate(around.get(around.size() - 1).x, pole));
+          around.add(new Coordinate(start.x, pole));
+          around.add(new Coordinate(start.x, start.y));
+          coordinates = around;
+        }
+      }
+      return factory.createLinearRing(coordinates.toArray(new Coordinate[0]));
+    }
+
+    private double add(List<Coordinate> coordinates, Coordinate lonLat, double longitude) {
+      double x =
+          toWGS84 == null || Double.isNaN(longitude) ? lonLat.x : nearest(lonLat.x, longitude);
+      coordinates.add(new Coordinate(x, lonLat.y));
+      return x;
+    }
+
+    /**
+     * The points of a side after the first, up to and with the last, as far apart as the purpose
+     * allows.
+     *
+     * @param halve whether to take a point between the two at least, for a side in another CRS
+     *     whose ends can be at the same longitude a turn apart
+     */
+    private List<Sample> follow(
+        Side side, Sample first, Sample last, Purpose purpose, boolean halve)
+        throws TransformException {
+      List<Sample> samples = new ArrayList<>();
+      follow(side, first, last, purpose, halve, samples);
+      return samples;
+    }
+
+    private void follow(
+        Side side, Sample from, Sample to, Purpose purpose, boolean halve, List<Sample> samples)
+        throws TransformException {
+      if (halve || apart(from, to, purpose)) {
+        Sample between = side.between(from, to);
+        if (between != null) {
+          follow(side, from, between, purpose, false, samples);
+          follow(side, between, to, purpose, false, samples);
+          return;
+        }
+      }
+      samples.add(to);
+    }
+
+    /** Whether two points of a side are too far apart for a purpose. */
+    private boolean apart(Sample from, Sample to, Purpose purpose) throws TransformException {
+      double step = step(from.lonLat, to.lonLat);
+      if (step > STEP) {
+        return true;
+      }
+      if (purpose == Purpose.BOUNDS) {
+        return false;
+      }
+      if (from.in && to.in) {
+        // How far the straight side between the two in the raster's CRS is from the path, at the
+        // point of the path halfway between them, where the path of a short piece is farthest
+        // from it, whichever point of the grid the piece is split at.
+        Coordinate halfway =
+            new Coordinate(
+                (from.point.x + to.point.x) / 2,
+                (from.point.y + to.point.y) / 2,
+                (from.point.getZ() + to.point.getZ()) / 2);
+        Sample middle = new Sample(halfway);
+        return !middle.in
+            || Distance.pointToSegment(middle.inRaster(), from.inRaster(), to.inRaster())
+                > tolerance;
+      }
+      return purpose == Purpose.POLYGON && toWGS84 != null && from.in != to.in && step > EDGE;
+    }
+
+    /** The step between two points; a turn of longitude is no step in another CRS. */
+    private double step(Coordinate from, Coordinate to) {
+      double dx = Math.abs(to.x - from.x);
+      if (toWGS84 != null) {
+        dx %= 360;
+        dx = Math.min(dx, 360 - dx);
+      }
+      return Math.max(dx, Math.abs(to.y - from.y));
+    }
+
+    /** Where a side leaves the area, between a point of it in the area and one out. */
+    private Sample edge(Side side, Sample in, Sample out) throws TransformException {
+      for (int i = 0; i < 64; i++) {
+        Sample middle = side.between(in, out);
+        if (middle == null) {
+          break;
+        }
+        if (middle.in) {
+          in = middle;
+        } else {
+          out = middle;
+        }
+      }
+      return in;
+    }
+  }
+
+  /**
+   * The number strictly between two numbers that is a multiple of the largest power of two, or NaN
+   * if they are too close for one.
+   */
+  private static double coarsest(double one, double other) {
+    double low = Math.min(one, other);
+    double high = Math.max(one, other);
+    if (!(high > low)) {
+      return Double.NaN;
+    }
+    int exponent = Math.getExponent(high - low) + 1;
+    for (int e = exponent; e >= exponent - 2; e--) {
+      double step = Math.scalb(1.0, e);
+      double value = (Math.floor(low / step) + 1) * step;
+      if (value > low && value < high) {
+        return value;
+      }
+    }
+    return Double.NaN;
+  }
+
+  /** A point of a CRS in another, with a height of 0 for a CRS with one and a point without. */
+  private static Coordinate transform(MathTransform transform, Coordinate point)
+      throws TransformException {
+    double[] source = new double[transform.getSourceDimensions()];
+    double[] target = new double[transform.getTargetDimensions()];
+    source[0] = point.x;
+    source[1] = point.y;
+    if (source.length > 2 && !Double.isNaN(point.getZ())) {
+      source[2] = point.getZ();
+    }
+    transform.transform(source, 0, target, 0, 1);
+    return new Coordinate(target[0], target[1]);
+  }
+
+  /** Of the longitudes a whole number of turns from a longitude, the one nearest to another. */
+  private static double nearest(double longitude, double to) {
+    return longitude + 360 * Math.round((to - longitude) / 360);
+  }
+
+  private static final LoadingCache<CoordinateReferenceSystem, AreaOfPlaces> AREAS_OF_PLACES =
+      Caffeine.newBuilder().maximumSize(100).build(Rasterization::findAreaOfPlaces);
+
+  /**
+   * How close a place of a CRS returns from it, in degrees: about 10 cm. A UTM zone keeps that up
+   * to 11 to 14 degrees from its meridian. GeoTools checks its transformations when JVM assertions
+   * are enabled, and throws for some points further away, so what is burned of a geometry is moved
+   * alike with and without assertions.
+   */
+  private static final double AREA_TOLERANCE = 1e-6;
+
+  /**
+   * The area where a CRS has places, in longitude and latitude: the points that return from the CRS
+   * within {@link #AREA_TOLERANCE}. It is found on a grid of one degree: a cell whose four corners
+   * return is in the area, a cell none of whose corners return is not, and a cell with some corners
+   * that return, such as one on the horizon of a projection, is on its edge. There a point is in
+   * the area if it returns itself, and a polygon is cut to the part of the cell found on a finer
+   * grid a little inside the edge, see {@link #refine}. A longitude is the same a turn away.
+   */
+  private static final class AreaOfPlaces {
+    /** The cells across a cell on the edge of the area that is refined, in each direction. */
+    private static final int REFINEMENT = 8;
+
+    /**
+     * How far, in degrees of a great circle, the points around a point of a refined cell have to
+     * return for the point to be in its part of the area, see {@link #deep}: about 30 m. The edge
+     * of that part is at least two thirds of that inside the edge of the area, more than its
+     * simplification moves it.
+     */
+    private static final double INSET = 3e-4;
+
+    /** How far, in degrees, the edge of the part of a refined cell in the area is simplified. */
+    private static final double SIMPLIFICATION = 1e-4;
+
+    /** The cells across a block of the area, which is found when a polygon needs it. */
+    private static final int BLOCK = 20;
+
+    /** The blocks across the area, from 180 degrees west. */
+    private static final int BLOCKS = 360 / BLOCK;
+
+    private static final GeometryFactory FACTORY = new GeometryFactory();
+
+    /** Whether each corner of the grid returns: by row from 90 degrees south, then by column. */
+    private final boolean[][] corners;
+
+    /** Whether each cell is in the area: by row from 90 degrees south, by column from 180 west. */
+    private final boolean[][] cells;
+
+    /** Into the CRS and back. */
+    private final MathTransform there;
+
+    private final MathTransform back;
+
+    /** The blocks of the area, by row of blocks from 90 degrees south and then by column. */
+    private final Map<Integer, Geometry> blocks = new ConcurrentHashMap<>();
+
+    private AreaOfPlaces(
+        boolean[][] corners, boolean[][] cells, MathTransform there, MathTransform back) {
+      this.corners = corners;
+      this.cells = cells;
+      this.there = there;
+      this.back = back;
+    }
+
+    private boolean onTheEdge(int row, int column) {
+      return !cells[row][column]
+          && (corners[row][column]
+              || corners[row][column + 1]
+              || corners[row + 1][column]
+              || corners[row + 1][column + 1]);
+    }
+
+    /** Whether a point in longitude and latitude is in the area. */
+    boolean holds(double longitude, double latitude) {
+      if (!Double.isFinite(longitude) || !(Math.abs(latitude) <= 90)) {
+        return false;
+      }
+      double x = longitude + 180 - 360 * Math.floor((longitude + 180) / 360);
+      double y = latitude + 90;
+      int column = Math.min((int) x, 359);
+      int row = Math.min((int) y, 179);
+      // A point on the line between two cells is in each of them.
+      int west = column == x ? column - 1 : column;
+      int south = row == y && row > 0 ? row - 1 : row;
+      boolean onTheEdge = false;
+      for (int r = south; r <= row; r++) {
+        for (int c = west; c <= column; c++) {
+          int wrapped = (c + 360) % 360;
+          if (cells[r][wrapped]) {
+            return true;
+          }
+          onTheEdge |= onTheEdge(r, wrapped);
+        }
+      }
+      return onTheEdge && returns(x - 180, latitude, there, back);
+    }
+
+    /** Whether every vertex of a geometry in longitude and latitude on WGS84 is in the area. */
+    boolean holds(Geometry geometry) {
+      CoordinateSequenceFilter filter =
+          new CoordinateSequenceFilter() {
+            private boolean outside;
+
+            @Override
+            public void filter(CoordinateSequence sequence, int i) {
+              outside = !holds(sequence.getX(i), sequence.getY(i));
+            }
+
+            @Override
+            public boolean isDone() {
+              return outside;
+            }
+
+            @Override
+            public boolean isGeometryChanged() {
+              return false;
+            }
+          };
+      geometry.apply(filter);
+      return !filter.isDone();
+    }
+
+    /**
+     * Whether an envelope in longitude and latitude has a cell under it that is in the area or on
+     * its edge, a cell it touches included.
+     */
+    boolean reaches(Envelope envelope) {
+      if (envelope.isNull()) {
+        return false;
+      }
+      int south = (int) Math.max(0, Math.ceil(envelope.getMinY() + 90) - 1);
+      int north = (int) Math.min(179, Math.floor(envelope.getMaxY() + 90));
+      long west = (long) Math.ceil(envelope.getMinX() + 180) - 1;
+      long east =
+          envelope.getWidth() >= 359 ? west + 361 : (long) Math.floor(envelope.getMaxX() + 180);
+      for (int row = south; row <= north; row++) {
+        for (long column = west; column <= east; column++) {
+          int c = (int) Math.floorMod(column, 360L);
+          if (cells[row][c] || onTheEdge(row, c)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    /**
+     * The part of a region in longitude and latitude in the area: its intersection with the blocks
+     * of the area under it, as many turns of longitude apart as it spans, each taken a degree
+     * around the region and joined first, so that a side of the region in the area is not split
+     * where two blocks meet. Of each overlay, the polygons are kept: where two polygons only touch,
+     * or a sliver collapses, it leaves a line or a point as well.
+     */
+    Geometry cut(Geometry region, GeometryFactory factory) {
+      Envelope around = new Envelope(region.getEnvelopeInternal());
+      around.expandBy(1);
+      Geometry window = factory.toGeometry(around);
+      int south = (int) Math.max(0, Math.floor((around.getMinY() + 90) / BLOCK));
+      int north = (int) Math.min(180 / BLOCK - 1, Math.floor((around.getMaxY() + 90) / BLOCK));
+      long west = (long) Math.floor((around.getMinX() + 180) / BLOCK);
+      long east = (long) Math.floor((around.getMaxX() + 180) / BLOCK);
+      List<Geometry> pieces = new ArrayList<>();
+      for (int row = south; row <= north; row++) {
+        for (long column = west; column <= east; column++) {
+          Geometry block =
+              blocks.computeIfAbsent(
+                  row * BLOCKS + (int) Math.floorMod(column, (long) BLOCKS), this::block);
+          if (block.isEmpty()) {
+            continue;
+          }
+          double turn = 360.0 * Math.floorDiv(column, (long) BLOCKS);
+          Geometry moved =
+              turn == 0
+                  ? block
+                  : AffineTransformation.translationInstance(turn, 0).transform(block);
+          Geometry piece =
+              around.contains(moved.getEnvelopeInternal())
+                  ? moved
+                  : arealComponents(OverlayNGRobust.overlay(moved, window, OverlayNG.INTERSECTION));
+          if (!piece.isEmpty()) {
+            pieces.add(piece);
+          }
+        }
+      }
+      if (pieces.isEmpty()) {
+        return factory.createPolygon();
+      }
+      Geometry area = pieces.size() == 1 ? pieces.get(0) : UnaryUnionOp.union(pieces, factory);
+      return arealComponents(OverlayNGRobust.overlay(region, area, OverlayNG.INTERSECTION));
+    }
+
+    /**
+     * A block of {@link #BLOCK} by {@link #BLOCK} cells of the area: its cells in the area, and the
+     * parts of its cells on the edge that are in it.
+     */
+    private Geometry block(int key) {
+      int firstRow = key / BLOCKS * BLOCK;
+      int firstColumn = key % BLOCKS * BLOCK;
+      int lastColumn = firstColumn + BLOCK;
+      List<Geometry> pieces = new ArrayList<>();
+      for (int row = firstRow; row < firstRow + BLOCK; row++) {
+        int first = -1;
+        for (int column = firstColumn; column <= lastColumn; column++) {
+          if (column < lastColumn && cells[row][column]) {
+            if (first < 0) {
+              first = column;
+            }
+            continue;
+          }
+          if (first >= 0) {
+            pieces.add(
+                FACTORY.toGeometry(new Envelope(first - 180, column - 180, row - 90, row - 89)));
+            first = -1;
+          }
+          if (column < lastColumn && onTheEdge(row, column)) {
+            pieces.add(refine(row, column));
+          }
+        }
+      }
+      return pieces.isEmpty() ? FACTORY.createPolygon() : UnaryUnionOp.union(pieces, FACTORY);
+    }
+
+    /**
+     * The part of a cell on the edge of the area that is in it, a little inside the edge, found on
+     * a grid of {@link #REFINEMENT} by {@link #REFINEMENT} cells: a cell of it whose corners are
+     * {@link #deep} in the area is in it, and of one with some that are, the part on their side of
+     * where its sides stop being so. Its edge is then simplified to {@link #SIMPLIFICATION}.
+     */
+    private Geometry refine(int row, int column) {
+      int n = REFINEMENT;
+      double[] x = new double[n + 1];
+      double[] y = new double[n + 1];
+      for (int k = 0; k <= n; k++) {
+        x[k] = column - 180 + (double) k / n;
+        y[k] = row - 90 + (double) k / n;
+      }
+      boolean[][] deep = new boolean[n + 1][n + 1];
+      for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= n; j++) {
+          deep[i][j] = deep(x[j], y[i]);
+        }
+      }
+      // Where each side of a cell of the grid stops being deep, once for the two cells on it:
+      // along a row and up a column from each point of the grid.
+      Coordinate[][] alongRow = new Coordinate[n + 1][n];
+      Coordinate[][] upColumn = new Coordinate[n][n + 1];
+      for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= n; j++) {
+          if (j < n) {
+            alongRow[i][j] = stop(x[j], y[i], deep[i][j], x[j + 1], y[i], deep[i][j + 1]);
+          }
+          if (i < n) {
+            upColumn[i][j] = stop(x[j], y[i], deep[i][j], x[j], y[i + 1], deep[i + 1][j]);
+          }
+        }
+      }
+      // The pieces meet side to side, at the same vertices: their union only drops the sides
+      // they share.
+      List<Geometry> pieces = new ArrayList<>();
+      for (int i = 0; i < n; i++) {
+        // The cells of a row that are wholly in the area are one piece, with the vertices of each.
+        int first = -1;
+        for (int j = 0; j <= n; j++) {
+          boolean[] at =
+              j == n
+                  ? new boolean[4]
+                  : new boolean[] {deep[i][j], deep[i][j + 1], deep[i + 1][j + 1], deep[i + 1][j]};
+          if (at[0] && at[1] && at[2] && at[3]) {
+            if (first < 0) {
+              first = j;
+            }
+            continue;
+          }
+          if (first >= 0) {
+            List<Coordinate> run = new ArrayList<>();
+            for (int k = first; k <= j; k++) {
+              run.add(new Coordinate(x[k], y[i]));
+            }
+            for (int k = j; k >= first; k--) {
+              run.add(new Coordinate(x[k], y[i + 1]));
+            }
+            run.add(run.get(0));
+            pieces.add(FACTORY.createPolygon(run.toArray(new Coordinate[0])));
+            first = -1;
+          }
+          if (j == n) {
+            continue;
+          }
+          Coordinate[] around = {
+            new Coordinate(x[j], y[i]),
+            new Coordinate(x[j + 1], y[i]),
+            new Coordinate(x[j + 1], y[i + 1]),
+            new Coordinate(x[j], y[i + 1])
+          };
+          Coordinate[] stops = {
+            alongRow[i][j], upColumn[i][j + 1], alongRow[i + 1][j], upColumn[i][j]
+          };
+          List<Coordinate> ring = new ArrayList<>();
+          for (int k = 0; k < 4; k++) {
+            if (at[k]) {
+              ring.add(around[k]);
+            }
+            if (stops[k] != null) {
+              ring.add(stops[k]);
+            }
+          }
+          if (ring.size() >= 3) {
+            ring.add(ring.get(0));
+            pieces.add(FACTORY.createPolygon(ring.toArray(new Coordinate[0])));
+          }
+        }
+      }
+      return TopologyPreservingSimplifier.simplify(
+          CoverageUnion.union(FACTORY.buildGeometry(pieces)), SIMPLIFICATION);
+    }
+
+    /**
+     * Whether a point returns, and the points {@link #INSET} of a great circle from it along its
+     * meridian and its parallel as well, so at least that far in longitude and in latitude: such a
+     * point is at least about two thirds of that inside the edge of the area, whichever way the
+     * edge runs. A point at a pole, where every longitude is the same place, is taken where its
+     * meridian leaves the pole.
+     */
+    private boolean deep(double longitude, double latitude) {
+      double y = Math.max(-90 + INSET, Math.min(90 - INSET, latitude));
+      double across = INSET / Math.cos(Math.toRadians(y));
+      return returns(longitude, latitude, there, back)
+          && returns(longitude, y, there, back)
+          && returns(longitude - across, y, there, back)
+          && returns(longitude + across, y, there, back)
+          && returns(longitude, y - INSET, there, back)
+          && returns(longitude, y + INSET, there, back);
+    }
+
+    /**
+     * Where a side of a cell of the grid from a to b stops being deep in the area, if one end is
+     * and the other is not, or null if not, or if it stops at the end that is.
+     */
+    private Coordinate stop(
+        double ax, double ay, boolean aDeep, double bx, double by, boolean bDeep) {
+      if (aDeep == bDeep) {
+        return null;
+      }
+      double inX = aDeep ? ax : bx;
+      double inY = aDeep ? ay : by;
+      double outX = aDeep ? bx : ax;
+      double outY = aDeep ? by : ay;
+      double endX = inX;
+      double endY = inY;
+      // To a millionth of a degree.
+      while (Math.abs(outX - inX) + Math.abs(outY - inY) > 1e-6) {
+        double x = (inX + outX) / 2;
+        double y = (inY + outY) / 2;
+        if (deep(x, y)) {
+          inX = x;
+          inY = y;
+        } else {
+          outX = x;
+          outY = y;
+        }
+      }
+      return inX == endX && inY == endY ? null : new Coordinate(inX, inY);
+    }
+  }
+
+  /** Whether a point in longitude and latitude returns from a CRS within the tolerance. */
+  private static boolean returns(
+      double longitude, double latitude, MathTransform there, MathTransform back) {
+    double[] point = {longitude, latitude};
+    try {
+      there.transform(point, 0, point, 0, 1);
+      back.transform(point, 0, point, 0, 1);
+    } catch (TransformException | RuntimeException e) {
+      return false;
+    }
+    double dx = Math.abs(point[0] - longitude) % 360;
+    dx = Math.min(dx, 360 - dx) * Math.cos(Math.toRadians(latitude));
+    // False for a coordinate that is not a number as well.
+    return Math.max(dx, Math.abs(point[1] - latitude)) <= AREA_TOLERANCE;
+  }
+
+  private static AreaOfPlaces findAreaOfPlaces(CoordinateReferenceSystem crs) {
+    MathTransform there = CachedCRSTransformFinder.findTransform(DefaultGeographicCRS.WGS84, crs);
+    MathTransform back = CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
+    boolean[][] places = new boolean[181][361];
+    for (int row = 0; row <= 180; row++) {
+      for (int column = 0; column <= 360; column++) {
+        places[row][column] = returns(column - 180, row - 90, there, back);
+      }
+    }
+    boolean[][] cells = new boolean[180][360];
+    for (int row = 0; row < 180; row++) {
+      for (int column = 0; column < 360; column++) {
+        cells[row][column] =
+            places[row][column]
+                && places[row][column + 1]
+                && places[row + 1][column]
+                && places[row + 1][column + 1];
+      }
+    }
+    return new AreaOfPlaces(places, cells, there, back);
   }
 
   /**

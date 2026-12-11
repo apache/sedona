@@ -87,6 +87,23 @@ public class RasterPredicates {
     if (ofPoints != null) {
       return ofPoints;
     }
+    return intersectsInWGS84(rasterFootprint, rasterCRS, geometry);
+  }
+
+  /**
+   * Whether a footprint and a geometry intersect once both are transformed to WGS84, where each has
+   * straight sides between its vertices. In the same CRS they are compared as they are.
+   *
+   * <p>RS_Clip asks this about a geometry that it cannot take for what it is in the raster's CRS,
+   * see {@link Rasterization#reaches}. It is not what RS_Intersects answers, and does not change
+   * with it.
+   *
+   * @param rasterFootprint the raster's footprint, in the raster's CRS
+   * @param rasterCRS the raster's CRS, or null if it has none
+   * @param geometry the geometry in its own CRS
+   */
+  static boolean intersectsInWGS84(
+      Geometry rasterFootprint, CoordinateReferenceSystem rasterCRS, Geometry geometry) {
     Pair<Geometry, Geometry> geometries = convertCRSIfNeeded(rasterFootprint, rasterCRS, geometry);
     return geometries.getLeft().intersects(geometries.getRight());
   }
