@@ -66,6 +66,9 @@ public class CRSSerializer {
     private final CoordinateReferenceSystem crs;
     private final int hashCode;
 
+    /** The definition of the CRS if it is a local one, once it was asked for. */
+    private String definition;
+
     CRSKey(CoordinateReferenceSystem crs) {
       this.crs = crs;
       this.hashCode = crs.hashCode();
@@ -78,11 +81,30 @@ public class CRSSerializer {
 
     @Override
     public boolean equals(Object obj) {
-      if (obj instanceof CRSKey) {
-        return CRS.equalsIgnoreMetadata(crs, ((CRSKey) obj).crs);
-      } else {
+      if (!(obj instanceof CRSKey)) {
         return false;
       }
+      CRSKey other = (CRSKey) obj;
+      if (crs == other.crs) {
+        return true;
+      }
+      boolean isLocal = RasterUtils.isLocalCRS(crs);
+      boolean otherIsLocal = RasterUtils.isLocalCRS(other.crs);
+      if (isLocal || otherIsLocal) {
+        // A local CRS is what it is by its definition, and that is how two rasters in local
+        // CRSs are compared. Two sites laid out from one template, with the same datum, unit
+        // and axes and another name, are equal for GeoTools where it ignores metadata. Written
+        // as one, the raster of the second site would be read back as a raster of the first.
+        return isLocal && otherIsLocal && definition().equals(other.definition());
+      }
+      return CRS.equalsIgnoreMetadata(crs, other.crs);
+    }
+
+    private String definition() {
+      if (definition == null) {
+        definition = RasterUtils.definitionOfLocalCRS(crs);
+      }
+      return definition;
     }
   }
 

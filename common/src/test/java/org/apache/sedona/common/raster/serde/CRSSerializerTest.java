@@ -94,4 +94,32 @@ public class CRSSerializerTest {
     Assert.assertNotSame(DefaultEngineeringCRS.GENERIC_2D, read);
     Assert.assertFalse(((DefaultEngineeringCRS) read).isWildcard());
   }
+
+  @Test
+  public void testLocalCRSsThatDifferByTheirNameOnlyAreWrittenApart() throws FactoryException {
+    // Two sites laid out from one template: the same datum, unit and axes, and another name.
+    // GeoTools takes the two for equal where it ignores metadata, and a local CRS is what it is
+    // by its definition, so each is written as itself.
+    String template =
+        "LOCAL_CS[\"%s\", LOCAL_DATUM[\"Unknown\", 0], UNIT[\"m\", 1.0], "
+            + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    CoordinateReferenceSystem siteA = CRS.parseWKT(String.format(template, "Site A"));
+    CoordinateReferenceSystem siteB = CRS.parseWKT(String.format(template, "Site B"));
+    Assert.assertTrue(CRS.equalsIgnoreMetadata(siteA, siteB));
+
+    byte[] writtenA = CRSSerializer.serialize(siteA);
+    byte[] writtenB = CRSSerializer.serialize(siteB);
+    Assert.assertFalse(java.util.Arrays.equals(writtenA, writtenB));
+    Assert.assertEquals("Site A", CRSSerializer.deserialize(writtenA).getName().getCode());
+    Assert.assertEquals("Site B", CRSSerializer.deserialize(writtenB).getName().getCode());
+    // also where neither was written by this JVM, and in the other order
+    CRSSerializer.invalidateCache();
+    Assert.assertEquals("Site B", CRSSerializer.deserialize(writtenB).getName().getCode());
+    Assert.assertEquals("Site A", CRSSerializer.deserialize(writtenA).getName().getCode());
+    Assert.assertArrayEquals(writtenA, CRSSerializer.serialize(siteA));
+    Assert.assertArrayEquals(writtenB, CRSSerializer.serialize(siteB));
+    // and the same local CRS, read twice, is written once
+    Assert.assertArrayEquals(
+        writtenA, CRSSerializer.serialize(CRS.parseWKT(String.format(template, "Site A"))));
+  }
 }

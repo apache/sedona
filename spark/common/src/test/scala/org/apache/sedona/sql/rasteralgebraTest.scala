@@ -570,6 +570,25 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assert(row.toSeq == Seq("0", 0, true, false, "0"))
     }
 
+    it("Passed rasters in local CRSs that differ by their name only are in two CRSs") {
+      // Two sites laid out from one template: the same datum, unit and axes, and another name
+      def onSite(name: String): String =
+        "RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1), 'LOCAL_CS[\"" + name + "\", " +
+          "LOCAL_DATUM[\"Unknown\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]')"
+      val rasters = sparkSession
+        .sql(
+          s"SELECT ${onSite("Site A")} AS a, ${onSite("Site B")} AS b, ${onSite("Site A")} AS c")
+        .repartition(1)
+      val names = rasters.selectExpr("RS_CRS(a, 'wkt1')", "RS_CRS(b, 'wkt1')").first()
+      assert(names.getString(0).contains("Site A"))
+      assert(names.getString(1).contains("Site B"))
+      assert(rasters.selectExpr("RS_Intersects(a, c)").first().getBoolean(0))
+      val error = intercept[Exception](rasters.selectExpr("RS_Intersects(a, b)").collect())
+      val messages =
+        Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
+      assert(messages.exists(m => m != null && m.contains("local CRS")), error)
+    }
+
     it("Passed RS_SetCRS with '0' leaves a raster without a CRS") {
       val row = sparkSession
         .sql("""

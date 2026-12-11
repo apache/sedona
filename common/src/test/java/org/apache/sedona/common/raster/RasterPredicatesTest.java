@@ -636,6 +636,33 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testRastersInLocalCrsThatDifferByTheirNameOnly() throws Exception {
+    // Two sites laid out from one template: the same datum, unit and axes, and another name.
+    // They are two CRSs, also once the rasters were stored, which is how they come to a
+    // predicate in SQL.
+    String template =
+        "LOCAL_CS[\"%s\", LOCAL_DATUM[\"Unknown\", 0], UNIT[\"metre\", 1], "
+            + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D grid = RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0);
+    GridCoverage2D onSiteA = RasterEditors.setCrs(grid, String.format(template, "Site A"));
+    GridCoverage2D onSiteB = RasterEditors.setCrs(grid, String.format(template, "Site B"));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(onSiteA, onSiteB));
+
+    GridCoverage2D storedA = Serde.deserialize(Serde.serialize(onSiteA));
+    GridCoverage2D storedB = Serde.deserialize(Serde.serialize(onSiteB));
+    Assert.assertTrue(RasterAccessors.crs(storedA, "wkt1").contains("Site A"));
+    Assert.assertTrue(RasterAccessors.crs(storedB, "wkt1").contains("Site B"));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsIntersects(storedA, storedB));
+    Assert.assertThrows(
+        IllegalArgumentException.class, () -> RasterPredicates.rsContains(storedB, storedA));
+    Assert.assertTrue(RasterPredicates.rsIntersects(storedA, onSiteA));
+    Assert.assertTrue(
+        RasterPredicates.rsIntersects(storedB, Serde.deserialize(Serde.serialize(onSiteB))));
+  }
+
+  @Test
   public void testDWithinNeedsACrsOnBothSides() throws Exception {
     // The distance is in metres on the globe, so a side without a CRS has none, also when
     // neither side has one.

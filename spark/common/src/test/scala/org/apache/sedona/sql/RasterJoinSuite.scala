@@ -458,6 +458,23 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         }
       }
 
+      it(s"rasters in local CRSs that differ by their name only fail the join, $plan") {
+        // Two sites laid out from one template: the same datum, unit and axes, and another
+        // name. The rasters lie on the same coordinates.
+        val siteA = "LOCAL_CS[\"Site A\", LOCAL_DATUM[\"Unknown\", 0], UNIT[\"metre\", 1], " +
+          "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]"
+        val onSiteA = Seq((onSite(100, 1000, 2000, siteA), 0))
+        withConf(conf) {
+          val alsoOnSiteA = Seq((onSite(10, 1400, 1600, siteA), 0)).toDF("rast", "id")
+          assert(
+            pairsOf(join(hint, onSiteA, alsoOnSiteA, "RS_Intersects(a.rast, b.rast)")) ==
+              Seq((0, 0)))
+          val onSiteB =
+            Seq((onSite(10, 1400, 1600, siteA.replace("Site A", "Site B")), 0)).toDF("rast", "id")
+          assertTheJoinFails(join(hint, onSiteA, onSiteB, "RS_Intersects(a.rast, b.rast)"))
+        }
+      }
+
       it(s"geometries fail the join, with an SRID and without one, $plan") {
         withConf(conf) {
           for (srid <- Seq(0, 4326)) {
