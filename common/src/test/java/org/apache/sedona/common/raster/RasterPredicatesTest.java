@@ -1206,4 +1206,119 @@ public class RasterPredicatesTest extends RasterTestBase {
     Assert.assertFalse(RasterPredicates.rsIntersects(tile, eastOfTheTile));
     Assert.assertFalse(RasterPredicates.rsContains(tile, eastOfTheTile));
   }
+
+  @Test
+  public void testPointInARasterAroundAPoleOnASphere() throws FactoryException, ParseException {
+    // A square of 2,000 km around the north pole in EPSG:3408, which is on a sphere. GeoTools
+    // takes a point from WGS84 to the sphere and back up to 130 m from where it was, as it drops
+    // the height that the change of datum gives the point. These points are inside the square,
+    // poleward of the straight lines between its corners in WGS84, at 77 to 78 degrees north.
+    GridCoverage2D polar =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, -1000000, 1000000, 20000, -20000, 0, 0, 3408);
+    for (String wkt :
+        new String[] {
+          "POINT (45 82)", "POINT (180 85)", "POINT (0 85)", "POINT (90 85)", "POINT (-135 79)"
+        }) {
+      Geometry point = geometryOf(wkt, 4326);
+      Assert.assertTrue(wkt, RasterPredicates.rsIntersects(polar, point));
+      Assert.assertTrue(wkt, RasterPredicates.rsContains(polar, point));
+    }
+    Assert.assertFalse(RasterPredicates.rsIntersects(polar, geometryOf("POINT (0 60)", 4326)));
+
+    // The other way round: a point of EPSG:2163, on a sphere as well, in the middle of a tile of
+    // WGS84 and of one of Web Mercator, and one 150 km east of both.
+    GridCoverage2D[] tiles = {
+      RasterConstructors.makeEmptyRaster(1, "d", 100, 100, -101, 46.2, 0.02, -0.02, 0, 0, 4326),
+      RasterConstructors.makeEmptyRaster(
+          1, "d", 100, 100, -11232000, 5752000, 2000, -2000, 0, 0, 3857)
+    };
+    for (GridCoverage2D tile : tiles) {
+      Assert.assertTrue(RasterPredicates.rsIntersects(tile, geometryOf("POINT (0 0)", 2163)));
+      Assert.assertTrue(RasterPredicates.rsContains(tile, geometryOf("POINT (0 0)", 2163)));
+      Assert.assertFalse(RasterPredicates.rsIntersects(tile, geometryOf("POINT (150000 0)", 2163)));
+    }
+  }
+
+  @Test
+  public void testPointWithALongitudeOutsideItsCrsOnAnotherDatum()
+      throws FactoryException, ParseException {
+    // A point of NAD27 at 184.93 degrees west is in no raster, as one of WGS84 is not. The way from
+    // NAD27 to WGS84 takes it to 175.07 degrees east all the same, which is in this raster.
+    GridCoverage2D world =
+        RasterConstructors.makeEmptyRaster(1, "d", 360, 180, -180, 90, 1, -1, 0, 0, 4326);
+    GridCoverage2D mercator =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 19400000, 7850000, 1000, -1000, 0, 0, 3857);
+    for (GridCoverage2D raster : new GridCoverage2D[] {world, mercator}) {
+      for (int srid : new int[] {4267, 4326}) {
+        Geometry past = geometryOf("POINT (-184.93 57.2)", srid);
+        Assert.assertFalse("" + srid, RasterPredicates.rsIntersects(raster, past));
+        Assert.assertFalse("" + srid, RasterPredicates.rsContains(raster, past));
+      }
+      Geometry inIt = geometryOf("POINT (175.07 57.2)", 4267);
+      Assert.assertTrue(RasterPredicates.rsIntersects(raster, inIt));
+    }
+  }
+
+  @Test
+  public void testPointInACrsWithAHeight() throws FactoryException, ParseException {
+    // EPSG:4979 is WGS84 with a height. A point has two coordinates in it all the same.
+    GridCoverage2D tile =
+        RasterConstructors.makeEmptyRaster(
+            1, "d", 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610);
+    Geometry point = geometryOf("POINT (-122.6 36.4)", 4979);
+    Assert.assertTrue(RasterPredicates.rsIntersects(tile, point));
+    Assert.assertTrue(RasterPredicates.rsContains(tile, point));
+    Assert.assertFalse(RasterPredicates.rsIntersects(tile, geometryOf("POINT (-120 36.4)", 4979)));
+
+    // EPSG:5498 is NAD83 with a height, whose horizontal part GeoTools gives with its latitude
+    // first. A point in it has its longitude first, as everywhere in Sedona: at 70 degrees west
+    // and 40 north it is in the tile there, and not in the tile at 40 east and 70 south.
+    GridCoverage2D there =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, -70.5, 40.5, 0.01, -0.01, 0, 0, 4326);
+    GridCoverage2D transposed =
+        RasterConstructors.makeEmptyRaster(1, "d", 100, 100, 39.5, -69.5, 0.01, -0.01, 0, 0, 4326);
+    Geometry withAHeight = geometryOf("POINT Z (-70 40 235)", 5498);
+    Assert.assertTrue(RasterPredicates.rsIntersects(there, withAHeight));
+    Assert.assertTrue(RasterPredicates.rsContains(there, withAHeight));
+    Assert.assertFalse(RasterPredicates.rsIntersects(transposed, withAHeight));
+    Assert.assertFalse(RasterPredicates.rsContains(transposed, withAHeight));
+  }
+
+  @Test
+  public void testPointThatAUtmZoneTakesIntoARasterFromAcrossTheGlobe()
+      throws FactoryException, ParseException {
+    // A raster from 500 to 2,500 km east of the central meridian of UTM zone 33, and a point in
+    // the Southern Ocean at 161 degrees west. GeoTools takes the point into the raster, where the
+    // zone's projection takes it back to itself, and from there to 24.6 degrees east and 47.3
+    // degrees north. It is not in the raster.
+    boolean skipped = MapProjection.SKIP_SANITY_CHECKS;
+    MapProjection.SKIP_SANITY_CHECKS = true;
+    try {
+      GridCoverage2D raster =
+          RasterConstructors.makeEmptyRaster(
+              1, "d", 100, 100, 500000, 5800000, 20000, -20000, 0, 0, 32633);
+      Assert.assertFalse(
+          RasterPredicates.rsIntersects(raster, geometryOf("POINT (-161 -64)", 4326)));
+    } finally {
+      MapProjection.SKIP_SANITY_CHECKS = skipped;
+    }
+  }
+
+  @Test
+  public void testPointPastTheEndOfWebMercatorOnAnotherDatum()
+      throws FactoryException, ParseException {
+    // A point of Web Mercator past the end of its world, at 180.75 degrees east, is no place of a
+    // raster in longitude and latitude, and is compared with it in WGS84, at 179.25 degrees west.
+    // So it is in a raster of the whole world on NAD83 as in one on WGS84. On the way to NAD83 the
+    // change of datum takes it to -179.25 degrees, where it does not come back from, while the
+    // projection of Web Mercator takes it back, to a longitude outside -180 to 180.
+    Geometry past = geometryOf("POINT (20121521.56 -6926796.78)", 3857);
+    for (int srid : new int[] {4326, 4269}) {
+      GridCoverage2D world =
+          RasterConstructors.makeEmptyRaster(1, "d", 360, 180, -180, 90, 1, -1, 0, 0, srid);
+      Assert.assertTrue("" + srid, RasterPredicates.rsIntersects(world, past));
+    }
+  }
 }

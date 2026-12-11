@@ -510,6 +510,79 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     }
   }
 
+  describe("points and a raster on different datums") {
+    // A square of 2,000 km around the north pole in EPSG:3408, which is on a sphere, and points of
+    // WGS84 in it, poleward of the straight lines between its corners in WGS84. The last point is
+    // south of it.
+    it("points around a pole on a sphere: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -1000000, 1000000, 20000, 3408),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -1000000, 1000000, 20000, -20000, 0, 0, 3408)",
+        Seq(
+          "POINT (45 82)",
+          "POINT (180 85)",
+          "POINT (0 85)",
+          "POINT (90 85)",
+          "POINT (-135 79)",
+          "POINT (0 60)"),
+        4326)
+      assert(accepted === (0 until 5))
+    }
+
+    // A tile of 1 m in EPSG:3785, on a sphere as well. The first point is 11.5 m north of it in
+    // its CRS, where it is on its side as near as the way there and the way back differ, and 21.8 m
+    // north of it in WGS84. The second is 45 km away.
+    it(
+      "a point on the side of a small tile on a sphere: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -11950050, 3050001, 0.01, 3785),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -11950050, 3050001, 0.01, -0.01, 0, 0, 3785)",
+        Seq("POINT (-107.349121118348 26.564124652032)", "POINT (-107 26.3)"),
+        4326)
+      assert(accepted === Seq(0))
+    }
+
+    // Points of NAD27 and a raster of WGS84 of the whole world. The first point, at 184.93
+    // degrees west, is in no raster: the way from NAD27 to WGS84 takes it to 175.07 degrees east.
+    it("points with a longitude outside -180 to 180: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(360, 180, -180, 90, 1, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 360, 180, -180, 90, 1, -1, 0, 0, 4326)",
+        Seq("POINT (-184.93 57.2)", "POINT (175.07 57.2)", "POINT (-122 37)"),
+        4267)
+      assert(accepted === Seq(1, 2))
+    }
+
+    // EPSG:4979 is WGS84 with a height. A point has two coordinates in it all the same.
+    it("points in a CRS with a height: a join returns what the filter returns") {
+      val accepted = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 500000, 4060000, 600, 32610),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 500000, 4060000, 600, -600, 0, 0, 32610)",
+        Seq("POINT (-122.7 36.4)", "POINT (-120 36.4)"),
+        4979)
+      assert(accepted === Seq(0))
+    }
+
+    // EPSG:5498 is NAD83 with a height, whose horizontal part GeoTools gives with its latitude
+    // first. A point in it has its longitude first: the first point is in the tile at 70 degrees
+    // west and 40 north, and the second, with the two swapped, in the tile at 40 east and 70 south.
+    it("points in a compound CRS with a height: a join returns what the filter returns") {
+      val points = Seq("POINT Z (-70 40 235)", "POINT Z (40 -70 235)")
+      val there = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, -70.5, 40.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, -70.5, 40.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(there === Seq(0))
+      val transposed = assertJoinReturnsWhatTheFilterReturns(
+        makeRaster(100, 100, 39.5, -69.5, 0.01, 4326),
+        "RS_MakeEmptyRaster(1, 'B', 100, 100, 39.5, -69.5, 0.01, -0.01, 0, 0, 4326)",
+        points,
+        5498)
+      assert(transposed === Seq(1))
+    }
+  }
+
   describe("raster across the antimeridian") {
     // UTM zone 60 from 173.6 degrees east to 179.6 degrees west, so the area it lies in in WGS84
     // is in two parts. The first four points are inside the raster, the second of them east of
