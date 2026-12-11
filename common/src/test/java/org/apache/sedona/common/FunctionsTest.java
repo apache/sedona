@@ -2423,6 +2423,22 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void longestLineAndMaxDistanceWithAnEmptyGeometryAreNull() throws ParseException {
+    Geometry point = Constructors.geomFromWKT("POINT (0 0)", 0);
+    Geometry empty = Constructors.geomFromWKT("POINT EMPTY", 0);
+    assertNull(Functions.longestLine(empty, point));
+    assertNull(Functions.longestLine(point, empty));
+    assertNull(Functions.longestLine(empty, empty));
+    assertNull(Functions.maxDistance(empty, point));
+    assertNull(Functions.maxDistance(point, empty));
+    assertNull(Functions.maxDistance(empty, empty));
+
+    Geometry other = Constructors.geomFromWKT("POINT (3 4)", 0);
+    assertEquals("LINESTRING (0 0, 3 4)", Functions.asWKT(Functions.longestLine(point, other)));
+    assertEquals(5.0, Functions.maxDistance(point, other), 1e-12);
+  }
+
+  @Test
   public void makepolygonWithSRID() {
     Geometry lineString1 = GEOMETRY_FACTORY.createLineString(coordArray(0, 0, 1, 1, 1, 0, 0, 0));
     Geometry actual1 = Functions.makepolygonWithSRID(lineString1, 4326);

@@ -732,7 +732,7 @@ public class UDFs {
   }
 
   @UDFAnnotations.ParamMeta(argNames = {"geom1", "geom2"})
-  public static double ST_MaxDistance(byte[] geom1, byte[] geom2) {
+  public static Double ST_MaxDistance(byte[] geom1, byte[] geom2) {
     return Functions.maxDistance(
         GeometrySerde.deserialize(geom1), GeometrySerde.deserialize(geom2));
   }

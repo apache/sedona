@@ -19,7 +19,7 @@
 
 # ST_MaxDistance
 
-Introduction: Calculates and returns the length value representing the maximum distance between any two points across the input geometries. This function is an alias for `ST_LongestDistance`.
+Introduction: Calculates and returns the length value representing the maximum distance between any two points across the input geometries. This function is an alias for `ST_LongestDistance`. If either geometry is empty, the function returns null.
 
 ![ST_MaxDistance](../../../../image/ST_MaxDistance/ST_MaxDistance.svg "ST_MaxDistance")
 
