@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3276,6 +3275,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#spark-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spark Connect
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-dbscan" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5797,6 +5807,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#spark-connect" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Spark Connect
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#using-dbscan" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5975,6 +5996,18 @@ The stats module is built on top of the core module and provides a set of functi
 that can be used to perform spatial analysis on these dataframes. The stats module
 is designed to be used with the core module and the viz module to provide a
 complete set of geospatial analysis tools.</p>
+<h2 id="spark-connect">Spark Connect<a class="headerlink" href="#spark-connect" title="Permanent link">&para;</a></h2>
+<p>The Python functions on this page also run on Spark Connect.</p>
+<ul>
+<li>The Spark Connect server needs the Sedona jar of the same release and the setting
+  <code>spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions</code>.</li>
+<li>DBSCAN and the local outlier factor need a checkpoint directory on the server. On Spark 4.0 and
+  later, set <code>spark.checkpoint.dir</code> on the server. On Spark 3.5, the application that starts the
+  server must set the checkpoint directory.</li>
+<li>On Spark Connect, a function that returns a DataFrame does its work when an action runs on that
+  DataFrame, such as <code>collect</code> or <code>count</code>. It does the work again at each action.</li>
+<li>An error in an argument, such as a negative <code>epsilon</code>, also appears at the action, not at the call.</li>
+</ul>
 <h2 id="using-dbscan">Using DBSCAN<a class="headerlink" href="#using-dbscan" title="Permanent link">&para;</a></h2>
 <p>The DBSCAN function is provided at <code>org.apache.sedona.stats.clustering.DBSCAN.dbscan</code> in scala/java and <code>sedona.stats.clustering.dbscan.dbscan</code> in python.</p>
 <p>The function annotates a dataframe with a cluster label for each data record using the DBSCAN algorithm.
@@ -6184,7 +6217,7 @@ function is:</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 00:11:40 UTC">December 11, 2026 00:11:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 04:09:08 UTC">December 11, 2026 04:09:08</span>
   </span>
 
     

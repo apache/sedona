@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.weighting &mdash; Apache Sedona Python Documentation</title>
@@ -236,6 +235,39 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span><span class="p">,</span> <span class="n">SparkSession</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.stats._connect</span><span class="w"> </span><span class="kn">import</span> <span class="n">call_stats</span><span class="p">,</span> <span class="n">is_connect</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_distance_band_on_connect</span><span class="p">(</span>
+    <span class="n">dataframe</span><span class="p">:</span> <span class="n">DataFrame</span><span class="p">,</span>
+    <span class="n">threshold</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">binary</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">alpha</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">include_zero_distance_neighbors</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">include_self</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">self_weight</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">geometry</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+    <span class="n">use_spheroid</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">saved_attributes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">List</span><span class="p">[</span><span class="nb">str</span><span class="p">]],</span>
+    <span class="n">result_name</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="n">DataFrame</span><span class="p">:</span>
+    <span class="k">return</span> <span class="n">call_stats</span><span class="p">(</span>
+        <span class="n">dataframe</span><span class="p">,</span>
+        <span class="s2">"distance_band"</span><span class="p">,</span>
+        <span class="p">{</span>
+            <span class="s2">"threshold"</span><span class="p">:</span> <span class="n">threshold</span><span class="p">,</span>
+            <span class="s2">"binary"</span><span class="p">:</span> <span class="n">binary</span><span class="p">,</span>
+            <span class="s2">"alpha"</span><span class="p">:</span> <span class="n">alpha</span><span class="p">,</span>
+            <span class="s2">"includeZeroDistanceNeighbors"</span><span class="p">:</span> <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
+            <span class="s2">"includeSelf"</span><span class="p">:</span> <span class="n">include_self</span><span class="p">,</span>
+            <span class="s2">"selfWeight"</span><span class="p">:</span> <span class="n">self_weight</span><span class="p">,</span>
+            <span class="s2">"geometry"</span><span class="p">:</span> <span class="n">geometry</span><span class="p">,</span>
+            <span class="s2">"useSpheroid"</span><span class="p">:</span> <span class="n">use_spheroid</span><span class="p">,</span>
+            <span class="s2">"savedAttributes"</span><span class="p">:</span> <span class="n">saved_attributes</span><span class="p">,</span>
+            <span class="s2">"resultName"</span><span class="p">:</span> <span class="n">result_name</span><span class="p">,</span>
+        <span class="p">},</span>
+    <span class="p">)</span>
+
 
 <div class="viewcode-block" id="add_distance_band_column"><a class="viewcode-back" href="../../../../sedona.spark.stats.html#sedona.spark.stats.weighting.add_distance_band_column">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">add_distance_band_column</span><span class="p">(</span>
     <span class="n">dataframe</span><span class="p">:</span> <span class="n">DataFrame</span><span class="p">,</span>
@@ -275,6 +307,21 @@
 <span class="sd">        The input DataFrame with a weight column added containing neighbors and their weights added to each row.</span>
 
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">dataframe</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_distance_band_on_connect</span><span class="p">(</span>
+            <span class="n">dataframe</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="n">threshold</span><span class="p">),</span>
+            <span class="n">binary</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="n">alpha</span><span class="p">),</span>
+            <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
+            <span class="n">include_self</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="n">self_weight</span><span class="p">),</span>
+            <span class="n">geometry</span><span class="p">,</span>
+            <span class="n">use_spheroid</span><span class="p">,</span>
+            <span class="n">saved_attributes</span><span class="p">,</span>
+            <span class="n">result_name</span><span class="p">,</span>
+        <span class="p">)</span>
+
     <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
     <span class="k">return</span> <span class="n">DataFrame</span><span class="p">(</span>
         <span class="n">sedona</span><span class="o">.</span><span class="n">_jvm</span><span class="o">.</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">sedona</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">Weighting</span><span class="o">.</span><span class="n">addDistanceBandColumnPython</span><span class="p">(</span>
@@ -326,6 +373,21 @@
 <span class="sd">        row.</span>
 
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">dataframe</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_distance_band_on_connect</span><span class="p">(</span>
+            <span class="n">dataframe</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="n">threshold</span><span class="p">),</span>
+            <span class="kc">True</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="o">-</span><span class="mf">1.0</span><span class="p">),</span>
+            <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
+            <span class="n">include_self</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="mf">1.0</span><span class="p">),</span>
+            <span class="n">geometry</span><span class="p">,</span>
+            <span class="n">use_spheroid</span><span class="p">,</span>
+            <span class="n">saved_attributes</span><span class="p">,</span>
+            <span class="n">result_name</span><span class="p">,</span>
+        <span class="p">)</span>
+
     <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
 
     <span class="k">return</span> <span class="n">DataFrame</span><span class="p">(</span>
@@ -384,6 +446,21 @@
 <span class="sd">        each row.</span>
 
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">dataframe</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">_distance_band_on_connect</span><span class="p">(</span>
+            <span class="n">dataframe</span><span class="p">,</span>
+            <span class="nb">float</span><span class="p">(</span><span class="n">threshold</span><span class="p">),</span>
+            <span class="kc">False</span><span class="p">,</span>
+            <span class="n">alpha</span><span class="p">,</span>
+            <span class="n">include_zero_distance_neighbors</span><span class="p">,</span>
+            <span class="n">include_self</span><span class="p">,</span>
+            <span class="n">self_weight</span><span class="p">,</span>
+            <span class="n">geometry</span><span class="p">,</span>
+            <span class="n">use_spheroid</span><span class="p">,</span>
+            <span class="n">saved_attributes</span><span class="p">,</span>
+            <span class="n">result_name</span><span class="p">,</span>
+        <span class="p">)</span>
+
     <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
 
     <span class="k">return</span> <span class="n">DataFrame</span><span class="p">(</span>

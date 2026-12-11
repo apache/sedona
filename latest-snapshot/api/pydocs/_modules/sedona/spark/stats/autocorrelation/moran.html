@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.autocorrelation.moran &mdash; Apache Sedona Python Documentation</title>
@@ -234,6 +233,8 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql</span><span class="w"> </span><span class="kn">import</span> <span class="n">SparkSession</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.stats._connect</span><span class="w"> </span><span class="kn">import</span> <span class="n">call_stats</span><span class="p">,</span> <span class="n">is_connect</span>
+
 
 <div class="viewcode-block" id="MoranResult"><a class="viewcode-back" href="../../../../../sedona.spark.stats.autocorrelation.html#sedona.spark.stats.autocorrelation.moran.MoranResult">[docs]</a><span class="nd">@dataclass</span>
 <span class="k">class</span><span class="w"> </span><span class="nc">MoranResult</span><span class="p">:</span>
@@ -279,6 +280,18 @@
 <span class="sd">        Returns:</span>
 <span class="sd">            A MoranResult with Moran's I and its z-score and p-value under the normality assumption.</span>
 <span class="sd">        """</span>
+        <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">df</span><span class="p">):</span>
+            <span class="n">row</span> <span class="o">=</span> <span class="n">call_stats</span><span class="p">(</span>
+                <span class="n">df</span><span class="p">,</span>
+                <span class="s2">"moran"</span><span class="p">,</span>
+                <span class="p">{</span>
+                    <span class="s2">"twoTailed"</span><span class="p">:</span> <span class="n">two_tailed</span><span class="p">,</span>
+                    <span class="s2">"idColumn"</span><span class="p">:</span> <span class="n">id_column</span><span class="p">,</span>
+                    <span class="s2">"valueColumn"</span><span class="p">:</span> <span class="n">value_column</span><span class="p">,</span>
+                <span class="p">},</span>
+            <span class="p">)</span><span class="o">.</span><span class="n">first</span><span class="p">()</span>
+            <span class="k">return</span> <span class="n">MoranResult</span><span class="p">(</span><span class="n">i</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"i"</span><span class="p">],</span> <span class="n">p_norm</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"p_norm"</span><span class="p">],</span> <span class="n">z_norm</span><span class="o">=</span><span class="n">row</span><span class="p">[</span><span class="s2">"z_norm"</span><span class="p">])</span>
+
         <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
 
         <span class="n">_jvm</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">_jvm</span>

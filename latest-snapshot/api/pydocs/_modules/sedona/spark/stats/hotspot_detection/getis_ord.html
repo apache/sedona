@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.hotspot_detection.getis_ord &mdash; Apache Sedona Python Documentation</title>
@@ -238,6 +237,8 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span><span class="p">,</span> <span class="n">SparkSession</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.stats._connect</span><span class="w"> </span><span class="kn">import</span> <span class="n">call_stats</span><span class="p">,</span> <span class="n">is_connect</span>
+
 <span class="c1"># todo change weights and x type to string</span>
 
 
@@ -273,6 +274,19 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        A dataframe with the original columns plus the columns G, EG, VG, Z, P.</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">dataframe</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">call_stats</span><span class="p">(</span>
+            <span class="n">dataframe</span><span class="p">,</span>
+            <span class="s2">"g_local"</span><span class="p">,</span>
+            <span class="p">{</span>
+                <span class="s2">"x"</span><span class="p">:</span> <span class="n">x</span><span class="p">,</span>
+                <span class="s2">"weights"</span><span class="p">:</span> <span class="n">weights</span><span class="p">,</span>
+                <span class="s2">"permutations"</span><span class="p">:</span> <span class="n">permutations</span><span class="p">,</span>
+                <span class="s2">"star"</span><span class="p">:</span> <span class="n">star</span><span class="p">,</span>
+                <span class="s2">"islandWeight"</span><span class="p">:</span> <span class="n">island_weight</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">)</span>
+
     <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
 
     <span class="n">result_df</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">_jvm</span><span class="o">.</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">sedona</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">hotspotDetection</span><span class="o">.</span><span class="n">GetisOrd</span><span class="o">.</span><span class="n">gLocal</span><span class="p">(</span>

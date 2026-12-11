@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.stats.clustering.dbscan &mdash; Apache Sedona Python Documentation</title>
@@ -240,6 +239,8 @@
 
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql</span><span class="w"> </span><span class="kn">import</span> <span class="n">DataFrame</span><span class="p">,</span> <span class="n">SparkSession</span>
 
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.stats._connect</span><span class="w"> </span><span class="kn">import</span> <span class="n">call_stats</span><span class="p">,</span> <span class="n">is_connect</span>
+
 <span class="n">ID_COLUMN_NAME</span> <span class="o">=</span> <span class="s2">"__id"</span>
 
 
@@ -273,6 +274,21 @@
 <span class="sd">    Returns:</span>
 <span class="sd">        A PySpark DataFrame containing the cluster label for each row</span>
 <span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">is_connect</span><span class="p">(</span><span class="n">dataframe</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">call_stats</span><span class="p">(</span>
+            <span class="n">dataframe</span><span class="p">,</span>
+            <span class="s2">"dbscan"</span><span class="p">,</span>
+            <span class="p">{</span>
+                <span class="s2">"epsilon"</span><span class="p">:</span> <span class="nb">float</span><span class="p">(</span><span class="n">epsilon</span><span class="p">),</span>
+                <span class="s2">"minPts"</span><span class="p">:</span> <span class="n">min_pts</span><span class="p">,</span>
+                <span class="s2">"geometry"</span><span class="p">:</span> <span class="n">geometry</span><span class="p">,</span>
+                <span class="s2">"includeOutliers"</span><span class="p">:</span> <span class="n">include_outliers</span><span class="p">,</span>
+                <span class="s2">"useSpheroid"</span><span class="p">:</span> <span class="n">use_spheroid</span><span class="p">,</span>
+                <span class="s2">"isCoreColumnName"</span><span class="p">:</span> <span class="n">is_core_column_name</span><span class="p">,</span>
+                <span class="s2">"clusterColumnName"</span><span class="p">:</span> <span class="n">cluster_column_name</span><span class="p">,</span>
+            <span class="p">},</span>
+        <span class="p">)</span>
+
     <span class="n">sedona</span> <span class="o">=</span> <span class="n">SparkSession</span><span class="o">.</span><span class="n">getActiveSession</span><span class="p">()</span>
 
     <span class="n">result_df</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">_jvm</span><span class="o">.</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">sedona</span><span class="o">.</span><span class="n">stats</span><span class="o">.</span><span class="n">clustering</span><span class="o">.</span><span class="n">DBSCAN</span><span class="o">.</span><span class="n">dbscan</span><span class="p">(</span>
