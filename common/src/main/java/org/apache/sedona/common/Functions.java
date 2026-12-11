@@ -1913,11 +1913,18 @@ public class Functions {
     return GeomUtils.addMeasure(geom, measure_start, measure_end);
   }
 
-  public static double maxDistance(Geometry geom1, Geometry geom2) {
-    return longestLine(geom1, geom2).getLength();
+  public static Double maxDistance(Geometry geom1, Geometry geom2) {
+    Geometry longestLine = longestLine(geom1, geom2);
+    if (longestLine == null) {
+      return null;
+    }
+    return longestLine.getLength();
   }
 
   public static Geometry longestLine(Geometry geom1, Geometry geom2) {
+    if (geom1.isEmpty() || geom2.isEmpty()) {
+      return null;
+    }
     double maxLength = -Double.MAX_VALUE;
     Coordinate longestStart = null;
     Coordinate longestEnd = null;

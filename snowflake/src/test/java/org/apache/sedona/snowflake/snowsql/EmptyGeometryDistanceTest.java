@@ -57,4 +57,27 @@ public class EmptyGeometryDistanceTest {
         UDFsV2.ST_HausdorffDistance(lineJson, GeometrySerde.serGeoJson(other)),
         1e-12);
   }
+
+  @Test
+  public void maxDistanceAndLongestLineWithAnEmptyGeometryAreNull() throws ParseException {
+    Geometry point = Constructors.geomFromWKT("POINT (0 0)", 0);
+    Geometry other = Constructors.geomFromWKT("POINT (3 4)", 0);
+    Geometry empty = Constructors.geomFromWKT("POLYGON EMPTY", 0);
+
+    byte[] pointWkb = GeometrySerde.serialize(point);
+    byte[] emptyWkb = GeometrySerde.serialize(empty);
+    assertNull(UDFs.ST_MaxDistance(pointWkb, emptyWkb));
+    assertNull(UDFs.ST_MaxDistance(emptyWkb, pointWkb));
+    assertNull(UDFs.ST_LongestLine(pointWkb, emptyWkb));
+    assertNull(UDFs.ST_LongestLine(emptyWkb, pointWkb));
+    assertEquals(5.0, UDFs.ST_MaxDistance(pointWkb, GeometrySerde.serialize(other)), 1e-12);
+
+    String pointJson = GeometrySerde.serGeoJson(point);
+    String emptyJson = GeometrySerde.serGeoJson(empty);
+    assertNull(UDFsV2.ST_MaxDistance(pointJson, emptyJson));
+    assertNull(UDFsV2.ST_MaxDistance(emptyJson, pointJson));
+    assertNull(UDFsV2.ST_LongestLine(pointJson, emptyJson));
+    assertNull(UDFsV2.ST_LongestLine(emptyJson, pointJson));
+    assertEquals(5.0, UDFsV2.ST_MaxDistance(pointJson, GeometrySerde.serGeoJson(other)), 1e-12);
+  }
 }
