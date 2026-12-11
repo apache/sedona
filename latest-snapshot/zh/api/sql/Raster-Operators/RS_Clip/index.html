@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5650,6 +5649,8 @@
 <ul>
 <li>Since <code>v1.5.1</code>, if the coordinate reference system (CRS) of the input <code>geom</code> geometry differs from that of the <code>raster</code>, then <code>geom</code> will be transformed to match the CRS of the <code>raster</code>. If the <code>raster</code> or <code>geom</code> doesn't have a CRS then it will default to <code>4326/WGS84</code>.</li>
 <li>Since <code>v1.7.0</code>, <code>RS_Clip</code> function will return <code>null</code> if the <code>raster</code> and <code>geometry</code> geometry do not intersect. If you want to throw an exception in this case, you can set the <code>lenient</code> parameter to <code>false</code>.</li>
+<li>Since <code>v2.0.0</code>, whether the two intersect is decided on <code>geom</code> as it is in the CRS of the <code>raster</code>: its vertices there, with straight sides between them, which is the geometry that selects pixels. So a tile of a raster is clipped where the raster is. If the CRS of the <code>raster</code> has no coordinates for a vertex of <code>geom</code>, such as a place in another continent for a UTM zone, the point, line or polygon of <code>geom</code> with that vertex is first cut to the area where that CRS has coordinates: for a UTM zone, 11 to 14 degrees of longitude either side of its central meridian. A point outside that area is left out. A side that leaves the area keeps the path it has in the CRS of <code>geom</code> up to the edge of the area, within a sixteenth of a pixel of the <code>raster</code>. A line is cut side by side, in its order, and a polygon in longitude and latitude, about 30 m inside the edge of the area, so that each side of what is left stays where that CRS has coordinates. A polygon in a projected CRS is moved into longitude and latitude to be cut, with straight sides between its vertices there; if two of its rings, or two sides of one, cross there, <code>RS_Clip</code> throws an error that names the two CRSs, in lenient mode as well. More vertices along its long sides, such as from <code>ST_Segmentize</code>, keep them apart. The other points, lines and polygons of <code>geom</code> keep their vertices.</li>
+<li><code>RS_Intersects</code> does not compare the two in this way. <code>RS_Intersects(raster, geom)</code> can be false for a tile that <code>RS_Clip</code> selects pixels of: a straight side of <code>geom</code> in the CRS of the <code>raster</code> can cross the tile where the side itself passes beside it. A join <code>ON RS_Intersects(raster, geom)</code> before <code>RS_Clip</code> leaves such a tile out.</li>
 </ul>
 </div>
 <p><img alt="RS_Clip" src="../../../../../image/RS_Clip/RS_Clip.svg" title="RS_Clip" /></p>
@@ -5700,7 +5701,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 1, 2026 06:31:36 UTC">December 1, 2026 06:31:36</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 02:47:50 UTC">December 11, 2026 02:47:50</span>
   </span>
 
     
