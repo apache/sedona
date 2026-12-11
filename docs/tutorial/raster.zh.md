@@ -581,14 +581,14 @@ SELECT RS_AsRaster(
 ```sql
 -- 范围查询：保留与 AOI 相交的 tile
 SELECT rast FROM rasterDf
-WHERE RS_Intersects(rast, ST_GeomFromWKT('POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))'))
+WHERE RS_Intersects(rast, ST_GeomFromWKT('POLYGON((0 0, 0 10, 10 10, 10 0, 0 0))', 4326))
 
 -- 空间连接：把每个 tile 与覆盖到它的矢量要素配对
 SELECT r.rast, g.geom
 FROM rasterDf r JOIN geomDf g ON RS_Intersects(r.rast, g.geom)
 ```
 
-[`RS_Intersects`](../api/sql/Raster-Predicates/RS_Intersects.md) 与其他 [栅格谓词](../api/sql/Raster-Functions.md#raster-predicates) 都基于栅格的空间外包做判断。
+[`RS_Intersects`](../api/sql/Raster-Predicates/RS_Intersects.md) 与其他 [栅格谓词](../api/sql/Raster-Functions.md#raster-predicates) 都基于栅格的空间外包做判断。几何需要有 SRID 才能与带有 CRS 的栅格比较：没有 SRID 的几何不会被当作 WGS84，谓词会报错。
 
 ### 分区统计
 

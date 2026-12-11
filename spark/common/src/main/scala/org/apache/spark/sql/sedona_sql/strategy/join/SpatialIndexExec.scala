@@ -47,6 +47,15 @@ case class SpatialIndexExec(
 
   override def output: Seq[Attribute] = child.output
 
+  @transient private lazy val crsSoFar = new TraitJoinQueryBase.CRSOfAColumnSoFar(sparkContext)
+
+  /**
+   * What the values of this input say of their CRS, for a join on a raster predicate. It is known
+   * once the index is built: the values are counted while they are put into it. The join checks
+   * it, see BroadcastIndexJoinExec.
+   */
+  def crsOfItsValues: TraitJoinQueryBase.CRSOfAColumn = crsSoFar.value
+
   override protected def doExecute(): RDD[InternalRow] = {
     throw new UnsupportedOperationException(
       "SpatialIndex does not support the execute() code path.")
@@ -55,6 +64,8 @@ case class SpatialIndexExec(
   override protected[sql] def doExecuteBroadcast[T](): Broadcast[T] = {
     val boundShape = BindReferences.bindReference(shape, child.output)
     val resultRaw = child.execute().asInstanceOf[RDD[UnsafeRow]].coalesce(1)
+    val counted = crsSoFar
+    val seen: Boolean => Unit = hasACRS => counted.add(hasACRS)
     val spatialRDD = distance match {
       case Some(distanceExpression) if geographyShape =>
         toExpandedGeographyEnvelopeRDD(
@@ -65,7 +76,8 @@ case class SpatialIndexExec(
         toExpandedWGS84EnvelopeRDD(
           resultRaw,
           boundShape,
-          BindReferences.bindReference(distanceExpression, child.output))
+          BindReferences.bindReference(distanceExpression, child.output),
+          seen)
       case Some(distanceExpression) =>
         toExpandedEnvelopeRDD(
           resultRaw,
@@ -74,7 +86,7 @@ case class SpatialIndexExec(
           isGeography)
       case None =>
         if (isRasterPredicate) {
-          toWGS84EnvelopeRDD(resultRaw, boundShape)
+          toWGS84EnvelopeRDD(resultRaw, boundShape, seen)
         } else if (geographyShape) {
           toGeographySpatialRDD(resultRaw, boundShape)
         } else {

@@ -262,6 +262,8 @@ BroadcastIndexJoin pointshape#52: geometry, BuildRight, BuildLeft, true, 2.0 ST_
 
 空间连接的优化同样适用于栅格谓词，例如 `RS_Intersects`、`RS_Contains` 与 `RS_Within`。
 
+自 `v2.0.0` 起，基于栅格谓词的连接会在连接之前检查两列的坐标参考系（CRS）。两列中的每个栅格和几何要么都有 CRS，要么都没有：没有 CRS 的值不会被当作 WGS84，因此不会与有 CRS 的值进行比较。否则，无论哪些行对本应匹配，连接都会报错。基于 `RS_DWithin` 的连接要求每个值都有 CRS。当 `RS_CRS(raster)` 返回 `'0'` 时栅格没有 CRS，当几何的 SRID 为 0 时几何没有 CRS。为了做这项检查，分区连接会多读取一次两侧输入，广播连接则在读取另一侧输入的各行时进行检查。
+
 SQL 示例：
 
 ```sql

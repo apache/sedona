@@ -21,9 +21,11 @@ package org.apache.spark.sql.sedona_sql.strategy.join
 import org.apache.sedona.common.Constructors
 import org.apache.sedona.common.geography.{Constructors => GeographyConstructors}
 import org.apache.sedona.common.S2Geography.{Geography, WKBGeography, WKBWriter => GeographyWKBWriter}
+import org.apache.sedona.common.utils.RasterUtils
 import org.apache.sedona.core.spatialRDD.SpatialRDD
 import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.sql.utils.{GeometrySerializer, RasterSerializer}
+import org.apache.spark.SparkContext
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{Expression, UnsafeRow}
@@ -44,10 +46,33 @@ trait TraitJoinQueryBase {
       rightShapeExpr: Expression): (SpatialRDD[Geometry], SpatialRDD[Geometry]) = {
     if (leftShapeExpr.dataType.isInstanceOf[RasterUDT] || rightShapeExpr.dataType
         .isInstanceOf[RasterUDT]) {
+      checkCRSOfTheColumns(
+        leftRdd,
+        leftShapeExpr,
+        rightRdd,
+        rightShapeExpr,
+        everyValueNeedsACRS = false)
       (toWGS84EnvelopeRDD(leftRdd, leftShapeExpr), toWGS84EnvelopeRDD(rightRdd, rightShapeExpr))
     } else {
       (toSpatialRDD(leftRdd, leftShapeExpr), toSpatialRDD(rightRdd, rightShapeExpr))
     }
+  }
+
+  /**
+   * Fails a join on a raster predicate whose two columns cannot be compared, see
+   * [[TraitJoinQueryBase.checkCRSOfTheColumns]]. It takes one pass over each input before any row
+   * is shuffled, so that both columns are known whichever pairs the index would keep.
+   */
+  protected def checkCRSOfTheColumns(
+      leftRdd: RDD[UnsafeRow],
+      leftShapeExpr: Expression,
+      rightRdd: RDD[UnsafeRow],
+      rightShapeExpr: Expression,
+      everyValueNeedsACRS: Boolean): Unit = {
+    TraitJoinQueryBase.checkCRSOfTheColumns(
+      TraitJoinQueryBase.crsOfTheValues(leftRdd, leftShapeExpr),
+      TraitJoinQueryBase.crsOfTheValues(rightRdd, rightShapeExpr),
+      everyValueNeedsACRS)
   }
 
   def toSpatialRDD(rdd: RDD[UnsafeRow], shapeExpression: Expression): SpatialRDD[Geometry] = {
@@ -95,22 +120,29 @@ trait TraitJoinQueryBase {
 
   def toWGS84EnvelopeRDD(
       rdd: RDD[UnsafeRow],
-      shapeExpression: Expression): SpatialRDD[Geometry] = {
+      shapeExpression: Expression,
+      seen: Boolean => Unit = TraitJoinQueryBase.unseen): SpatialRDD[Geometry] = {
     // This RDD is for performing raster-geometry or raster-raster join, where we need to perform implicit CRS
     // transformation for both sides. We use expanded WGS84 envelope as the joined geometries and perform a
-    // coarse-grained spatial join.
+    // coarse-grained spatial join. `seen` is told of each value whether it has a CRS.
     val spatialRdd = new SpatialRDD[Geometry]
     val wgs84EnvelopeRdd = if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
       rdd.map { row =>
         val raster =
           RasterSerializer.deserialize(shapeExpression.eval(row).asInstanceOf[Array[Byte]])
+        seen(RasterUtils.hasCRS(raster.getCoordinateReferenceSystem))
         val shape = JoinedGeometryRaster.rasterToWGS84Envelope(raster)
         shape.setUserData(row.copy)
         shape
       }
     } else {
       rdd.map { row =>
-        val geometry = TraitJoinQueryBase.shapeToGeometryOrEmpty(shapeExpression, row)
+        val value = TraitJoinQueryBase.shapeToGeometry(shapeExpression, row)
+        if (value != null) {
+          seen(value.getSRID > 0)
+        }
+        val geometry =
+          if (value == null) new GeometryFactory().createGeometryCollection() else value
         val shape = JoinedGeometryRaster.geometryToWGS84Envelope(geometry)
         shape.setUserData(row.copy)
         shape
@@ -157,10 +189,11 @@ trait TraitJoinQueryBase {
   def toExpandedWGS84EnvelopeRDD(
       rdd: RDD[UnsafeRow],
       shapeExpression: Expression,
-      boundRadius: Expression): SpatialRDD[Geometry] = {
+      boundRadius: Expression,
+      seen: Boolean => Unit = TraitJoinQueryBase.unseen): SpatialRDD[Geometry] = {
     val spatialRdd = new SpatialRDD[Geometry]
     val expandedRdd = rdd.map { row =>
-      val envelope = TraitJoinQueryBase.shapeToWGS84Envelope(shapeExpression, row)
+      val envelope = TraitJoinQueryBase.shapeToWGS84Envelope(shapeExpression, row, seen)
       val baseShape =
         if (envelope == null) new GeometryFactory().createGeometryCollection() else envelope
       val distance = boundRadius.eval(row).asInstanceOf[Double]
@@ -352,16 +385,128 @@ object TraitJoinQueryBase {
     }
   }
 
-  /** The raster payload format is unchanged; geometry inputs use their typed boundary. */
-  def shapeToWGS84Envelope(shapeExpression: Expression, row: InternalRow): Geometry = {
+  /**
+   * The raster payload format is unchanged; geometry inputs use their typed boundary. `seen` is
+   * told of a value that is not null whether it has a CRS.
+   */
+  def shapeToWGS84Envelope(
+      shapeExpression: Expression,
+      row: InternalRow,
+      seen: Boolean => Unit = unseen): Geometry = {
     if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
       val bytes = shapeExpression.eval(row).asInstanceOf[Array[Byte]]
       if (bytes == null) null
-      else JoinedGeometryRaster.rasterToWGS84Envelope(RasterSerializer.deserialize(bytes))
+      else {
+        val raster = RasterSerializer.deserialize(bytes)
+        seen(RasterUtils.hasCRS(raster.getCoordinateReferenceSystem))
+        JoinedGeometryRaster.rasterToWGS84Envelope(raster)
+      }
     } else {
       val geometry = shapeToGeometry(shapeExpression, row)
-      if (geometry == null) null else JoinedGeometryRaster.geometryToWGS84Envelope(geometry)
+      if (geometry == null) null
+      else {
+        seen(geometry.getSRID > 0)
+        JoinedGeometryRaster.geometryToWGS84Envelope(geometry)
+      }
     }
+  }
+
+  /** For a caller that does not ask whether the values have a CRS. */
+  val unseen: Boolean => Unit = _ => ()
+
+  /**
+   * What the values of one input of a join on a raster predicate say of their CRS. A raster has a
+   * CRS as [[RasterUtils.hasCRS]] says, and a geometry has one when it has an SRID. Nulls say
+   * nothing.
+   */
+  case class CRSOfAColumn(withACRS: Boolean, withoutACRS: Boolean) {
+    override def toString: String = (withACRS, withoutACRS) match {
+      case (true, true) => "values with a CRS and values without one"
+      case (true, false) => "values with a CRS"
+      case (false, true) => "values without a CRS"
+      case _ => "no values"
+    }
+  }
+
+  /** [[CRSOfAColumn]] of one value. */
+  def crsOfOneValue(hasACRS: Boolean): CRSOfAColumn = CRSOfAColumn(hasACRS, !hasACRS)
+
+  /**
+   * The rule of a join on a raster predicate for its two columns: every value has a CRS, or none
+   * has. A value without a CRS is not read as WGS84, so it is not compared with a value that has
+   * one, and the join fails for the two columns, whichever of their pairs would have matched: the
+   * index would keep some pairs of the two kinds and drop others by coordinates that do not
+   * belong together. RS_DWithin measures in meters on the globe and needs a CRS on every value.
+   *
+   * @throws IllegalArgumentException
+   *   if the two inputs cannot be joined
+   */
+  def checkCRSOfTheColumns(
+      one: CRSOfAColumn,
+      other: CRSOfAColumn,
+      everyValueNeedsACRS: Boolean): Unit = {
+    val someWithACRS = one.withACRS || other.withACRS
+    val someWithoutACRS = one.withoutACRS || other.withoutACRS
+    if (everyValueNeedsACRS && someWithoutACRS) {
+      throw new IllegalArgumentException(
+        "A join on RS_DWithin needs a CRS on every value, because RS_DWithin measures in " +
+          s"meters on the globe. One input has $one and the other has $other. Set the missing " +
+          "CRS with RS_SetSRID, RS_SetCRS or ST_SetSRID. For a distance in the units of the " +
+          "coordinates, join on ST_DWithin(RS_ConvexHull(raster), geom, distance).")
+    }
+    if (someWithACRS && someWithoutACRS) {
+      throw new IllegalArgumentException(
+        "A join on a raster predicate compares values that all have a CRS, or values that all " +
+          s"have none. One input has $one and the other has $other. Set the missing CRS with " +
+          "RS_SetSRID, RS_SetCRS or ST_SetSRID. To compare the coordinates as they are, remove " +
+          "every CRS with RS_SetCRS(raster, '0') and ST_SetSRID(geom, 0).")
+    }
+  }
+
+  /** Whether the raster or the geometry of a row has a CRS, and None for a null. */
+  def hasCRS(shapeExpression: Expression, row: InternalRow): Option[Boolean] = {
+    if (shapeExpression.dataType.isInstanceOf[RasterUDT]) {
+      val bytes = shapeExpression.eval(row).asInstanceOf[Array[Byte]]
+      if (bytes == null) None
+      else {
+        Some(RasterUtils.hasCRS(RasterSerializer.deserialize(bytes).getCoordinateReferenceSystem))
+      }
+    } else {
+      Option(shapeToGeometry(shapeExpression, row)).map(_.getSRID > 0)
+    }
+  }
+
+  /** [[CRSOfAColumn]] of an input, in one pass over it. */
+  def crsOfTheValues(rdd: RDD[UnsafeRow], shapeExpression: Expression): CRSOfAColumn = {
+    val (withACRS, withoutACRS) = rdd
+      .mapPartitions { rows =>
+        var some = false
+        var none = false
+        rows.foreach { row =>
+          hasCRS(shapeExpression, row).foreach { has =>
+            if (has) some = true else none = true
+          }
+        }
+        Iterator((some, none))
+      }
+      .fold((false, false)) { case ((some, none), (moreSome, moreNone)) =>
+        (some || moreSome, none || moreNone)
+      }
+    CRSOfAColumn(withACRS, withoutACRS)
+  }
+
+  /**
+   * [[CRSOfAColumn]] of an input that is gone through once anyway, such as the one a broadcast
+   * join builds its index from: `add` is told of each value, and `value` is read on the driver
+   * once the input has been gone through.
+   */
+  class CRSOfAColumnSoFar(sparkContext: SparkContext) extends Serializable {
+    private val withACRS = sparkContext.longAccumulator
+    private val withoutACRS = sparkContext.longAccumulator
+
+    def add(hasACRS: Boolean): Unit = if (hasACRS) withACRS.add(1) else withoutACRS.add(1)
+
+    def value: CRSOfAColumn = CRSOfAColumn(withACRS.sum > 0, withoutACRS.sum > 0)
   }
 
   /**

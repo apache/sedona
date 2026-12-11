@@ -42,9 +42,7 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     // Crossing the anti-meridian
     makeRaster(428, 419, 306210, 7840890, 600, 32601),
     // Covering the north pole
-    makeRaster(256, 256, -345000.000, 345000.000, 2000, 3996),
-    // Raster without CRS
-    makeRaster(100, 100, 0, 10, 0.1, 0)).zipWithIndex
+    makeRaster(256, 256, -345000.000, 345000.000, 2000, 3996)).zipWithIndex
 
   private val geometries: Seq[(Geometry, Int)] = Seq(
     // Containing the raster in Japan
@@ -85,7 +83,7 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
     // Within the raster in Europe. EPSG:3035 is in northing/easting axis order.
     makeGeometry("POINT (5484765 4366950)", 3035),
     // The same point in WGS84 lon/lat order
-    makeGeometry("POINT (31.69291306160833 60.778101471493095)", 0),
+    makeGeometry("POINT (31.69291306160833 60.778101471493095)", 4326),
 
     // Intersects with the raster crossing the anti-meridian
     makeGeometry(
@@ -112,15 +110,6 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         |-179.79160719945980418 72.40167640805925942))
         |""".stripMargin,
       4326),
-    // Geometry with SRID = 0 is treated as in WGS84
-    makeGeometry(
-      """Polygon ((-179.79160719945980418 72.40167640805925942,
-        |-179.88457658759955393 67.24187536630319073,
-        |-177.60682657817568497 67.35808710147787792,
-        |-179.79160719945980418 72.40167640805925942))
-        |""".stripMargin,
-      0),
-
     // Contains the raster crossing the anti-meridian
     makeGeometry(
       """Polygon ((228229.14750097354408354 7980499.11379990447312593,
@@ -159,10 +148,7 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         |13762089.41573194414377213 27976050.18547679483890533,
         |19796746.96174897253513336 24857013.7010185532271862,
         |14135017.69104760140180588 21873587.49849328026175499))""".stripMargin,
-      3857),
-
-    // Within the raster with no CRS
-    makeGeometry("""Point (5 5)""", 0)).zipWithIndex
+      3857)).zipWithIndex
 
   override def beforeAll(): Unit = {
     super.beforeAll()
@@ -243,6 +229,126 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       val result = sparkSession.sql(
         "SELECT /*+ BROADCAST(df3) */ df1.id, df3.id FROM df1 JOIN df3 ON RS_Intersects(df1.rast, df3.rast)")
       verifyResult(expected, result)
+    }
+  }
+
+  describe("values without a CRS") {
+    import sparkSession.implicits._
+
+    // Rasters and geometries without a CRS, in coordinates that are no longitudes and latitudes
+    val plainRasters = Seq(
+      (makeRaster(100, 100, 1000, 2000, 10, 0), 0),
+      (makeRaster(100, 100, 5000, 6000, 10, 0), 1))
+    val plainGeometries = Seq(
+      (makeGeometry("POINT (1500 1500)", 0), 0),
+      (makeGeometry("POLYGON ((1400 1400, 1600 1400, 1600 1600, 1400 1600, 1400 1400))", 0), 1),
+      (makeGeometry("LINESTRING (900 1500, 2100 1500)", 0), 2),
+      (makeGeometry("POINT (5500 5500)", 0), 3),
+      (makeGeometry("POINT (9000 9000)", 0), 4))
+    // A raster and a point with a CRS, far from where any reading of the numbers above puts them
+    val rasterInUtm = (makeRaster(100, 100, 500000, 4060000, 600, 32610), 2)
+    val pointInWGS84 = (makeGeometry("POINT (-122.9 36.5)", 4326), 5)
+
+    def views(rasters: Seq[(GridCoverage2D, Int)], geometries: Seq[(Geometry, Int)]): Unit = {
+      rasters.toDF("rast", "id").createOrReplaceTempView("crs_rasters")
+      geometries.toDF("geom", "id").createOrReplaceTempView("crs_geometries")
+    }
+
+    def join(hint: String, condition: String): DataFrame = {
+      val df = sparkSession.sql(
+        s"SELECT $hint r.id, g.id FROM crs_rasters r JOIN crs_geometries g ON $condition")
+      assert(isUsingOptimizedSpatialJoin(df))
+      df
+    }
+
+    // The join itself refuses the two columns, whichever pairs would have matched: none of
+    // these values is near a value of the other kind.
+    def assertJoinFails(hint: String, condition: String): Unit = {
+      val error = intercept[Exception](join(hint, condition).collect())
+      val messages =
+        Iterator.iterate[Throwable](error)(_.getCause).takeWhile(_ != null).map(_.getMessage)
+      assert(messages.exists(m => m != null && m.contains("A join on")), error)
+    }
+
+    val plans = Seq(
+      ("left side as dominant side", Map(spatialJoinPartitionSideConfKey -> "left"), ""),
+      ("right side as dominant side", Map(spatialJoinPartitionSideConfKey -> "right"), ""),
+      ("broadcast rasters", Map.empty[String, String], "/*+ BROADCAST(r) */"),
+      ("broadcast geometries", Map.empty[String, String], "/*+ BROADCAST(g) */"))
+
+    for ((plan, conf, hint) <- plans) {
+      it(s"no value has a CRS: the coordinates are compared as they are, $plan") {
+        views(plainRasters, plainGeometries)
+        withConf(conf) {
+          val pairs = (df: DataFrame) =>
+            df.collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+          assert(
+            pairs(join(hint, "RS_Intersects(r.rast, g.geom)")) == Seq(
+              (0, 0),
+              (0, 1),
+              (0, 2),
+              (1, 3)))
+          assert(pairs(join(hint, "RS_Contains(r.rast, g.geom)")) == Seq((0, 0), (0, 1), (1, 3)))
+          assert(pairs(join(hint, "RS_Within(g.geom, r.rast)")) == Seq((0, 0), (0, 1), (1, 3)))
+        }
+      }
+
+      it(s"a raster with a CRS among rasters without one fails the join, $plan") {
+        views(plainRasters :+ rasterInUtm, plainGeometries)
+        withConf(conf) {
+          assertJoinFails(hint, "RS_Intersects(r.rast, g.geom)")
+        }
+      }
+
+      it(s"a geometry with an SRID among geometries without one fails the join, $plan") {
+        views(plainRasters, plainGeometries :+ pointInWGS84)
+        withConf(conf) {
+          assertJoinFails(hint, "RS_Contains(r.rast, g.geom)")
+        }
+      }
+
+      it(s"rasters with a CRS and geometries without an SRID fail the join, $plan") {
+        views(Seq(rasterInUtm), plainGeometries)
+        withConf(conf) {
+          assertJoinFails(hint, "RS_Intersects(g.geom, r.rast)")
+        }
+      }
+
+      it(s"rasters without a CRS and geometries with an SRID fail the join, $plan") {
+        views(plainRasters, Seq(pointInWGS84))
+        withConf(conf) {
+          assertJoinFails(hint, "RS_Within(g.geom, r.rast)")
+        }
+      }
+
+      it(s"RS_DWithin needs a CRS on every value, $plan") {
+        withConf(conf) {
+          views(plainRasters, plainGeometries)
+          assertJoinFails(hint, "RS_DWithin(r.rast, g.geom, 10)")
+          views(Seq(rasterInUtm), plainGeometries)
+          assertJoinFails(hint, "RS_DWithin(r.rast, g.geom, 10)")
+          views(plainRasters, Seq(pointInWGS84))
+          assertJoinFails(hint, "RS_DWithin(g.geom, r.rast, 10)")
+        }
+      }
+    }
+
+    it("two raster columns: all without a CRS are compared as they are, and a mix fails") {
+      plainRasters.toDF("rast", "id").createOrReplaceTempView("crs_rasters")
+      (plainRasters :+ ((makeRaster(10, 10, 1400, 1600, 10, 0), 3)))
+        .toDF("rast", "id")
+        .createOrReplaceTempView("crs_other_rasters")
+      val sql =
+        "SELECT a.id, b.id FROM crs_rasters a JOIN crs_other_rasters b ON RS_Intersects(a.rast, b.rast)"
+      val pairs =
+        sparkSession.sql(sql).collect().map(row => (row.getInt(0), row.getInt(1))).sorted.toSeq
+      assert(pairs == Seq((0, 0), (0, 3), (1, 1)))
+
+      (plainRasters :+ rasterInUtm)
+        .toDF("rast", "id")
+        .createOrReplaceTempView("crs_other_rasters")
+      val error = intercept[Exception](sparkSession.sql(sql).collect())
+      assert(error.getMessage.contains("A join on"), error)
     }
   }
 
@@ -767,8 +873,7 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
   describe("RS_DWithin distance join") {
     // Reuse the shared `rasters` / `geometries` set used by the RS_Intersects table above so the
-    // distance-join path is exercised against the same polar / antimeridian-crossing / no-CRS
-    // inputs. The world-envelope fallback in `TraitJoinQueryBase.expandRasterFilterEnvelope`
+    // distance-join path is exercised against the same polar / antimeridian-crossing inputs. The world-envelope fallback in `TraitJoinQueryBase.expandRasterFilterEnvelope`
     // guarantees the R-tree filter never excludes a pair that the per-row S2 predicate would
     // match for those footprints.
     val testDistance = 100000.0

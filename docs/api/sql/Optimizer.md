@@ -262,6 +262,8 @@ When one table involved a spatial join query is smaller than a threshold, Sedona
 
 The optimization for spatial join also works for raster predicates, such as `RS_Intersects`, `RS_Contains` and `RS_Within`.
 
+Since `v2.0.0`, a join on a raster predicate checks the CRSs of its two columns before it joins. Every raster and geometry of the two columns has a CRS, or none has: a value without a CRS is not taken to be in WGS84, so it is not compared with a value that has one. Otherwise the join raises an error, whichever pairs would have matched. A join on `RS_DWithin` needs a CRS on every value. A raster has no CRS when `RS_CRS(raster)` is `'0'`, and a geometry has none when its SRID is 0. For this check a partitioned join reads both inputs once more, and a broadcast join checks the rows of its other input as it reads them.
+
 SQL Example:
 
 ```sql

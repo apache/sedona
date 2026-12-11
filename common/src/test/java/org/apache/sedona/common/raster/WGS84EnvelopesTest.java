@@ -38,7 +38,9 @@ public class WGS84EnvelopesTest {
   private static final GeometryFactory FACTORY = new GeometryFactory();
 
   private static Geometry at(double longitude, double latitude) {
-    return FACTORY.createPoint(new Coordinate(longitude, latitude));
+    Geometry point = FACTORY.createPoint(new Coordinate(longitude, latitude));
+    point.setSRID(4326);
+    return point;
   }
 
   private static GridCoverage2D raster(

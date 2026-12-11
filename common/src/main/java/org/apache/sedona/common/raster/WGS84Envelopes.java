@@ -27,6 +27,7 @@ import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
+import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.crs.GeographicCRS;
@@ -34,7 +35,6 @@ import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.geometry.jts.JTS;
-import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.geotools.referencing.operation.LinearTransform;
 import org.locationtech.jts.algorithm.Orientation;
@@ -76,7 +76,7 @@ public final class WGS84Envelopes {
 
   /** The area of a raster given by its footprint in the raster's CRS. */
   static Geometry ofFootprint(Geometry footprint, CoordinateReferenceSystem crs) {
-    if (crs == null || crs instanceof DefaultEngineeringCRS) {
+    if (!RasterUtils.hasCRS(crs)) {
       return FACTORY.toGeometry(footprint.getEnvelopeInternal());
     }
     return ofOutline(footprint, crs);
