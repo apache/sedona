@@ -3067,6 +3067,66 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testEditingFunctionsLeaveTheColumnUnchanged() {
+    // After the join every call below gets the same Geometry object for g.geom.
+    Table table =
+        tableEnv.sqlQuery(
+            "SELECT ST_AsText(g.geom),"
+                + " ST_AsText(ST_Translate(g.geom, 10.0, 10.0)),"
+                + " ST_AsText(ST_Affine(g.geom, 2.0, 0.0, 0.0, 2.0, 0.0, 0.0)),"
+                + " ST_AsText(ST_FlipCoordinates(g.geom)),"
+                + " ST_AsText(ST_Normalize(g.geom)),"
+                + " ST_AsText(ST_ShiftLongitude(g.geom)),"
+                + " ST_AsText(ST_RotateX(g.geom, PI())),"
+                + " ST_AsText(ST_RotateY(g.geom, PI())),"
+                + " ST_AsText(ST_RemoveRepeatedPoints(g.geom)),"
+                + " ST_AsText(ST_Translate(g.geom, 1.0, 2.0, 3.0)),"
+                + " ST_AsText(ST_Affine(g.geom, 1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 2.0, 3.0)),"
+                + " ST_AsText(ST_RemoveRepeatedPoints(g.geom, 1.0)),"
+                + " ST_AsText(g.geom)"
+                + " FROM (SELECT id, ST_GeomFromWKT(wkt) AS geom"
+                + " FROM (VALUES (1, 'LINESTRING (190 20, 190 20, -170 10, 5 5)')) AS s(id, wkt)) AS g"
+                + " JOIN (VALUES (1)) AS n(id) ON g.id = n.id");
+    Row row = first(table);
+    String original = "LINESTRING (190 20, 190 20, -170 10, 5 5)";
+    assertEquals(original, row.getField(0));
+    assertEquals(original, row.getField(12));
+    assertEquals("LINESTRING (200 30, 200 30, -160 20, 15 15)", row.getField(1));
+    assertEquals("LINESTRING (380 40, 380 40, -340 20, 10 10)", row.getField(2));
+    assertEquals("LINESTRING (20 190, 20 190, 10 -170, 5 5)", row.getField(3));
+    assertEquals("LINESTRING (5 5, -170 10, 190 20, 190 20)", row.getField(4));
+    assertEquals("LINESTRING (-170 20, -170 20, 190 10, 5 5)", row.getField(5));
+    assertEquals("LINESTRING (190 -20, 190 -20, -170 -10, 5 -5)", row.getField(6));
+    assertEquals("LINESTRING (-190 20, -190 20, 170 10, -5 5)", row.getField(7));
+    assertEquals("LINESTRING (190 20, -170 10, 5 5)", row.getField(8));
+    assertEquals("LINESTRING (191 22, 191 22, -169 12, 6 7)", row.getField(9));
+    assertEquals("LINESTRING (191 22, 191 22, -169 12, 6 7)", row.getField(10));
+    assertEquals("LINESTRING (190 20, -170 10, 5 5)", row.getField(11));
+  }
+
+  @Test
+  public void testDateLineFunctionsLeaveTheColumnUnchanged() {
+    // ST_BestSRID and the spheroid buffer shift the longitudes of a line across the date line.
+    Table table =
+        tableEnv.sqlQuery(
+            "SELECT ST_AsText(g.geom), ST_BestSRID(g.geom), ST_Buffer(g.geom, 1000.0, true),"
+                + " ST_AsText(g.geom)"
+                + " FROM (SELECT id, ST_GeomFromWKT(wkt) AS geom"
+                + " FROM (VALUES (1, 'LINESTRING (179 10, -179 12)')) AS s(id, wkt)) AS g"
+                + " JOIN (VALUES (1)) AS n(id) ON g.id = n.id");
+    Row row = first(table);
+    String original = "LINESTRING (179 10, -179 12)";
+    assertEquals(original, row.getField(0));
+    assertEquals(original, row.getField(3));
+    assertEquals(32660, row.getField(1));
+    Envelope envelope = ((Geometry) row.getField(2)).getEnvelopeInternal();
+    assertEquals(-179.006491, envelope.getMinX(), 1e-6);
+    assertEquals(179.006513, envelope.getMaxX(), 1e-6);
+    assertEquals(9.990961, envelope.getMinY(), 1e-6);
+    assertEquals(12.009022, envelope.getMaxY(), 1e-6);
+  }
+
+  @Test
   public void testVoronoiPolygons() {
     Table polyTable1 =
         tableEnv.sqlQuery("SELECT ST_VoronoiPolygons(ST_GeomFromWKT('MULTIPOINT ((0 0), (2 2))'))");

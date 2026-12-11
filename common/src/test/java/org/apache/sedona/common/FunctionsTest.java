@@ -6584,6 +6584,21 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void dateLineFunctionsLeaveTheirArgumentUnchanged() throws ParseException {
+    // Both shift the longitudes of a geometry that crosses the date line. They must shift a copy.
+    Geometry shortLine = geomFromWKT("LINESTRING (179 10, -179 12)", 4326);
+    assertEquals(32660, Functions.bestSRID(shortLine));
+    assertEquals("SRID=4326;LINESTRING (179 10, -179 12)", Functions.asEWKT(shortLine));
+
+    Geometry longLine = geomFromWKT("LINESTRING (-170 10, 170 12)", 4326);
+    Geometry buffer = Functions.buffer(longLine, 1000, true);
+    assertEquals("SRID=4326;LINESTRING (-170 10, 170 12)", Functions.asEWKT(longLine));
+    assertEquals(
+        "SRID=4326;POLYGON ((-170.000905 12.008803, 170.000905 12.008803, 170.000905 9.991136, -170.000905 9.991136, -170.000905 12.008803))",
+        Functions.asEWKT(Functions.reducePrecision(buffer.getEnvelope(), 6)));
+  }
+
+  @Test
   public void rotate() throws ParseException {
     Geometry lineString = Constructors.geomFromEWKT("LINESTRING (50 160, 50 50, 100 50)");
     String result = Functions.asEWKT(Functions.rotate(lineString, Math.PI));
