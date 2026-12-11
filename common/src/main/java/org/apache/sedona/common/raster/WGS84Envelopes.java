@@ -18,11 +18,10 @@
  */
 package org.apache.sedona.common.raster;
 
-import com.google.common.geometry.S1Interval;
+import com.google.common.geometry.S1Angle;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2LatLngRect;
 import java.util.Arrays;
-import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
@@ -46,7 +45,8 @@ import org.locationtech.jts.geom.Polygon;
 
 /**
  * The area in WGS84 that a raster or a geometry in any CRS lies in: one box, or two for an area
- * across the antimeridian. A join on a raster predicate finds its pairs by these areas.
+ * across the antimeridian. A join on a raster predicate finds its pairs by these areas, and the
+ * predicates ask them whether a raster and a geometry are apart.
  *
  * <p>In a projected CRS the area is the bounding rectangle of a {@link Geography} made of points
  * along the outline, which is what {@code ST_Envelope} gives a geography.
@@ -88,7 +88,7 @@ public final class WGS84Envelopes {
       return geometry;
     }
     return ofOutline(
-        FACTORY.toGeometry(geometry.getEnvelopeInternal()), FunctionsGeoTools.sridToCRS(srid));
+        FACTORY.toGeometry(geometry.getEnvelopeInternal()), RasterPredicates.crsOf(srid));
   }
 
   /** The area of an outline: a polygon without holes, or a line or a point. */
@@ -113,19 +113,13 @@ public final class WGS84Envelopes {
       if (shape.isEmpty()) {
         return shape;
       }
-      bound = boundOf(shape, transform);
+      bound = boundOf(shape, transform, RasterPredicates.toItsLongitudeAndLatitude(crs));
     } catch (TransformException | RuntimeException | AssertionError e) {
       // The CRS has no coordinates in WGS84 for a part of the outline, or S2 cannot take it. S2
       // reports some of that in an assertion.
       bound = S2LatLngRect.full();
     }
 
-    // The predicates read a footprint wider than half of all longitudes as one across the
-    // antimeridian and accept geometries on the other side of the globe. A join has to return what
-    // they accept, so such an outline has every longitude.
-    if (bound.lng().getLength() > Math.PI) {
-      bound = new S2LatLngRect(bound.lat(), S1Interval.full());
-    }
     bound =
         bound.expanded(
             S2LatLng.fromRadians(
@@ -156,8 +150,8 @@ public final class WGS84Envelopes {
   /**
    * The envelope in WGS84 of an outline in longitude and latitude on another datum, from points
    * along it: the shift between two datums is another in every place. The way to WGS84 counts
-   * longitudes from -180 to 180, so an outline across 180 degrees comes out in two parts, which the
-   * predicates read as what is between them, and it has every longitude. So has an outline within a
+   * longitudes from -180 to 180, so an outline across 180 degrees comes out in two parts with an
+   * envelope around what is between them, and it has every longitude. So has an outline within a
    * degree of a pole, up to the pole: the poles of two datums are a few hundred metres apart.
    */
   private static Envelope onAnotherDatum(Geometry shape, MathTransform transform)
@@ -177,22 +171,59 @@ public final class WGS84Envelopes {
    * its CRS, which the predicates compare with in that CRS. The other has the great circles between
    * its corners, which RS_DWithin measures to. The middle of the shape is inside both, whichever
    * side of the outline is larger: a raster can cover more than half the globe.
+   *
+   * <p>A point is on the globe if it has a longitude and a latitude and returns from them to where
+   * it was. GeoTools gives a longitude and a latitude to a point that a projection is not made for
+   * as well, and they mean nothing: every corner of the envelope of a line in a UTM zone that
+   * reaches 190,000 km east and west gets one on the central meridian of the zone. A predicate
+   * finds the part of such a line that is in a raster, so a join has to find the line.
+   *
+   * <p>A point whose datum is not WGS84's returns from WGS84 up to 130 m from where it was, as
+   * {@link RasterPredicates#isOnTheGlobe} tells. It is on the globe if it returns from the
+   * longitude and latitude of its own datum. The predicates take a point from WGS84 into the CRS of
+   * a raster, the other way, and a point that near a side of the raster is on it, so the rectangle
+   * is larger by twice how far apart the two ways are.
+   *
+   * @param toItsLongitudeAndLatitude see {@link RasterPredicates#toItsLongitudeAndLatitude}
    */
-  private static S2LatLngRect boundOf(Geometry shape, MathTransform transform)
+  private static S2LatLngRect boundOf(
+      Geometry shape, MathTransform transform, MathTransform toItsLongitudeAndLatitude)
       throws TransformException {
     Geometry cut = cut(shape);
     Geometry sides = JTS.transform(cut, transform);
     // A ring or a line that is too thin or too short for the globe makes an empty geography, so
     // the rectangle holds the points of the outline as well.
     S2LatLngRect bound = S2LatLngRect.empty();
-    for (Coordinate coordinate : sides.getCoordinates()) {
-      S2LatLng place = S2LatLng.fromDegrees(coordinate.y, coordinate.x);
+    Coordinate[] inItsCRS = cut.getCoordinates();
+    Coordinate[] inWGS84 = sides.getCoordinates();
+    MathTransform back = transform.inverse();
+    double[] returned = new double[2];
+    // How far apart the two ways are, in radians.
+    double apart = 0;
+    for (int i = 0; i < inWGS84.length; i++) {
+      S2LatLng place = S2LatLng.fromDegrees(inWGS84[i].y, inWGS84[i].x);
       // False for a coordinate that is not a number as well.
       if (!place.isValid()) {
         return S2LatLngRect.full();
       }
+      returned[0] = inWGS84[i].x;
+      returned[1] = inWGS84[i].y;
+      back.transform(returned, 0, returned, 0, 1);
+      if (!RasterPredicates.isSamePlace(inItsCRS[i], new Coordinate(returned[0], returned[1]), 0)
+          && !RasterPredicates.isOnTheGlobe(toItsLongitudeAndLatitude, inItsCRS[i])) {
+        return S2LatLngRect.full();
+      }
+      // Where the point is in WGS84 the other way.
+      transform.transform(returned, 0, returned, 0, 1);
+      S2LatLng otherWay = S2LatLng.fromDegrees(returned[1], returned[0]);
+      if (!otherWay.isValid()) {
+        return S2LatLngRect.full();
+      }
+      apart = Math.max(apart, place.getDistance(otherWay).radians());
       bound = bound.addPoint(place);
     }
+    // A predicate takes a point that is within twice that of a side of a raster to be on it.
+    S1Angle twoWaysApart = S1Angle.radians(2 * apart);
     boolean reversed = false;
     Geography ofSides;
     if (shape instanceof Polygon) {
@@ -218,11 +249,11 @@ public final class WGS84Envelopes {
       // A point has no sides. And between corners that are more than half of all longitudes apart
       // a great circle runs the other way round, while a distance join pairs an outline that wide
       // with everything.
-      return bound;
+      return bound.expandedByDistance(twoWaysApart);
     }
     Geometry corners = JTS.transform(shape, transform);
     Geography ofCorners =
         Constructors.geomToS2Geography(reversed ? corners.reverse() : corners, true);
-    return bound.union(ofCorners.region().getRectBound());
+    return bound.union(ofCorners.region().getRectBound()).expandedByDistance(twoWaysApart);
   }
 }
