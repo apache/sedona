@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec</title>
@@ -229,7 +228,7 @@
         <span class="kind">case class</span>
       </span>
       <span class="symbol">
-        <span class="name">EvalPhysicalFunctionExec</span><span class="params">(<span name="function">function: <a href="../../../expressions/PhysicalFunction.html" class="extype" name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction">PhysicalFunction</a></span>, <span name="child">child: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="resultAttrs">resultAttrs: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]</span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <span class="extype" name="org.apache.spark.sql.execution.UnaryExecNode">UnaryExecNode</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
+        <span class="name">EvalPhysicalFunctionExec</span><span class="params">(<span name="function">function: <a href="../../../expressions/PhysicalFunction.html" class="extype" name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction">PhysicalFunction</a></span>, <span name="child">child: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="resultAttrs">resultAttrs: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]</span>, <span name="requiredChildOutput">requiredChildOutput: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]] = <span class="symbol">None</span></span>)</span><span class="result"> extends <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span> with <span class="extype" name="org.apache.spark.sql.execution.UnaryExecNode">UnaryExecNode</span> with <span class="extype" name="scala.Product">Product</span> with <span class="extype" name="scala.Serializable">Serializable</span></span>
       </span>
       </h4>
 
@@ -285,9 +284,9 @@
         <div id="constructors" class="members">
               <h3>Instance Constructors</h3>
               <ol><li name="org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec#&lt;init&gt;" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
-      <a id="&lt;init&gt;(function:org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction,child:org.apache.spark.sql.execution.SparkPlan,resultAttrs:Seq[org.apache.spark.sql.catalyst.expressions.Attribute]):org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec"></a><a id="&lt;init&gt;:EvalPhysicalFunctionExec"></a>
+      <a id="&lt;init&gt;(function:org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction,child:org.apache.spark.sql.execution.SparkPlan,resultAttrs:Seq[org.apache.spark.sql.catalyst.expressions.Attribute],requiredChildOutput:Option[Seq[org.apache.spark.sql.catalyst.expressions.Attribute]]):org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec"></a><a id="&lt;init&gt;:EvalPhysicalFunctionExec"></a>
       <span class="permalink">
-      <a href="../../../../../../../../org/apache/spark/sql/sedona_sql/strategy/physical/function/EvalPhysicalFunctionExec.html#&lt;init&gt;(function:org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction,child:org.apache.spark.sql.execution.SparkPlan,resultAttrs:Seq[org.apache.spark.sql.catalyst.expressions.Attribute]):org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec" title="Permalink">
+      <a href="../../../../../../../../org/apache/spark/sql/sedona_sql/strategy/physical/function/EvalPhysicalFunctionExec.html#&lt;init&gt;(function:org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction,child:org.apache.spark.sql.execution.SparkPlan,resultAttrs:Seq[org.apache.spark.sql.catalyst.expressions.Attribute],requiredChildOutput:Option[Seq[org.apache.spark.sql.catalyst.expressions.Attribute]]):org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span>
@@ -296,7 +295,7 @@
         <span class="kind">new</span>
       </span>
       <span class="symbol">
-        <span class="name">EvalPhysicalFunctionExec</span><span class="params">(<span name="function">function: <a href="../../../expressions/PhysicalFunction.html" class="extype" name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction">PhysicalFunction</a></span>, <span name="child">child: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="resultAttrs">resultAttrs: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]</span>)</span>
+        <span class="name">EvalPhysicalFunctionExec</span><span class="params">(<span name="function">function: <a href="../../../expressions/PhysicalFunction.html" class="extype" name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction">PhysicalFunction</a></span>, <span name="child">child: <span class="extype" name="org.apache.spark.sql.execution.SparkPlan">SparkPlan</span></span>, <span name="resultAttrs">resultAttrs: <span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]</span>, <span name="requiredChildOutput">requiredChildOutput: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]] = <span class="symbol">None</span></span>)</span>
       </span>
       
       
@@ -2116,6 +2115,22 @@
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>SparkPlan</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.strategy.physical.function.EvalPhysicalFunctionExec#requiredChildOutput" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="requiredChildOutput:Option[Seq[org.apache.spark.sql.catalyst.expressions.Attribute]]"></a><a id="requiredChildOutput:Option[Seq[Attribute]]"></a>
+      <span class="permalink">
+      <a href="../../../../../../../../org/apache/spark/sql/sedona_sql/strategy/physical/function/EvalPhysicalFunctionExec.html#requiredChildOutput:Option[Seq[org.apache.spark.sql.catalyst.expressions.Attribute]]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">val</span>
+      </span>
+      <span class="symbol">
+        <span class="name">requiredChildOutput</span><span class="result">: <span class="extype" name="scala.Option">Option</span>[<span class="extype" name="scala.Seq">Seq</span>[<span class="extype" name="org.apache.spark.sql.catalyst.expressions.Attribute">Attribute</span>]]</span>
+      </span>
+      
+      
     </li><li name="org.apache.spark.sql.execution.SparkPlan#resetMetrics" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="resetMetrics():Unit"></a>
       <span class="permalink">

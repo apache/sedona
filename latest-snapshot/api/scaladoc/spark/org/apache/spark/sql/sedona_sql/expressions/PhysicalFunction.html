@@ -1,7 +1,6 @@
 <!DOCTYPE html >
 <html>
         <head>
-    <meta name="robots" content="noindex, follow">
           <meta http-equiv="X-UA-Compatible" content="IE=edge" />
           <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
           <title>org.apache.sedona:sedona-spark-common-3.5_2.12 2.0.0-SNAPSHOT API  - org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction</title>
@@ -247,7 +246,7 @@
                         <a class="trait" href="NullIntolerantShim.html" title=""></a>
                         <a href="NullIntolerantShim.html" title="">NullIntolerantShim</a>
                       </li><li class="current-entities indented6">
-                        <span class="separator"></span>
+                        <a class="object" href="PhysicalFunction$.html" title=""></a>
                         <a class="trait" href="" title="PhysicalFunctions are Functions that will be replaced with a Physical Node for their evaluation."></a>
                         <a href="" title="PhysicalFunctions are Functions that will be replaced with a Physical Node for their evaluation.">PhysicalFunction</a>
                       </li><li class="current-entities indented6">
@@ -289,14 +288,16 @@
           <div id="content">
             <body class="trait type">
       <div id="definition">
-        <div class="big-circle trait">t</div>
+        <a href="PhysicalFunction$.html" title="See companion object"><div class="big-circle trait-companion-object">t</div></a>
         <p id="owner"><a href="../../../../../index.html" class="extype" name="org">org</a>.<a href="../../../../index.html" class="extype" name="org.apache">apache</a>.<a href="../../../index.html" class="extype" name="org.apache.spark">spark</a>.<a href="../../index.html" class="extype" name="org.apache.spark.sql">sql</a>.<a href="../index.html" class="extype" name="org.apache.spark.sql.sedona_sql">sedona_sql</a>.<a href="index.html" class="extype" name="org.apache.spark.sql.sedona_sql.expressions">expressions</a></p>
-        <h1>PhysicalFunction<span class="permalink">
+        <h1><a href="PhysicalFunction$.html" title="See companion object">PhysicalFunction</a><span class="permalink">
       <a href="../../../../../../org/apache/spark/sql/sedona_sql/expressions/PhysicalFunction.html" title="Permalink">
         <i class="material-icons"></i>
       </a>
     </span></h1>
-        <h3><span class="morelinks"></span></h3>
+        <h3><span class="morelinks"><div>
+            Companion <a href="PhysicalFunction$.html" title="See companion object">object PhysicalFunction</a>
+          </div></span></h3>
       </div>
 
       <h4 id="signature" class="signature">
@@ -1646,6 +1647,22 @@ operator. Otherwise the PhysicalFunction would be evaluated twice.
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Definition Classes</dt><dd>Product</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction#projectableInputIndices" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="projectableInputIndices:Set[Int]"></a>
+      <span class="permalink">
+      <a href="../../../../../../org/apache/spark/sql/sedona_sql/expressions/PhysicalFunction.html#projectableInputIndices:Set[Int]" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">projectableInputIndices</span><span class="result">: <span class="extype" name="scala.Predef.Set">Set</span>[<span class="extype" name="scala.Int">Int</span>]</span>
+      </span>
+      
+      <p class="shortcomment cmt">Arguments that the executor reads from an input column and can evaluate in a projection.</p>
     </li><li name="org.apache.spark.sql.catalyst.expressions.Expression#references" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="references:org.apache.spark.sql.catalyst.expressions.AttributeSet"></a><a id="references:AttributeSet"></a>
       <span class="permalink">
@@ -1822,6 +1839,22 @@ operator. Otherwise the PhysicalFunction would be evaluated twice.
       </span>
       
       <div class="fullcomment"><dl class="attributes block"> <dt>Attributes</dt><dd>protected </dd><dt>Definition Classes</dt><dd>TreeNode</dd></dl></div>
+    </li><li name="org.apache.spark.sql.sedona_sql.expressions.PhysicalFunction#supportsColumnPruning" visbl="pub" class="indented0 " data-isabs="false" fullComment="no" group="Ungrouped">
+      <a id="supportsColumnPruning:Boolean"></a>
+      <span class="permalink">
+      <a href="../../../../../../org/apache/spark/sql/sedona_sql/expressions/PhysicalFunction.html#supportsColumnPruning:Boolean" title="Permalink">
+        <i class="material-icons"></i>
+      </a>
+    </span>
+      <span class="modifier_kind">
+        <span class="modifier"></span>
+        <span class="kind">def</span>
+      </span>
+      <span class="symbol">
+        <span class="name">supportsColumnPruning</span><span class="result">: <span class="extype" name="scala.Boolean">Boolean</span></span>
+      </span>
+      
+      <p class="shortcomment cmt">The input row can be reduced to the function arguments and columns used above it.</p>
     </li><li name="scala.AnyRef#synchronized" visbl="pub" class="indented0 " data-isabs="false" fullComment="yes" group="Ungrouped">
       <a id="synchronized[T0](x$1:=&gt;T0):T0"></a><a id="synchronized[T0](⇒T0):T0"></a>
       <span class="permalink">
