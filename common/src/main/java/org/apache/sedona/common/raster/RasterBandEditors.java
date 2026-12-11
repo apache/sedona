@@ -348,7 +348,8 @@ public class RasterBandEditors {
     // footprint the rasterizer decides it on, and what is burned. A tile of a raster is clipped
     // where the raster is, then, and a geometry that passes the test is not rejected below by an
     // exception that the lenient mode is there to avoid. A geometry that cannot be moved into the
-    // raster's CRS at all is compared with the raster in WGS84, and selects nothing if that fails.
+    // raster's CRS at all is compared with the raster in WGS84, and selects nothing if that fails;
+    // if they intersect there, or cannot be compared, the failure to move it is thrown.
     // The whole test is RS_Clip's own, see Rasterization.reaches: RS_Intersects has no part in it.
     Geometry burned = null;
     RuntimeException notMoved = null;
@@ -360,7 +361,16 @@ public class RasterBandEditors {
       }
       notMoved = e;
     }
-    boolean intersects = Rasterization.reaches(raster, geometry, burned);
+    boolean intersects;
+    try {
+      intersects = Rasterization.reaches(raster, geometry, burned);
+    } catch (RuntimeException e) {
+      if (notMoved == null) {
+        throw e;
+      }
+      // Moved into WGS84 vertex by vertex, the rings of the geometry can cross there as well.
+      intersects = true;
+    }
     if (intersects && notMoved != null) {
       throw notMoved;
     }

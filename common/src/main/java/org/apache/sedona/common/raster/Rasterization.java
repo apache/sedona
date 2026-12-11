@@ -53,7 +53,6 @@ import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.geom.util.AffineTransformation;
-import org.locationtech.jts.geom.util.GeometryFixer;
 import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.operation.overlayng.CoverageUnion;
 import org.locationtech.jts.operation.overlayng.OverlayNG;
@@ -347,7 +346,8 @@ public class Rasterization {
    * @param geometry the geometry in its own CRS
    * @return the geometry in the raster's CRS: the geometry itself if it is in that CRS
    * @throws RuntimeException with a TransformException as its cause if GeoTools cannot move the
-   *     geometry
+   *     geometry, or if two rings of a projected polygon that is cut, or two sides of one, cross
+   *     once moved
    */
   static Geometry inRasterCRS(GridCoverage2D raster, Geometry geometry) throws FactoryException {
     CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
@@ -402,7 +402,11 @@ public class Rasterization {
       }
       return geometry.getFactory().buildGeometry(moved);
     } catch (TransformException e) {
-      throw new RuntimeException("Cannot transform CRS of query window", e);
+      throw new RuntimeException(
+          String.format(
+              "Cannot transform the geometry from EPSG:%d to the raster's CRS, %s",
+              srid, rasterCRS.getName().getCode()),
+          e);
     }
   }
 
@@ -653,26 +657,36 @@ public class Rasterization {
         }
         region = factory.createPolygon(ring(polygon.getExteriorRing()), holes);
       } else {
-        region = valid(factory.createPolygon(ring(polygon.getExteriorRing())));
+        region = factory.createPolygon(ring(polygon.getExteriorRing()));
         Envelope ofShell = region.getEnvelopeInternal();
         List<Polygon> holes = new ArrayList<>();
         for (int i = 0; i < polygon.getNumInteriorRing(); i++) {
           Polygon hole = factory.createPolygon(ring(polygon.getInteriorRingN(i)));
+          List<Polygon> copies = new ArrayList<>();
           for (int turn = -360; turn <= 360; turn += 360) {
             Polygon copy =
                 (Polygon) AffineTransformation.translationInstance(turn, 0).transform(hole);
             if (copy.getEnvelopeInternal().intersects(ofShell)) {
-              holes.add(copy);
+              copies.add(copy);
             }
           }
+          if (copies.size() > 1) {
+            // The copies of a hole around a pole meet where it is closed over the pole.
+            PolygonExtracter.getPolygons(UnaryUnionOp.union(copies), holes);
+          } else {
+            holes.addAll(copies);
+          }
+        }
+        Geometry inHoles = factory.createMultiPolygon(holes.toArray(new Polygon[0]));
+        // A side between two vertices in the area is straight in longitude and latitude, where
+        // its path is a curve, so two rings, or two sides of one, can cross there where they do
+        // not in the CRS of the polygon. Nothing is cut of such a polygon.
+        if (!region.isValid() || !inHoles.isValid()) {
+          throw new TransformException(
+              "Two rings of a polygon, or two sides of one, cross once its vertices are moved");
         }
         if (!holes.isEmpty()) {
-          region =
-              arealComponents(
-                  OverlayNGRobust.overlay(
-                      region,
-                      valid(factory.createMultiPolygon(holes.toArray(new Polygon[0]))),
-                      OverlayNG.DIFFERENCE));
+          region = arealComponents(OverlayNGRobust.overlay(region, inHoles, OverlayNG.DIFFERENCE));
         }
       }
       Envelope envelope = region.getEnvelopeInternal();
@@ -680,15 +694,6 @@ public class Rasterization {
         return factory.createPolygon();
       }
       return area.cut(region, factory);
-    }
-
-    /**
-     * Polygons of rings moved into longitude and latitude, valid. A side between two vertices in
-     * the area is straight there, where its path is a curve, so two rings, or two sides of one, can
-     * cross there where they do not in the CRS of the polygon.
-     */
-    private static Geometry valid(Geometry polygonal) {
-      return polygonal.isValid() ? polygonal : GeometryFixer.fix(polygonal);
     }
 
     /**

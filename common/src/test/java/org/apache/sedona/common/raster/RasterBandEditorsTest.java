@@ -1707,14 +1707,14 @@ public class RasterBandEditorsTest extends RasterTestBase {
   }
 
   @Test
-  public void testClipWithAProjectedPolygonWhoseSidesCrossInLongitudeAndLatitude()
+  public void testClipWithAProjectedPolygonWhoseSidesCrossOnceMoved()
       throws FactoryException, TransformException, ParseException {
     // A rectangle of Web Mercator from about 135 to 94 degrees west and 35 to 55 degrees north:
     // with two strips 100 m apart in Washington as holes, with a slot 100 m wide, and with one hole
     // that has such a slot. A point halfway along one side of each pair makes that side curve in
-    // longitude and latitude, where the other is straight, so the two cross there. A tile of UTM
-    // zone 10 far from them selects all of its pixels, and one in the strip above the slot those
-    // that are not in a hole.
+    // longitude and latitude, where the other is straight, so the two cross there, and RS_Clip
+    // throws, in lenient mode as well, naming the two CRSs. Without that point the two sides do
+    // not cross, and a tile of UTM zone 10 far from them selects all of its pixels.
     String rectangle =
         "-15000000 4200000, -10500000 4200000, -10500000 7300000, -15000000 7300000, "
             + "-15000000 4200000";
@@ -1733,19 +1733,21 @@ public class RasterBandEditorsTest extends RasterTestBase {
           + "-13800000 5780100, -13800000 5790000, -13470000 6200000, -13470000 6180000, "
           + "-13800000 5770000, -13800000 5780000))"
     };
-    long[] inTheStrip = {0, 64, 0};
+    String[] halfway = {"-13635000 5985000, ", "-13470000 6540000, ", "-13668000 5944000, "};
     Coordinate at40 = moved(-122.5, 40, 4326, 32610);
-    Coordinate strip = moved(-13635000, 5990100, 3857, 32610);
     GridCoverage2D far = rasterOfOnes(16, 16, at40.x, at40.y, 100, 32610);
-    GridCoverage2D inStrip = rasterOfOnes(8, 8, strip.x - 400, strip.y + 400, 100, 32610);
     for (int i = 0; i < polygons.length; i++) {
       Geometry polygon = Constructors.geomFromWKT(polygons[i], 3857);
+      RuntimeException e =
+          assertThrows(
+              polygons[i],
+              RuntimeException.class,
+              () -> RasterBandEditors.clip(far, 1, polygon, false, -9999, false, true));
+      assertTrue(e.getMessage(), e.getMessage().contains("from EPSG:3857"));
+      assertTrue(e.getMessage(), e.getMessage().contains("WGS 84 / UTM zone 10N"));
+      Geometry without = Constructors.geomFromWKT(polygons[i].replace(halfway[i], ""), 3857);
       assertEquals(
-          polygons[i], 256, selected(RasterBandEditors.clip(far, 1, polygon, false, -9999, false)));
-      assertEquals(
-          polygons[i],
-          inTheStrip[i],
-          selected(RasterBandEditors.clip(inStrip, 1, polygon, false, -9999, false, true)));
+          polygons[i], 256, selected(RasterBandEditors.clip(far, 1, without, false, -9999, false)));
     }
   }
 
