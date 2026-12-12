@@ -2768,10 +2768,7 @@ public class Functions {
   }
 
   public static Geometry generatePoints(Geometry geom, int numPoints, long seed) {
-    RandomPointsBuilderSeed pointsBuilder = new RandomPointsBuilderSeed(geom.getFactory(), seed);
-    pointsBuilder.setExtent(geom);
-    pointsBuilder.setNumPoints(numPoints);
-    return pointsBuilder.getGeometry();
+    return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), seed));
   }
 
   public static Geometry generatePoints(Geometry geom, int numPoints) {
@@ -2779,8 +2776,24 @@ public class Functions {
   }
 
   public static Geometry generatePoints(Geometry geom, int numPoints, Random random) {
-    RandomPointsBuilderSeed pointsBuilder = new RandomPointsBuilderSeed(geom.getFactory(), random);
+    return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), random));
+  }
+
+  /**
+   * The builder draws random points in the envelope until enough fall inside the polygon, so it
+   * never returns for a polygon that has no interior. As in PostGIS, an empty polygon gives null
+   * and a polygon with zero area is an error.
+   */
+  private static Geometry generatePoints(
+      Geometry geom, int numPoints, RandomPointsBuilderSeed pointsBuilder) {
     pointsBuilder.setExtent(geom);
+    if (geom.isEmpty()) {
+      return null;
+    }
+    if (numPoints > 0 && geom.getArea() == 0) {
+      throw new IllegalArgumentException(
+          "Cannot generate points in a polygon with zero area: " + geom.getGeometryType());
+    }
     pointsBuilder.setNumPoints(numPoints);
     return pointsBuilder.getGeometry();
   }

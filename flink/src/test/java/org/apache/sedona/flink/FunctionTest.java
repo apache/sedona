@@ -2952,6 +2952,17 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testGeneratePointsEmpty() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_GeneratePoints(ST_GeomFromWKT('POLYGON EMPTY'), 3),"
+                    + " ST_GeneratePoints(ST_GeomFromWKT('MULTIPOLYGON EMPTY'), 3, CAST(1 AS BIGINT))"));
+    assertNull(row.getField(0));
+    assertNull(row.getField(1));
+  }
+
+  @Test
   public void testNRings() {
     Integer expected = 1;
     Table pointTable =

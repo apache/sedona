@@ -4273,6 +4273,40 @@ public class FunctionsTest extends TestBase {
     assertEquals(second, second2);
   }
 
+  @Test(timeout = 60000)
+  public void generatePointsEmptyOrZeroArea() throws ParseException {
+    // An empty polygon has nothing to put a point in: null, as in PostGIS
+    for (String wkt : new String[] {"POLYGON EMPTY", "MULTIPOLYGON EMPTY"}) {
+      Geometry empty = Constructors.geomFromWKT(wkt, 0);
+      assertNull(Functions.generatePoints(empty, 3));
+      assertNull(Functions.generatePoints(empty, 3, 1));
+      assertNull(Functions.generatePoints(empty, 3, new Random(1)));
+    }
+
+    // A polygon with zero area has no interior either: an error, as in PostGIS, instead of a call
+    // that never returns
+    for (String wkt :
+        new String[] {
+          "POLYGON ((0 0, 1 1, 2 2, 0 0))",
+          "MULTIPOLYGON (((0 0, 1 1, 2 2, 0 0)), ((5 5, 6 6, 7 7, 5 5)))"
+        }) {
+      Geometry flat = Constructors.geomFromWKT(wkt, 0);
+      IllegalArgumentException e =
+          assertThrows(IllegalArgumentException.class, () -> Functions.generatePoints(flat, 3));
+      assertTrue(e.getMessage(), e.getMessage().contains("zero area"));
+      assertThrows(IllegalArgumentException.class, () -> Functions.generatePoints(flat, 3, 1));
+      assertThrows(
+          IllegalArgumentException.class, () -> Functions.generatePoints(flat, 3, new Random(1)));
+      // Asking for no points still gives an empty result
+      assertEquals("MULTIPOINT EMPTY", Functions.generatePoints(flat, 0).toString());
+    }
+
+    // An empty part beside a polygon with an area is still fine
+    Geometry mixed =
+        Constructors.geomFromWKT("MULTIPOLYGON (EMPTY, ((0 0, 1 0, 1 1, 0 1, 0 0)))", 0);
+    assertEquals(3, Functions.generatePoints(mixed, 3, 1).getNumGeometries());
+  }
+
   @Test
   public void geometryNIsOneBased() throws ParseException {
     // PostGIS semantics: n = 1 is the first element; 0, negatives and n > N are null.
