@@ -27,9 +27,11 @@ These functions create geography objects from various formats.
 
 | Function | Return type | Description | Since |
 | :--- | :--- | :--- | :--- |
+| [ST_GeogCollFromText](Geography-Constructors/ST_GeogCollFromText.md) | Geography | Construct a GeometryCollection Geography from WKT. It returns `null` if the WKT is not a `GEOMETRYCOLLECTION`. | v1.8.0 |
 | [ST_GeogFromEWKB](Geography-Constructors/ST_GeogFromEWKB.md) | Geography | Construct a Geography from EWKB Binary. This function is an alias of [ST_GeogFromWKB](Geography-Constructors/ST_GeogFromWKB.md). | v1.8.0 |
 | [ST_GeogFromEWKT](Geography-Constructors/ST_GeogFromEWKT.md) | Geography | Construct a Geography from OGC Extended WKT. | v1.8.0 |
 | [ST_GeogFromGeoHash](Geography-Constructors/ST_GeogFromGeoHash.md) | Geography | Create Geography from geohash string and optional precision | v1.8.0 |
+| [ST_GeogFromText](Geography-Constructors/ST_GeogFromText.md) | Geography | Construct a Geography from WKT. This function is an alias of [ST_GeogFromWKT](Geography-Constructors/ST_GeogFromWKT.md). | v1.8.0 |
 | [ST_GeogFromWKB](Geography-Constructors/ST_GeogFromWKB.md) | Geography | Construct a Geography from WKB Binary. | v1.8.0 |
 | [ST_GeogFromWKT](Geography-Constructors/ST_GeogFromWKT.md) | Geography | Construct a Geography from WKT. If SRID is not set, it defaults to 0 (unknown). | v1.8.0 |
 | [ST_GeogToGeometry](Geography-Constructors/ST_GeogToGeometry.md) | Geometry | This function constructs a planar Geometry object from a Geography. While Sedona makes every effort to preserve the original spatial object, the conversion is not always exact because Geography and... | v1.8.0 |
