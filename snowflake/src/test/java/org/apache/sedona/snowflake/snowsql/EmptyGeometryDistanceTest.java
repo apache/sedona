@@ -59,6 +59,27 @@ public class EmptyGeometryDistanceTest {
   }
 
   @Test
+  public void distance3dWithAnEmptyGeometryIsNull() throws ParseException {
+    Geometry point = Constructors.geomFromWKT("POINT Z (1 1 1)", 0);
+    Geometry origin = Constructors.geomFromWKT("POINT Z (0 0 0)", 0);
+    Geometry empty = Constructors.geomFromWKT("POLYGON EMPTY", 0);
+
+    byte[] pointWkb = GeometrySerde.serialize(point);
+    byte[] emptyWkb = GeometrySerde.serialize(empty);
+    assertNull(UDFs.ST_3DDistance(pointWkb, emptyWkb));
+    assertNull(UDFs.ST_3DDistance(emptyWkb, pointWkb));
+    assertEquals(
+        Math.sqrt(3), UDFs.ST_3DDistance(GeometrySerde.serialize(origin), pointWkb), 1e-12);
+
+    String pointJson = GeometrySerde.serGeoJson(point);
+    String emptyJson = GeometrySerde.serGeoJson(empty);
+    assertNull(UDFsV2.ST_3DDistance(pointJson, emptyJson));
+    assertNull(UDFsV2.ST_3DDistance(emptyJson, pointJson));
+    assertEquals(
+        Math.sqrt(3), UDFsV2.ST_3DDistance(GeometrySerde.serGeoJson(origin), pointJson), 1e-12);
+  }
+
+  @Test
   public void maxDistanceAndLongestLineWithAnEmptyGeometryAreNull() throws ParseException {
     Geometry point = Constructors.geomFromWKT("POINT (0 0)", 0);
     Geometry other = Constructors.geomFromWKT("POINT (3 4)", 0);

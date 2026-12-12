@@ -640,7 +640,10 @@ public class Functions {
     return left.distance(right);
   }
 
-  public static double distance3d(Geometry left, Geometry right) {
+  public static Double distance3d(Geometry left, Geometry right) {
+    if (left.isEmpty() || right.isEmpty()) {
+      return null;
+    }
     return new Distance3DOp(left, right).distance();
   }
 

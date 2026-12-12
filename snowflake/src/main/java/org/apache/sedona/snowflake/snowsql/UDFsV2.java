@@ -489,7 +489,7 @@ public class UDFsV2 {
   @UDFAnnotations.ParamMeta(
       argNames = {"left", "right"},
       argTypes = {"Geometry", "Geometry"})
-  public static double ST_3DDistance(String left, String right) {
+  public static Double ST_3DDistance(String left, String right) {
     return Functions.distance3d(
         GeometrySerde.deserGeoJson(left), GeometrySerde.deserGeoJson(right));
   }
