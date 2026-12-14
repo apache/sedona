@@ -6185,6 +6185,30 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testAddMeasureEmptyLine() throws ParseException {
+    // As in PostGIS: an empty line gives an empty line with measures, instead of an exception
+    LineString measured =
+        (LineString)
+            Functions.addMeasure(Constructors.geomFromEWKT("SRID=4326;LINESTRING EMPTY"), 1, 2);
+    assertTrue(measured.isEmpty());
+    assertEquals(3, measured.getCoordinateSequence().getDimension());
+    assertEquals(1, measured.getCoordinateSequence().getMeasures());
+    assertEquals(4326, measured.getSRID());
+
+    measured =
+        (LineString) Functions.addMeasure(Constructors.geomFromEWKT("LINESTRING Z EMPTY"), 1, 2);
+    assertTrue(measured.isEmpty());
+    assertEquals(4, measured.getCoordinateSequence().getDimension());
+    assertEquals(1, measured.getCoordinateSequence().getMeasures());
+
+    // An empty line in a MultiLineString keeps its place and takes none of the measure range
+    Geometry multi = Constructors.geomFromEWKT("MULTILINESTRING (EMPTY, (0 0, 3 4))");
+    assertEquals(
+        "MULTILINESTRING M(EMPTY, (0 0 1, 3 4 2))",
+        Functions.asWKT(Functions.addMeasure(multi, 1, 2)));
+  }
+
+  @Test
   public void voronoiPolygons() {
     MultiPoint multiPoint = GEOMETRY_FACTORY.createMultiPointFromCoords(coordArray(0, 0, 2, 2));
     Geometry actual1 = Functions.voronoiPolygons(multiPoint, 0, null);

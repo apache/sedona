@@ -582,6 +582,12 @@ public class GeomUtils {
   private static Geometry addMeasure(LineString geom, double measureStart, double measureEnd) {
     Coordinate[] coordinates = geom.getCoordinates();
     boolean hasZ = GeometrySerializer.getCoordinateType(geom).hasZ;
+    if (coordinates.length == 0) {
+      // As in PostGIS: an empty line gives an empty line with measures
+      return geom.getFactory()
+          .createLineString(
+              geom.getFactory().getCoordinateSequenceFactory().create(0, hasZ ? 4 : 3, 1));
+    }
     double totalLength = geom.getLength();
     CoordinateList newCoordinates = new CoordinateList();
 
