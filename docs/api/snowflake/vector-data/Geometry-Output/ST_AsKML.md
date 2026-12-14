@@ -21,6 +21,8 @@
 
 Introduction: Return the [KML](https://www.ogc.org/standards/kml) string representation of a geometry
 
+If the geometry is empty, the function returns `NULL`.
+
 Format: `ST_AsKML (A:geometry)`
 
 Return type: `String`

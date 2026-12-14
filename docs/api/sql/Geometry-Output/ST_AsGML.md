@@ -21,6 +21,8 @@
 
 Introduction: Return the [GML](https://www.ogc.org/standards/gml) string representation of a geometry
 
+If the geometry is empty, the function returns `NULL`.
+
 Format: `ST_AsGML (A: Geometry)`
 
 Return type: `String`

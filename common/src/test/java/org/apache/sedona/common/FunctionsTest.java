@@ -160,6 +160,49 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void asGMLAndAsKMLWithEmptyPoints() throws ParseException {
+    // As in PostGIS: null for an empty geometry, where JTS threw a NullPointerException for a point
+    for (String wkt :
+        new String[] {
+          "POINT EMPTY", "LINESTRING EMPTY", "POLYGON EMPTY", "GEOMETRYCOLLECTION (POINT EMPTY)"
+        }) {
+      Geometry empty = geomFromWKT(wkt, 0);
+      assertNull(wkt, Functions.asGML(empty));
+      assertNull(wkt, Functions.asKML(empty));
+    }
+
+    // An empty point in a geometry that is not empty has no coordinates, so it is left out
+    Geometry multiPoint = geomFromWKT("MULTIPOINT (EMPTY, (1 2))", 0);
+    assertEquals(
+        "<gml:MultiPoint>\n"
+            + "  <gml:pointMember>\n"
+            + "    <gml:Point>\n"
+            + "      <gml:coordinates>\n"
+            + "        1.0,2.0 \n"
+            + "      </gml:coordinates>\n"
+            + "    </gml:Point>\n"
+            + "  </gml:pointMember>\n"
+            + "</gml:MultiPoint>\n",
+        Functions.asGML(multiPoint));
+    assertEquals(
+        "<MultiGeometry>\n"
+            + "  <Point>\n"
+            + "    <coordinates>1.0,2.0</coordinates>\n"
+            + "  </Point>\n"
+            + "</MultiGeometry>\n",
+        Functions.asKML(multiPoint));
+
+    Geometry collection =
+        geomFromWKT(
+            "GEOMETRYCOLLECTION (POINT EMPTY, LINESTRING (0 0, 1 1), MULTIPOINT (EMPTY, (1 2)))",
+            0);
+    Geometry withoutEmptyPoints =
+        geomFromWKT("GEOMETRYCOLLECTION (LINESTRING (0 0, 1 1), MULTIPOINT ((1 2)))", 0);
+    assertEquals(Functions.asGML(withoutEmptyPoints), Functions.asGML(collection));
+    assertEquals(Functions.asKML(withoutEmptyPoints), Functions.asKML(collection));
+  }
+
+  @Test
   public void asWKT() throws Exception {
     Geometry geometry = GEOMETRY_FACTORY.createPoint(new Coordinate(1.0, 2.0));
     String actualResult = Functions.asWKT(geometry);
