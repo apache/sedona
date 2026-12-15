@@ -19,7 +19,7 @@
 
 # ST_GeogFromWKT
 
-Introduction: Construct a Geography from WKT. If SRID is not set, it defaults to 0 (unknown).
+Introduction: Construct a Geography from WKT. If SRID is not set, it defaults to 0 (unknown), or to 4326 on Spark 4.2, where Sedona uses Spark's native spatial types.
 
 Format:
 

@@ -33,7 +33,7 @@ These functions create geography objects from various formats.
 | [ST_GeogFromGeoHash](Geography-Constructors/ST_GeogFromGeoHash.md) | Geography | Create Geography from geohash string and optional precision | v1.8.0 |
 | [ST_GeogFromText](Geography-Constructors/ST_GeogFromText.md) | Geography | Construct a Geography from WKT. This function is an alias of [ST_GeogFromWKT](Geography-Constructors/ST_GeogFromWKT.md). | v1.8.0 |
 | [ST_GeogFromWKB](Geography-Constructors/ST_GeogFromWKB.md) | Geography | Construct a Geography from WKB Binary. | v1.8.0 |
-| [ST_GeogFromWKT](Geography-Constructors/ST_GeogFromWKT.md) | Geography | Construct a Geography from WKT. If SRID is not set, it defaults to 0 (unknown). | v1.8.0 |
+| [ST_GeogFromWKT](Geography-Constructors/ST_GeogFromWKT.md) | Geography | Construct a Geography from WKT. If SRID is not set, it defaults to 0 (unknown), or to 4326 on Spark 4.2, where Sedona uses Spark's native spatial types. | v1.8.0 |
 | [ST_GeogToGeometry](Geography-Constructors/ST_GeogToGeometry.md) | Geometry | This function constructs a planar Geometry object from a Geography. While Sedona makes every effort to preserve the original spatial object, the conversion is not always exact because Geography and... | v1.8.0 |
 | [ST_GeomToGeography](Geography-Constructors/ST_GeomToGeography.md) | Geography | This function constructs a Geography object from a planar Geometry. This function is intended for geometries defined in a Geographic Coordinate Reference System (CRS), most commonly WGS84 (EPSG:432... | v1.8.0 |
 
