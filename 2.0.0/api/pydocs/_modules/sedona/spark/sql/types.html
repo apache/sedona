@@ -1,0 +1,714 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sedona.spark.sql.types &mdash; Apache Sedona Python Documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/custom.css" />
+
+  
+      <script src="../../../../_static/jquery.js"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js"></script>
+      <script data-url_root="../../../../" id="documentation_options" src="../../../../_static/documentation_options.js"></script>
+      <script src="../../../../_static/doctools.js"></script>
+      <script src="../../../../_static/sphinx_highlight.js"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" />
+     
+    <!-- Google Fonts for Apache Sedona styling -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- Additional meta tags for better rendering -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1565c0">
+
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ff5722" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            Apache Sedona Python
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../sedona.flink.html">sedona.flink package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#submodules">Submodules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#module-sedona.flink.context">sedona.flink.context module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.flink.html#sedona.flink.context.SedonaContext"><code class="docutils literal notranslate"><span class="pre">SedonaContext</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.flink.html#sedona.flink.context.SedonaContext.create"><code class="docutils literal notranslate"><span class="pre">SedonaContext.create()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#module-sedona.flink">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../sedona.spark.html">sedona.spark package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#subpackages">Subpackages</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.core.html">sedona.spark.core package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#subpackages">Subpackages</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#module-sedona.spark.core.utils">sedona.spark.core.utils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#module-sedona.spark.core">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html">sedona.spark.geoarrow package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#module-sedona.spark.geoarrow.geoarrow">sedona.spark.geoarrow.geoarrow module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#module-sedona.spark.geoarrow">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.geopandas.html">sedona.spark.geopandas package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.api.html">sedona.spark.geopandas core</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.io.html">sedona.spark.geopandas.io</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.tools.html">sedona.spark.geopandas.tools</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.maps.html">sedona.spark.maps package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaKepler">sedona.spark.maps.SedonaKepler module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaMapUtils">sedona.spark.maps.SedonaMapUtils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaPyDeck">sedona.spark.maps.SedonaPyDeck module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.raster.html">sedona.spark.raster package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.awt_raster">sedona.spark.raster.awt_raster module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.data_buffer">sedona.spark.raster.data_buffer module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.meta">sedona.spark.raster.meta module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.raster_serde">sedona.spark.raster.raster_serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.sample_model">sedona.spark.raster.sample_model module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.sedona_raster">sedona.spark.raster.sedona_raster module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html">sedona.spark.raster_utils package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#module-sedona.spark.raster_utils.SedonaUtils">sedona.spark.raster_utils.SedonaUtils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#module-sedona.spark.raster_utils">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.register.html">sedona.spark.register package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register.geo_registrator">sedona.spark.register.geo_registrator module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register.java_libs">sedona.spark.register.java_libs module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.sql.html">sedona.spark.sql package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#sedona-spark-sql-connect-module">sedona.spark.sql.connect module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.dataframe_api">sedona.spark.sql.dataframe_api module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.exceptions">sedona.spark.sql.exceptions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.functions">sedona.spark.sql.functions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_aggregates">sedona.spark.sql.st_aggregates module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_constructors">sedona.spark.sql.st_constructors module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_functions">sedona.spark.sql.st_functions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_predicates">sedona.spark.sql.st_predicates module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.types">sedona.spark.sql.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.stac.html">sedona.spark.stac package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac.client">sedona.spark.stac.client module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac.collection_client">sedona.spark.stac.collection_client module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.stats.html">sedona.spark.stats package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#subpackages">Subpackages</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#module-sedona.spark.stats.weighting">sedona.spark.stats.weighting module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#module-sedona.spark.stats">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.utils.html">sedona.spark.utils package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.abstract_parser">sedona.spark.utils.abstract_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.adapter">sedona.spark.utils.adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.binary_parser">sedona.spark.utils.binary_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.decorators">sedona.spark.utils.decorators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_adapter">sedona.spark.utils.geometry_adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_serde">sedona.spark.utils.geometry_serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_serde_general">sedona.spark.utils.geometry_serde_general module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geomserde_speedup">sedona.spark.utils.geomserde_speedup module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.jvm">sedona.spark.utils.jvm module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.meta">sedona.spark.utils.meta module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.prep">sedona.spark.utils.prep module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.serde">sedona.spark.utils.serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.spatial_rdd_parser">sedona.spark.utils.spatial_rdd_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.structured_adapter">sedona.spark.utils.structured_adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.types">sedona.spark.utils.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils">Module contents</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#submodules">Submodules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#module-sedona.spark.SedonaContext">sedona.spark.SedonaContext module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext"><code class="docutils literal notranslate"><span class="pre">SedonaContext</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.__init__"><code class="docutils literal notranslate"><span class="pre">SedonaContext.__init__()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.builder"><code class="docutils literal notranslate"><span class="pre">SedonaContext.builder()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.create"><code class="docutils literal notranslate"><span class="pre">SedonaContext.create()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#module-sedona.spark">Module contents</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.is_remote_only"><code class="docutils literal notranslate"><span class="pre">is_remote_only()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.to_sedonadb"><code class="docutils literal notranslate"><span class="pre">to_sedonadb()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ff5722" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">Apache Sedona Python</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../spark.html">sedona.spark</a></li>
+      <li class="breadcrumb-item active">sedona.spark.sql.types</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+    <div class="sedona-content-wrapper">
+        
+           <div itemprop="articleBody">
+             
+  <h1>Source code for sedona.spark.sql.types</h1><div class="highlight"><pre>
+<span></span><span class="c1"># Licensed to the Apache Software Foundation (ASF) under one</span>
+<span class="c1"># or more contributor license agreements.  See the NOTICE file</span>
+<span class="c1"># distributed with this work for additional information</span>
+<span class="c1"># regarding copyright ownership.  The ASF licenses this file</span>
+<span class="c1"># to you under the Apache License, Version 2.0 (the</span>
+<span class="c1"># "License"); you may not use this file except in compliance</span>
+<span class="c1"># with the License.  You may obtain a copy of the License at</span>
+<span class="c1">#</span>
+<span class="c1">#   http://www.apache.org/licenses/LICENSE-2.0</span>
+<span class="c1">#</span>
+<span class="c1"># Unless required by applicable law or agreed to in writing,</span>
+<span class="c1"># software distributed under the License is distributed on an</span>
+<span class="c1"># "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY</span>
+<span class="c1"># KIND, either express or implied.  See the License for the</span>
+<span class="c1"># specific language governing permissions and limitations</span>
+<span class="c1"># under the License.</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">pyspark</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">BinaryType</span><span class="p">,</span>
+    <span class="n">DoubleType</span><span class="p">,</span>
+    <span class="n">StructField</span><span class="p">,</span>
+    <span class="n">StructType</span><span class="p">,</span>
+    <span class="n">UserDefinedType</span><span class="p">,</span>
+<span class="p">)</span>
+
+<span class="c1"># Only support RasterType when rasterio is installed</span>
+<span class="k">try</span><span class="p">:</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">rasterio</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>
+    <span class="n">rasterio</span> <span class="o">=</span> <span class="kc">None</span>
+
+<span class="k">if</span> <span class="n">rasterio</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.raster</span><span class="w"> </span><span class="kn">import</span> <span class="n">raster_serde</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.raster.sedona_raster</span><span class="w"> </span><span class="kn">import</span> <span class="n">SedonaRaster</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="c1"># We'll skip RasterType UDT registration and raise error when deserializing</span>
+    <span class="c1"># RasterUDT objects if rasterio is not installed</span>
+    <span class="n">raster_serde</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">SedonaRaster</span> <span class="o">=</span> <span class="kc">None</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.utils.geometry_sql_serde</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">deserialize_geometry</span><span class="p">,</span>
+    <span class="n">serialize_geometry</span><span class="p">,</span>
+<span class="p">)</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.core.geom.geography</span><span class="w"> </span><span class="kn">import</span> <span class="n">Geography</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.core.geom.box2d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Box2D</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.core.geom.box3d</span><span class="w"> </span><span class="kn">import</span> <span class="n">Box3D</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.utils.geography_sql_serde</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+    <span class="n">deserialize_geography</span><span class="p">,</span>
+    <span class="n">serialize_geography</span><span class="p">,</span>
+<span class="p">)</span>
+
+
+<div class="viewcode-block" id="GeometryType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">GeometryType</span><span class="p">(</span><span class="n">UserDefinedType</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Spark SQL type of Sedona geometry columns.</span>
+
+<span class="sd">    Geometry values are Shapely geometries in Python: ``DataFrame.collect()``</span>
+<span class="sd">    returns Shapely geometry objects, and Shapely geometries passed to</span>
+<span class="sd">    ``createDataFrame`` are stored as geometries. Use ``GeometryType()`` in a</span>
+<span class="sd">    schema to declare a geometry column.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from pyspark.sql.types import StructField, StructType</span>
+<span class="sd">    &gt;&gt;&gt; from shapely.geometry import Point</span>
+<span class="sd">    &gt;&gt;&gt; from sedona.spark.sql.types import GeometryType</span>
+<span class="sd">    &gt;&gt;&gt; schema = StructType([StructField("geom", GeometryType())])</span>
+<span class="sd">    &gt;&gt;&gt; df = sedona.createDataFrame([(Point(1, 2),)], schema)  # doctest: +SKIP</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="GeometryType.sqlType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.sqlType">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sqlType</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">BinaryType</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="GeometryType.serialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.serialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">serialize_geometry</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="GeometryType.deserialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.deserialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">deserialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">datum</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">deserialize_geometry</span><span class="p">(</span><span class="n">datum</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="GeometryType.module"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.module">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">module</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"sedona.spark.sql.types"</span></div>
+
+<div class="viewcode-block" id="GeometryType.needConversion"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.needConversion">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">needConversion</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+<div class="viewcode-block" id="GeometryType.scalaUDT"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeometryType.scalaUDT">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scalaUDT</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"org.apache.spark.sql.sedona_sql.UDT.GeometryUDT"</span></div></div>
+
+
+<div class="viewcode-block" id="GeographyType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">GeographyType</span><span class="p">(</span><span class="n">UserDefinedType</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Spark SQL type of Sedona geography columns.</span>
+
+<span class="sd">    Geography values are :class:`sedona.spark.core.geom.geography.Geography`</span>
+<span class="sd">    objects in Python, which hold a Shapely geometry in their ``geometry``</span>
+<span class="sd">    attribute. ``DataFrame.collect()`` returns them, and ``Geography`` objects</span>
+<span class="sd">    passed to ``createDataFrame`` are stored as geographies.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="GeographyType.sqlType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.sqlType">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sqlType</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">BinaryType</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="GeographyType.serialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.serialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">serialize_geography</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="GeographyType.deserialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.deserialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">deserialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">datum</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">deserialize_geography</span><span class="p">(</span><span class="n">datum</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="GeographyType.module"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.module">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">module</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"sedona.spark.sql.types"</span></div>
+
+<div class="viewcode-block" id="GeographyType.needConversion"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.needConversion">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">needConversion</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+<div class="viewcode-block" id="GeographyType.scalaUDT"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.GeographyType.scalaUDT">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scalaUDT</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"org.apache.spark.sql.sedona_sql.UDT.GeographyUDT"</span></div></div>
+
+
+<span class="c1"># Spark 4.1 has preliminary spatial types, but Sedona's native integration</span>
+<span class="c1"># starts in 4.2. Older Spark keeps its existing Shapely/Sedona UDT contract.</span>
+<span class="n">USES_NATIVE_SPATIAL_TYPES</span> <span class="o">=</span> <span class="nb">tuple</span><span class="p">(</span>
+    <span class="nb">int</span><span class="p">(</span><span class="n">part</span><span class="p">)</span> <span class="k">for</span> <span class="n">part</span> <span class="ow">in</span> <span class="n">pyspark</span><span class="o">.</span><span class="n">__version__</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"."</span><span class="p">)[:</span><span class="mi">2</span><span class="p">]</span>
+<span class="p">)</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">4</span><span class="p">,</span> <span class="mi">2</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_use_spatial_reference_systems_of_jvm</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Let PySpark's spatial types take every SRID that the JVM of the session takes.</span>
+
+<span class="sd">    PySpark 4.2 keeps its own table of spatial reference systems, which has SRID 0, 3857</span>
+<span class="sd">    and 4326, while the JVM has the EPSG and ESRI systems of PROJ. PySpark therefore fails</span>
+<span class="sd">    to parse the schema of a column such as ``GEOGRAPHY(4269)``, which the JVM states as</span>
+<span class="sd">    ``geography(OGC:CRS83, SPHERICAL)``, and rejects ``GeographyType(4269)``. With this,</span>
+<span class="sd">    PySpark looks up a system that its table lacks in the JVM of the active Spark context.</span>
+<span class="sd">    Nothing changes in a process without one, such as a Spark Connect client.</span>
+<span class="sd">    """</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">py4j.protocol</span><span class="w"> </span><span class="kn">import</span> <span class="n">Py4JError</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SparkContext</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.geo_utils</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
+            <span class="n">SpatialReferenceSystemCache</span><span class="p">,</span>
+            <span class="n">SpatialReferenceSystemInformation</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># a Spark Connect client, which has no JVM</span>
+        <span class="k">return</span>
+
+    <span class="k">class</span><span class="w"> </span><span class="nc">JvmSpatialReferenceSystemCache</span><span class="p">(</span><span class="n">SpatialReferenceSystemCache</span><span class="p">):</span>
+        <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+            <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">()</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span> <span class="o">=</span> <span class="p">{}</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">get_srs_by_srid</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">srid</span><span class="p">):</span>
+            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">get_srs_by_srid</span><span class="p">(</span><span class="n">srid</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_jvm_srs</span><span class="p">(</span><span class="n">srid</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">get_srs_by_string_id</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">string_id</span><span class="p">):</span>
+            <span class="k">return</span> <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="n">get_srs_by_string_id</span><span class="p">(</span><span class="n">string_id</span><span class="p">)</span> <span class="ow">or</span> <span class="bp">self</span><span class="o">.</span><span class="n">_jvm_srs</span><span class="p">(</span><span class="n">string_id</span><span class="p">)</span>
+
+        <span class="k">def</span><span class="w"> </span><span class="nf">_jvm_srs</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">key</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">key</span> <span class="ow">not</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">:</span>
+                <span class="n">context</span> <span class="o">=</span> <span class="n">SparkContext</span><span class="o">.</span><span class="n">_active_spark_context</span>
+                <span class="k">if</span> <span class="n">context</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="n">context</span><span class="o">.</span><span class="n">_jvm</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="n">jvm_types</span> <span class="o">=</span> <span class="n">context</span><span class="o">.</span><span class="n">_jvm</span><span class="o">.</span><span class="n">org</span><span class="o">.</span><span class="n">apache</span><span class="o">.</span><span class="n">spark</span><span class="o">.</span><span class="n">sql</span><span class="o">.</span><span class="n">internal</span><span class="o">.</span><span class="n">types</span>
+                <span class="k">try</span><span class="p">:</span>
+                    <span class="n">registry</span> <span class="o">=</span> <span class="n">jvm_types</span><span class="o">.</span><span class="n">SpatialReferenceSystemCache</span><span class="o">.</span><span class="n">getInstance</span><span class="p">()</span>
+                    <span class="n">srs</span> <span class="o">=</span> <span class="n">registry</span><span class="o">.</span><span class="n">getSrsInfo</span><span class="p">(</span><span class="n">key</span><span class="p">)</span>
+                <span class="k">except</span> <span class="p">(</span><span class="n">Py4JError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">):</span>  <span class="c1"># no such registry, or no such key type</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="k">if</span> <span class="n">srs</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="k">return</span> <span class="kc">None</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">[</span><span class="n">key</span><span class="p">]</span> <span class="o">=</span> <span class="n">SpatialReferenceSystemInformation</span><span class="p">(</span>
+                    <span class="n">srs</span><span class="o">.</span><span class="n">srid</span><span class="p">(),</span> <span class="n">srs</span><span class="o">.</span><span class="n">stringId</span><span class="p">(),</span> <span class="n">srs</span><span class="o">.</span><span class="n">isGeographic</span><span class="p">()</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_from_jvm</span><span class="p">[</span><span class="n">key</span><span class="p">]</span>
+
+    <span class="n">SpatialReferenceSystemCache</span><span class="o">.</span><span class="n">_instance</span> <span class="o">=</span> <span class="n">JvmSpatialReferenceSystemCache</span><span class="p">()</span>
+
+
+<span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+
+<div class="viewcode-block" id="LegacyGeometryType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.LegacyGeometryType">[docs]</a>    <span class="k">class</span><span class="w"> </span><span class="nc">LegacyGeometryType</span><span class="p">(</span><span class="n">GeometryType</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Explicit Sedona geometry UDT for native Spark schema resolution."""</span></div>
+
+<div class="viewcode-block" id="LegacyGeographyType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.LegacyGeographyType">[docs]</a>    <span class="k">class</span><span class="w"> </span><span class="nc">LegacyGeographyType</span><span class="p">(</span><span class="n">GeographyType</span><span class="p">):</span>
+<span class="w">        </span><span class="sd">"""Explicit Sedona geography UDT for native Spark schema resolution."""</span></div>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeographyType</span><span class="p">,</span> <span class="n">GeometryType</span>
+
+    <span class="n">_use_spatial_reference_systems_of_jvm</span><span class="p">()</span>
+<span class="k">else</span><span class="p">:</span>
+    <span class="c1"># Older Spark requires each value's registered __UDT__ to equal its schema.</span>
+    <span class="n">LegacyGeometryType</span> <span class="o">=</span> <span class="n">GeometryType</span>
+    <span class="n">LegacyGeographyType</span> <span class="o">=</span> <span class="n">GeographyType</span>
+
+
+<div class="viewcode-block" id="geometry_type"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.geometry_type">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">geometry_type</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Default geometry schema, allowing per-row SRIDs on Spark 4.2+."""</span>
+    <span class="k">return</span> <span class="n">GeometryType</span><span class="p">(</span><span class="s2">"ANY"</span><span class="p">)</span> <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span> <span class="k">else</span> <span class="n">GeometryType</span><span class="p">()</span></div>
+
+
+<div class="viewcode-block" id="geography_type"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.geography_type">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">geography_type</span><span class="p">():</span>
+<span class="w">    </span><span class="sd">"""Default geography schema, allowing supported per-row SRIDs on Spark 4.2+."""</span>
+    <span class="k">return</span> <span class="n">GeographyType</span><span class="p">(</span><span class="s2">"ANY"</span><span class="p">)</span> <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span> <span class="k">else</span> <span class="n">GeographyType</span><span class="p">()</span></div>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_native_wkb</span><span class="p">(</span><span class="n">geometry</span><span class="p">):</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">shapely</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">shapely</span><span class="p">,</span> <span class="s2">"to_wkb"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span><span class="s2">"Spark 4.2 spatial conversion requires Shapely 2 or later"</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">shapely</span><span class="o">.</span><span class="n">to_wkb</span><span class="p">(</span>
+        <span class="n">geometry</span><span class="p">,</span>
+        <span class="n">flavor</span><span class="o">=</span><span class="s2">"iso"</span><span class="p">,</span>
+        <span class="n">include_srid</span><span class="o">=</span><span class="kc">False</span><span class="p">,</span>
+        <span class="n">output_dimension</span><span class="o">=</span><span class="p">(</span>
+            <span class="mi">4</span> <span class="k">if</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">shapely</span><span class="p">,</span> <span class="s2">"has_m"</span><span class="p">)</span> <span class="ow">and</span> <span class="n">shapely</span><span class="o">.</span><span class="n">geos_version</span> <span class="o">&gt;=</span> <span class="p">(</span><span class="mi">3</span><span class="p">,</span> <span class="mi">12</span><span class="p">,</span> <span class="mi">0</span><span class="p">)</span> <span class="k">else</span> <span class="mi">3</span>
+        <span class="p">),</span>
+    <span class="p">)</span>
+
+
+<div class="viewcode-block" id="to_spark_geometry"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.to_spark_geometry">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">to_spark_geometry</span><span class="p">(</span><span class="n">geometry</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Convert Shapely to Spark's native value, preserving dimensions and SRID.</span>
+
+<span class="sd">    Use this for ``createDataFrame`` and Python UDF results on Spark 4.2+.</span>
+<span class="sd">    ``collect`` returns Spark Geometry values there; call ``to_shapely`` to</span>
+<span class="sd">    obtain Shapely values. Older Spark accepts and returns Shapely directly.</span>
+<span class="sd">    Native conversion requires Shapely 2+. ``None`` is preserved.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">geometry</span> <span class="ow">is</span> <span class="kc">None</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">geometry</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">Geometry</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">Geometry</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">geometry</span>
+    <span class="n">wkb</span> <span class="o">=</span> <span class="n">_native_wkb</span><span class="p">(</span><span class="n">geometry</span><span class="p">)</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">shapely</span>
+
+    <span class="k">return</span> <span class="n">Geometry</span><span class="o">.</span><span class="n">fromWKB</span><span class="p">(</span><span class="n">wkb</span><span class="p">,</span> <span class="nb">int</span><span class="p">(</span><span class="n">shapely</span><span class="o">.</span><span class="n">get_srid</span><span class="p">(</span><span class="n">geometry</span><span class="p">)))</span></div>
+
+
+<div class="viewcode-block" id="to_spark_geography"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.to_spark_geography">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">to_spark_geography</span><span class="p">(</span><span class="n">geometry</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Convert Shapely or Sedona Geography to Spark's native geography value.</span>
+
+<span class="sd">    An unset Shapely SRID (0) becomes Spark geography's default 4326 on 4.2+.</span>
+<span class="sd">    Other SRIDs are preserved for Spark's JVM boundary to validate. Older</span>
+<span class="sd">    runtimes retain Sedona's Geography wrapper and SRID. A schema that names</span>
+<span class="sd">    another SRID, such as ``GeographyType(4269)``, takes a Spark session in</span>
+<span class="sd">    this process. Use an ANY schema in a Spark Connect client.</span>
+<span class="sd">    This conversion does not change Sedona's S2 computation semantics.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">geometry</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">Geography</span><span class="p">):</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">geometry</span>
+        <span class="n">geometry</span> <span class="o">=</span> <span class="n">geometry</span><span class="o">.</span><span class="n">geometry</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">Geography</span><span class="p">(</span><span class="n">geometry</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">Geography</span> <span class="k">as</span> <span class="n">NativeGeography</span>
+
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">NativeGeography</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">geometry</span>
+    <span class="n">wkb</span> <span class="o">=</span> <span class="n">_native_wkb</span><span class="p">(</span><span class="n">geometry</span><span class="p">)</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">shapely</span>
+
+    <span class="n">srid</span> <span class="o">=</span> <span class="nb">int</span><span class="p">(</span><span class="n">shapely</span><span class="o">.</span><span class="n">get_srid</span><span class="p">(</span><span class="n">geometry</span><span class="p">))</span> <span class="ow">or</span> <span class="mi">4326</span>
+    <span class="k">return</span> <span class="n">NativeGeography</span><span class="o">.</span><span class="n">fromWKB</span><span class="p">(</span><span class="n">wkb</span><span class="p">,</span> <span class="n">srid</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="to_shapely"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.to_shapely">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">to_shapely</span><span class="p">(</span><span class="n">value</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Convert native/Sedona spatial values to Shapely, retaining SRID.</span>
+
+<span class="sd">    Shapely values and ``None`` pass through. Native conversion needs Shapely 2+.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="n">Geography</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">value</span><span class="o">.</span><span class="n">geometry</span>
+    <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">Geography</span> <span class="k">as</span> <span class="n">NativeGeography</span><span class="p">,</span> <span class="n">Geometry</span>
+
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">value</span><span class="p">,</span> <span class="p">(</span><span class="n">Geometry</span><span class="p">,</span> <span class="n">NativeGeography</span><span class="p">)):</span>
+            <span class="kn">import</span><span class="w"> </span><span class="nn">shapely</span>
+
+            <span class="k">if</span> <span class="ow">not</span> <span class="nb">hasattr</span><span class="p">(</span><span class="n">shapely</span><span class="p">,</span> <span class="s2">"from_wkb"</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ImportError</span><span class="p">(</span>
+                    <span class="s2">"Spark 4.2 spatial conversion requires Shapely 2 or later"</span>
+                <span class="p">)</span>
+            <span class="k">return</span> <span class="n">shapely</span><span class="o">.</span><span class="n">set_srid</span><span class="p">(</span>
+                <span class="n">shapely</span><span class="o">.</span><span class="n">from_wkb</span><span class="p">(</span><span class="nb">bytes</span><span class="p">(</span><span class="n">value</span><span class="o">.</span><span class="n">getBytes</span><span class="p">())),</span> <span class="n">value</span><span class="o">.</span><span class="n">getSrid</span><span class="p">()</span>
+            <span class="p">)</span>
+    <span class="k">return</span> <span class="n">value</span></div>
+
+
+<span class="k">try</span><span class="p">:</span>  <span class="c1"># PySpark &gt;= 4.1</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeographyType</span> <span class="k">as</span> <span class="n">SparkGeographyType</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeometryType</span> <span class="k">as</span> <span class="n">SparkGeometryType</span>
+<span class="k">except</span> <span class="ne">ImportError</span><span class="p">:</span>  <span class="c1"># PySpark &lt; 4.1</span>
+    <span class="n">SparkGeographyType</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">SparkGeometryType</span> <span class="o">=</span> <span class="kc">None</span>
+
+
+<div class="viewcode-block" id="is_geometry_type"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.is_geometry_type">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">is_geometry_type</span><span class="p">(</span><span class="n">data_type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return whether a schema type represents geometry.</span>
+
+<span class="sd">    Recognizes Sedona's geometry UDT and Spark's native ``GeometryType``</span>
+<span class="sd">    when available. This check does not require an active Spark session.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    data_type : pyspark.sql.types.DataType</span>
+<span class="sd">        The data type to check, such as ``df.schema["geom"].dataType``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    bool</span>
+<span class="sd">        Whether the type represents a geometry column.</span>
+
+<span class="sd">    .. versionadded:: 2.0.0</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data_type</span><span class="p">,</span> <span class="p">(</span><span class="n">GeometryType</span><span class="p">,</span> <span class="n">LegacyGeometryType</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="n">SparkGeometryType</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data_type</span><span class="p">,</span> <span class="n">SparkGeometryType</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="is_geography_type"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.is_geography_type">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">is_geography_type</span><span class="p">(</span><span class="n">data_type</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Return whether a schema type represents geography.</span>
+
+<span class="sd">    Recognizes Sedona's geography UDT and Spark's native ``GeographyType``</span>
+<span class="sd">    when available. This check does not require an active Spark session.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    data_type : pyspark.sql.types.DataType</span>
+<span class="sd">        The data type to check, such as ``df.schema["geog"].dataType``.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    bool</span>
+<span class="sd">        Whether the type represents a geography column.</span>
+
+<span class="sd">    .. versionadded:: 2.0.0</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data_type</span><span class="p">,</span> <span class="p">(</span><span class="n">GeographyType</span><span class="p">,</span> <span class="n">LegacyGeographyType</span><span class="p">)):</span>
+        <span class="k">return</span> <span class="kc">True</span>
+    <span class="k">return</span> <span class="n">SparkGeographyType</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">data_type</span><span class="p">,</span> <span class="n">SparkGeographyType</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="Box2DType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Box2DType</span><span class="p">(</span><span class="n">UserDefinedType</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Spark SQL type of Sedona ``box2d`` columns, such as the result of ``ST_Box2D``.</span>
+
+<span class="sd">    Values are :class:`sedona.spark.core.geom.box2d.Box2D` objects in Python, with</span>
+<span class="sd">    ``xmin``, ``ymin``, ``xmax`` and ``ymax`` attributes. A column of this type is</span>
+<span class="sd">    stored as a struct of those four doubles.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="Box2DType.sqlType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.sqlType">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sqlType</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">StructType</span><span class="p">(</span>
+            <span class="p">[</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"xmin"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"ymin"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"xmax"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"ymax"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="p">)</span></div>
+
+<div class="viewcode-block" id="Box2DType.serialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.serialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">obj</span><span class="o">.</span><span class="n">xmin</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">ymin</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">xmax</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">ymax</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="Box2DType.deserialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.deserialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">deserialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">datum</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Box2D</span><span class="p">(</span><span class="n">datum</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">3</span><span class="p">])</span></div>
+
+<div class="viewcode-block" id="Box2DType.module"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.module">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">module</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"sedona.spark.sql.types"</span></div>
+
+<div class="viewcode-block" id="Box2DType.needConversion"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.needConversion">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">needConversion</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+<div class="viewcode-block" id="Box2DType.scalaUDT"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box2DType.scalaUDT">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scalaUDT</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"org.apache.spark.sql.sedona_sql.UDT.Box2DUDT"</span></div></div>
+
+
+<div class="viewcode-block" id="Box3DType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">Box3DType</span><span class="p">(</span><span class="n">UserDefinedType</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Spark SQL type of Sedona ``box3d`` columns, such as the result of ``ST_Box3D``.</span>
+
+<span class="sd">    Values are :class:`sedona.spark.core.geom.box3d.Box3D` objects in Python, with</span>
+<span class="sd">    ``xmin``, ``ymin``, ``zmin``, ``xmax``, ``ymax`` and ``zmax`` attributes. A</span>
+<span class="sd">    column of this type is stored as a struct of those six doubles.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="Box3DType.sqlType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.sqlType">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sqlType</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">StructType</span><span class="p">(</span>
+            <span class="p">[</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"xmin"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"ymin"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"zmin"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"xmax"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"ymax"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+                <span class="n">StructField</span><span class="p">(</span><span class="s2">"zmax"</span><span class="p">,</span> <span class="n">DoubleType</span><span class="p">(),</span> <span class="n">nullable</span><span class="o">=</span><span class="kc">False</span><span class="p">),</span>
+            <span class="p">]</span>
+        <span class="p">)</span></div>
+
+<div class="viewcode-block" id="Box3DType.serialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.serialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">return</span> <span class="p">(</span><span class="n">obj</span><span class="o">.</span><span class="n">xmin</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">ymin</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">zmin</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">xmax</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">ymax</span><span class="p">,</span> <span class="n">obj</span><span class="o">.</span><span class="n">zmax</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="Box3DType.deserialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.deserialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">deserialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">datum</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">Box3D</span><span class="p">(</span><span class="n">datum</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">3</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">4</span><span class="p">],</span> <span class="n">datum</span><span class="p">[</span><span class="mi">5</span><span class="p">])</span></div>
+
+<div class="viewcode-block" id="Box3DType.module"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.module">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">module</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"sedona.spark.sql.types"</span></div>
+
+<div class="viewcode-block" id="Box3DType.needConversion"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.needConversion">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">needConversion</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+<div class="viewcode-block" id="Box3DType.scalaUDT"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.Box3DType.scalaUDT">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scalaUDT</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"org.apache.spark.sql.sedona_sql.UDT.Box3DUDT"</span></div></div>
+
+
+<div class="viewcode-block" id="RasterType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType">[docs]</a><span class="k">class</span><span class="w"> </span><span class="nc">RasterType</span><span class="p">(</span><span class="n">UserDefinedType</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""Spark SQL type of Sedona raster columns.</span>
+
+<span class="sd">    Raster values are :class:`sedona.spark.raster.SedonaRaster` objects in</span>
+<span class="sd">    Python, which ``DataFrame.collect()`` and Python UDFs receive. Converting</span>
+<span class="sd">    raster values requires ``rasterio``; without it, they raise</span>
+<span class="sd">    ``NotImplementedError``. Only in-db rasters can be converted back to a</span>
+<span class="sd">    raster column, for example when a UDF returns one.</span>
+<span class="sd">    """</span>
+
+<div class="viewcode-block" id="RasterType.sqlType"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.sqlType">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">sqlType</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="n">BinaryType</span><span class="p">()</span></div>
+
+<div class="viewcode-block" id="RasterType.serialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.serialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">serialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">obj</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">raster_serde</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+                <span class="s2">"rasterio is not installed. Please install it to support "</span>
+                <span class="s2">"RasterType serialization"</span>
+            <span class="p">)</span>
+        <span class="k">return</span> <span class="n">raster_serde</span><span class="o">.</span><span class="n">serialize</span><span class="p">(</span><span class="n">obj</span><span class="p">)</span></div>
+
+<div class="viewcode-block" id="RasterType.deserialize"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.deserialize">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">deserialize</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">datum</span><span class="p">):</span>
+        <span class="k">if</span> <span class="n">raster_serde</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">raster_serde</span><span class="o">.</span><span class="n">deserialize</span><span class="p">(</span><span class="n">datum</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+                <span class="s2">"rasterio is not installed. Please install it to support RasterType deserialization"</span>
+            <span class="p">)</span></div>
+
+<div class="viewcode-block" id="RasterType.module"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.module">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">module</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"sedona.spark.sql.types"</span></div>
+
+<div class="viewcode-block" id="RasterType.needConversion"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.needConversion">[docs]</a>    <span class="k">def</span><span class="w"> </span><span class="nf">needConversion</span><span class="p">(</span><span class="bp">self</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">True</span></div>
+
+<div class="viewcode-block" id="RasterType.scalaUDT"><a class="viewcode-back" href="../../../../sedona.spark.sql.html#sedona.spark.sql.types.RasterType.scalaUDT">[docs]</a>    <span class="nd">@classmethod</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">scalaUDT</span><span class="p">(</span><span class="bp">cls</span><span class="p">):</span>
+        <span class="k">return</span> <span class="s2">"org.apache.spark.sql.sedona_sql.UDT.RasterUDT"</span></div></div>
+</pre></div>
+
+           </div>
+          </div>
+    </div>
+
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2025, Apache Software Foundation.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>

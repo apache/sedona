@@ -1,0 +1,765 @@
+
+
+<!DOCTYPE html>
+<html class="writer-html5" lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>sedona.spark.geopandas.io &mdash; Apache Sedona Python Documentation</title>
+      <link rel="stylesheet" type="text/css" href="../../../../_static/pygments.css" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/css/theme.css" />
+      <link rel="stylesheet" type="text/css" href="../../../../_static/custom.css" />
+
+  
+      <script src="../../../../_static/jquery.js"></script>
+      <script src="../../../../_static/_sphinx_javascript_frameworks_compat.js"></script>
+      <script data-url_root="../../../../" id="documentation_options" src="../../../../_static/documentation_options.js"></script>
+      <script src="../../../../_static/doctools.js"></script>
+      <script src="../../../../_static/sphinx_highlight.js"></script>
+    <script src="../../../../_static/js/theme.js"></script>
+    <link rel="index" title="Index" href="../../../../genindex.html" />
+    <link rel="search" title="Search" href="../../../../search.html" />
+     
+    <!-- Google Fonts for Apache Sedona styling -->
+    <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@300;400;500;700&family=Roboto+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+    <!-- Additional meta tags for better rendering -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1565c0">
+
+</head>
+
+<body class="wy-body-for-nav"> 
+  <div class="wy-grid-for-nav">
+    <nav data-toggle="wy-nav-shift" class="wy-nav-side">
+      <div class="wy-side-scroll">
+        <div class="wy-side-nav-search"  style="background: #ff5722" >
+
+          
+          
+          <a href="../../../../index.html" class="icon icon-home">
+            Apache Sedona Python
+          </a>
+<div role="search">
+  <form id="rtd-search-form" class="wy-form" action="../../../../search.html" method="get">
+    <input type="text" name="q" placeholder="Search docs" aria-label="Search docs" />
+    <input type="hidden" name="check_keywords" value="yes" />
+    <input type="hidden" name="area" value="default" />
+  </form>
+</div>
+        </div><div class="wy-menu wy-menu-vertical" data-spy="affix" role="navigation" aria-label="Navigation menu">
+              <p class="caption" role="heading"><span class="caption-text">Contents:</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../../sedona.flink.html">sedona.flink package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#submodules">Submodules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#module-sedona.flink.context">sedona.flink.context module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.flink.html#sedona.flink.context.SedonaContext"><code class="docutils literal notranslate"><span class="pre">SedonaContext</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.flink.html#sedona.flink.context.SedonaContext.create"><code class="docutils literal notranslate"><span class="pre">SedonaContext.create()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.flink.html#module-sedona.flink">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../../../sedona.spark.html">sedona.spark package</a><ul>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#subpackages">Subpackages</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.core.html">sedona.spark.core package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#subpackages">Subpackages</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#module-sedona.spark.core.utils">sedona.spark.core.utils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.core.html#module-sedona.spark.core">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html">sedona.spark.geoarrow package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#module-sedona.spark.geoarrow.geoarrow">sedona.spark.geoarrow.geoarrow module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geoarrow.html#module-sedona.spark.geoarrow">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.geopandas.html">sedona.spark.geopandas package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.api.html">sedona.spark.geopandas core</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.io.html">sedona.spark.geopandas.io</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.geopandas.tools.html">sedona.spark.geopandas.tools</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.maps.html">sedona.spark.maps package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaKepler">sedona.spark.maps.SedonaKepler module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaMapUtils">sedona.spark.maps.SedonaMapUtils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps.SedonaPyDeck">sedona.spark.maps.SedonaPyDeck module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.maps.html#module-sedona.spark.maps">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.raster.html">sedona.spark.raster package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.awt_raster">sedona.spark.raster.awt_raster module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.data_buffer">sedona.spark.raster.data_buffer module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.meta">sedona.spark.raster.meta module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.raster_serde">sedona.spark.raster.raster_serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.sample_model">sedona.spark.raster.sample_model module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster.sedona_raster">sedona.spark.raster.sedona_raster module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster.html#module-sedona.spark.raster">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html">sedona.spark.raster_utils package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#module-sedona.spark.raster_utils.SedonaUtils">sedona.spark.raster_utils.SedonaUtils module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.raster_utils.html#module-sedona.spark.raster_utils">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.register.html">sedona.spark.register package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register.geo_registrator">sedona.spark.register.geo_registrator module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register.java_libs">sedona.spark.register.java_libs module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.register.html#module-sedona.spark.register">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.sql.html">sedona.spark.sql package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#sedona-spark-sql-connect-module">sedona.spark.sql.connect module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.dataframe_api">sedona.spark.sql.dataframe_api module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.exceptions">sedona.spark.sql.exceptions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.functions">sedona.spark.sql.functions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_aggregates">sedona.spark.sql.st_aggregates module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_constructors">sedona.spark.sql.st_constructors module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_functions">sedona.spark.sql.st_functions module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.st_predicates">sedona.spark.sql.st_predicates module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql.types">sedona.spark.sql.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.sql.html#module-sedona.spark.sql">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.stac.html">sedona.spark.stac package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac.client">sedona.spark.stac.client module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac.collection_client">sedona.spark.stac.collection_client module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stac.html#module-sedona.spark.stac">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.stats.html">sedona.spark.stats package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#subpackages">Subpackages</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#module-sedona.spark.stats.weighting">sedona.spark.stats.weighting module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.stats.html#module-sedona.spark.stats">Module contents</a></li>
+</ul>
+</li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.utils.html">sedona.spark.utils package</a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#submodules">Submodules</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.abstract_parser">sedona.spark.utils.abstract_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.adapter">sedona.spark.utils.adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.binary_parser">sedona.spark.utils.binary_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.decorators">sedona.spark.utils.decorators module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_adapter">sedona.spark.utils.geometry_adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_serde">sedona.spark.utils.geometry_serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geometry_serde_general">sedona.spark.utils.geometry_serde_general module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.geomserde_speedup">sedona.spark.utils.geomserde_speedup module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.jvm">sedona.spark.utils.jvm module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.meta">sedona.spark.utils.meta module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.prep">sedona.spark.utils.prep module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.serde">sedona.spark.utils.serde module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.spatial_rdd_parser">sedona.spark.utils.spatial_rdd_parser module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.structured_adapter">sedona.spark.utils.structured_adapter module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils.types">sedona.spark.utils.types module</a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.utils.html#module-sedona.spark.utils">Module contents</a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#submodules">Submodules</a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#module-sedona.spark.SedonaContext">sedona.spark.SedonaContext module</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext"><code class="docutils literal notranslate"><span class="pre">SedonaContext</span></code></a><ul>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.__init__"><code class="docutils literal notranslate"><span class="pre">SedonaContext.__init__()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.builder"><code class="docutils literal notranslate"><span class="pre">SedonaContext.builder()</span></code></a></li>
+<li class="toctree-l4"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.SedonaContext.SedonaContext.create"><code class="docutils literal notranslate"><span class="pre">SedonaContext.create()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+<li class="toctree-l2"><a class="reference internal" href="../../../../sedona.spark.html#module-sedona.spark">Module contents</a><ul>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.is_remote_only"><code class="docutils literal notranslate"><span class="pre">is_remote_only()</span></code></a></li>
+<li class="toctree-l3"><a class="reference internal" href="../../../../sedona.spark.html#sedona.spark.to_sedonadb"><code class="docutils literal notranslate"><span class="pre">to_sedonadb()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+        </div>
+      </div>
+    </nav>
+
+    <section data-toggle="wy-nav-shift" class="wy-nav-content-wrap"><nav class="wy-nav-top" aria-label="Mobile navigation menu"  style="background: #ff5722" >
+          <i data-toggle="wy-nav-top" class="fa fa-bars"></i>
+          <a href="../../../../index.html">Apache Sedona Python</a>
+      </nav>
+
+      <div class="wy-nav-content">
+        <div class="rst-content">
+          <div role="navigation" aria-label="Page navigation">
+  <ul class="wy-breadcrumbs">
+      <li><a href="../../../../index.html" class="icon icon-home" aria-label="Home"></a></li>
+          <li class="breadcrumb-item"><a href="../../../index.html">Module code</a></li>
+          <li class="breadcrumb-item"><a href="../../spark.html">sedona.spark</a></li>
+      <li class="breadcrumb-item active">sedona.spark.geopandas.io</li>
+      <li class="wy-breadcrumbs-aside">
+      </li>
+  </ul>
+  <hr/>
+</div>
+          <div role="main" class="document" itemscope="itemscope" itemtype="http://schema.org/Article">
+    <div class="sedona-content-wrapper">
+        
+           <div itemprop="articleBody">
+             
+  <h1>Source code for sedona.spark.geopandas.io</h1><div class="highlight"><pre>
+<span></span><span class="c1"># Licensed to the Apache Software Foundation (ASF) under one</span>
+<span class="c1"># or more contributor license agreements.  See the NOTICE file</span>
+<span class="c1"># distributed with this work for additional information</span>
+<span class="c1"># regarding copyright ownership.  The ASF licenses this file</span>
+<span class="c1"># to you under the Apache License, Version 2.0 (the</span>
+<span class="c1"># "License"); you may not use this file except in compliance</span>
+<span class="c1"># with the License.  You may obtain a copy of the License at</span>
+<span class="c1">#</span>
+<span class="c1">#   http://www.apache.org/licenses/LICENSE-2.0</span>
+<span class="c1">#</span>
+<span class="c1"># Unless required by applicable law or agreed to in writing,</span>
+<span class="c1"># software distributed under the License is distributed on an</span>
+<span class="c1"># "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY</span>
+<span class="c1"># KIND, either express or implied.  See the License for the</span>
+<span class="c1"># specific language governing permissions and limitations</span>
+<span class="c1"># under the License.</span>
+
+<span class="kn">import</span><span class="w"> </span><span class="nn">inspect</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">os</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">typing</span><span class="w"> </span><span class="kn">import</span> <span class="n">Union</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pyspark.pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">ps</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.geopandas</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeoDataFrame</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.pandas.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_session</span><span class="p">,</span> <span class="n">scol_for</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.pandas.internal</span><span class="w"> </span><span class="kn">import</span> <span class="n">SPARK_DEFAULT_INDEX_NAME</span><span class="p">,</span> <span class="n">NATURAL_ORDER_COLUMN_NAME</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.pandas.frame</span><span class="w"> </span><span class="kn">import</span> <span class="n">InternalFrame</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.pandas.utils</span><span class="w"> </span><span class="kn">import</span> <span class="n">validate_mode</span><span class="p">,</span> <span class="n">log_advice</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pandas.api.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">is_integer_dtype</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">GeometryType</span>
+
+
+<div class="viewcode-block" id="list_layers"><a class="viewcode-back" href="../../../../sedona.spark.geopandas.io.html#sedona.spark.geopandas.io.list_layers">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">list_layers</span><span class="p">(</span><span class="n">filename</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    List vector layers and nonspatial tables in a GeoPackage.</span>
+
+<span class="sd">    .. versionadded:: 2.0.0</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    filename : str or path-like</span>
+<span class="sd">        Path to one GeoPackage (``.gpkg``) file, including Hadoop-supported</span>
+<span class="sd">        paths such as ``s3a://bucket/data.gpkg``. Bytes and file-like objects</span>
+<span class="sd">        are not supported. A glob must resolve to exactly one file.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    pandas.DataFrame</span>
+<span class="sd">        Columns ``name`` and ``geometry_type``, sorted by name. Registered</span>
+<span class="sd">        nonspatial tables, including legacy ``aspatial`` tables, have ``None``</span>
+<span class="sd">        as their geometry type. Raster tile tables are excluded.</span>
+
+<span class="sd">    Notes</span>
+<span class="sd">    -----</span>
+<span class="sd">    Unlike GeoPandas, this currently supports GeoPackage only. It uses</span>
+<span class="sd">    Sedona's Spark reader, not Pyogrio. Only layer metadata is collected to</span>
+<span class="sd">    the driver; no feature geometries are read. The reader copies remote</span>
+<span class="sd">    GeoPackages in full to executor-local temporary storage, so remote</span>
+<span class="sd">    I/O and temporary disk space scale with the file size.</span>
+
+<span class="sd">    Types describe declared metadata, including empty layers. Concrete</span>
+<span class="sd">    types permitting Z use a `` Z`` suffix; M is not represented, matching</span>
+<span class="sd">    GeoPandas with Pyogrio.</span>
+<span class="sd">    Generic geometry layers report ``Unknown``. Only core GeoPackage</span>
+<span class="sd">    geometry types are supported.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; layers = list_layers("city.gpkg")</span>
+<span class="sd">    &gt;&gt;&gt; layers.columns.tolist()</span>
+<span class="sd">    ['name', 'geometry_type']</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="p">(</span><span class="nb">str</span><span class="p">,</span> <span class="n">os</span><span class="o">.</span><span class="n">PathLike</span><span class="p">)):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span><span class="s2">"filename must be a string or path-like object"</span><span class="p">)</span>
+    <span class="n">filename</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">fspath</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">filename</span><span class="p">,</span> <span class="nb">str</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">TypeError</span><span class="p">(</span>
+            <span class="s2">"filename must be a string or path-like object returning a string"</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".gpkg"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"list_layers currently supports GeoPackage (.gpkg) files only"</span><span class="p">)</span>
+
+    <span class="n">metadata</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">default_session</span><span class="p">()</span>
+        <span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geopackage"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">option</span><span class="p">(</span><span class="s2">"showMetadata"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">option</span><span class="p">(</span><span class="s2">"includeGeometryType"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+    <span class="p">)</span>
+    <span class="n">layers</span> <span class="o">=</span> <span class="p">(</span>
+        <span class="n">metadata</span><span class="o">.</span><span class="n">where</span><span class="p">(</span><span class="s2">"data_type IN ('features', 'attributes', 'aspatial')"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">selectExpr</span><span class="p">(</span><span class="s2">"table_name AS name"</span><span class="p">,</span> <span class="s2">"geometry_type"</span><span class="p">)</span>
+        <span class="o">.</span><span class="n">toPandas</span><span class="p">()</span>
+    <span class="p">)</span>
+    <span class="k">return</span> <span class="n">layers</span><span class="o">.</span><span class="n">sort_values</span><span class="p">(</span><span class="s2">"name"</span><span class="p">)</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span></div>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_to_file</span><span class="p">(</span>
+    <span class="n">df</span><span class="p">:</span> <span class="n">GeoDataFrame</span><span class="p">,</span>
+    <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span>
+    <span class="n">driver</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="n">index</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">bool</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Write the ``GeoDataFrame`` to a file.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    path : string</span>
+<span class="sd">        File path or file handle to write to.</span>
+<span class="sd">    driver : string, default None</span>
+<span class="sd">        The format driver used to write the file.</span>
+<span class="sd">        If not specified, it attempts to infer it from the file extension.</span>
+<span class="sd">        If no extension is specified, Sedona will error.</span>
+<span class="sd">        Options:</span>
+<span class="sd">            - "geojson"</span>
+<span class="sd">            - "geopackage"</span>
+<span class="sd">            - "geoparquet"</span>
+<span class="sd">    schema : dict, default None</span>
+<span class="sd">        Not applicable to Sedona's implementation.</span>
+<span class="sd">    index : bool, default None</span>
+<span class="sd">        If True, write index into one or more columns (for MultiIndex).</span>
+<span class="sd">        Default None writes the index into one or more columns only if</span>
+<span class="sd">        the index is named, is a MultiIndex, or has a non-integer data</span>
+<span class="sd">        type. If False, no index is written.</span>
+<span class="sd">    mode : string, default 'w'</span>
+<span class="sd">        The write mode, 'w' to overwrite the existing file and 'a' to append.</span>
+<span class="sd">        'overwrite' and 'append' are equivalent to 'w' and 'a' respectively.</span>
+<span class="sd">    crs : pyproj.CRS, default None</span>
+<span class="sd">        If specified, the CRS is passed to Fiona to</span>
+<span class="sd">        better control how the file is written. If None, GeoPandas</span>
+<span class="sd">        will determine the CRS based on CRS df attribute.</span>
+<span class="sd">        The value can be anything accepted</span>
+<span class="sd">        by :meth:`pyproj.CRS.from_user_input() &lt;pyproj.crs.CRS.from_user_input&gt;`,</span>
+<span class="sd">        such as an authority string (eg "EPSG:4326") or a WKT string.</span>
+<span class="sd">    engine : str</span>
+<span class="sd">        Not applicable to Sedona's implementation.</span>
+<span class="sd">    metadata : dict[str, str], default None</span>
+<span class="sd">        Optional metadata to be stored in the file. Keys and values must be</span>
+<span class="sd">        strings. Supported only for "GPKG" driver. Not supported by Sedona.</span>
+<span class="sd">    **kwargs :</span>
+<span class="sd">        Keyword args to be passed to the engine, and can be used to write</span>
+<span class="sd">        to multi-layer data, store data within archives (zip files), etc.</span>
+<span class="sd">        In case of the "pyogrio" engine, the keyword arguments are passed to</span>
+<span class="sd">        `pyogrio.write_dataframe`. In case of the "fiona" engine, the keyword</span>
+<span class="sd">        arguments are passed to fiona.open`. For more information on possible</span>
+<span class="sd">        keywords, type: ``import pyogrio; help(pyogrio.write_dataframe)``.</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+
+<span class="sd">    &gt;&gt;&gt; gdf = GeoDataFrame({"geometry": [Point(0, 0), LineString([(0, 0), (1, 1)])], "int": [1, 2]}</span>
+<span class="sd">    &gt;&gt;&gt; gdf.to_file(filepath, format="geoparquet")</span>
+
+<span class="sd">    With selected drivers you can also append to a file with `mode="a"`:</span>
+
+<span class="sd">    &gt;&gt;&gt; gdf.to_file(gdf, driver="geojson", mode="a")</span>
+
+<span class="sd">    When the index is of non-integer dtype, index=None (default) is treated as True, writing the index to the file.</span>
+
+<span class="sd">    &gt;&gt;&gt; gdf = GeoDataFrame({"geometry": [Point(0, 0)]}, index=["a", "b"])</span>
+<span class="sd">    &gt;&gt;&gt; gdf.to_file(gdf, driver="geoparquet")</span>
+<span class="sd">    """</span>
+
+    <span class="n">ext_to_driver</span> <span class="o">=</span> <span class="p">{</span>
+        <span class="s2">".parquet"</span><span class="p">:</span> <span class="s2">"GeoParquet"</span><span class="p">,</span>
+        <span class="s2">".json"</span><span class="p">:</span> <span class="s2">"GeoJSON"</span><span class="p">,</span>
+        <span class="s2">".geojson"</span><span class="p">:</span> <span class="s2">"GeoJSON"</span><span class="p">,</span>
+    <span class="p">}</span>
+
+    <span class="c1"># Auto detect driver from filename if not provided.</span>
+    <span class="k">if</span> <span class="n">driver</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">_</span><span class="p">,</span> <span class="n">extension</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">splitext</span><span class="p">(</span><span class="n">path</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">extension</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">ext_to_driver</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported file extension: </span><span class="si">{</span><span class="n">extension</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+        <span class="n">driver</span> <span class="o">=</span> <span class="n">ext_to_driver</span><span class="p">[</span><span class="n">extension</span><span class="p">]</span>
+
+    <span class="n">spark_fmt</span> <span class="o">=</span> <span class="n">driver</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+
+    <span class="n">crs</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"crs"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">crs</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">pyproj</span><span class="w"> </span><span class="kn">import</span> <span class="n">CRS</span>
+
+        <span class="n">crs</span> <span class="o">=</span> <span class="n">CRS</span><span class="o">.</span><span class="n">from_user_input</span><span class="p">(</span><span class="n">crs</span><span class="p">)</span>
+
+    <span class="c1"># The frame is resolved once so that the columns written and the column names used</span>
+    <span class="c1"># for the options below are the same: renames live in the internal fields and only</span>
+    <span class="c1"># reach the Spark frame when it is resolved.</span>
+    <span class="n">internal</span> <span class="o">=</span> <span class="n">df</span><span class="o">.</span><span class="n">_internal</span><span class="o">.</span><span class="n">resolved_copy</span>
+    <span class="n">spark_df</span> <span class="o">=</span> <span class="n">internal</span><span class="o">.</span><span class="n">spark_frame</span><span class="o">.</span><span class="n">drop</span><span class="p">(</span><span class="n">NATURAL_ORDER_COLUMN_NAME</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">index</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># Determine if index attribute(s) should be saved to file</span>
+        <span class="c1"># (only if they are named or are non-integer).</span>
+        <span class="n">index</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">names</span><span class="p">)</span> <span class="o">!=</span> <span class="p">[</span><span class="kc">None</span><span class="p">]</span> <span class="ow">or</span> <span class="ow">not</span> <span class="n">is_integer_dtype</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">dtype</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">index</span><span class="p">:</span>
+        <span class="n">log_advice</span><span class="p">(</span>
+            <span class="s2">"If index is not True is not specified for `to_file`, "</span>
+            <span class="s2">"the existing index is lost when writing to a file."</span>
+        <span class="p">)</span>
+        <span class="n">spark_df</span> <span class="o">=</span> <span class="n">spark_df</span><span class="o">.</span><span class="n">drop</span><span class="p">(</span><span class="n">SPARK_DEFAULT_INDEX_NAME</span><span class="p">)</span>
+
+    <span class="k">if</span> <span class="n">spark_fmt</span> <span class="o">==</span> <span class="s2">"geoparquet"</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.geopandas._crs</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_crs_metadata</span>
+
+        <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.geopandas._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">fixed_srid</span>
+
+            <span class="k">for</span> <span class="n">column_name</span><span class="p">,</span> <span class="n">field</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span>
+                <span class="n">internal</span><span class="o">.</span><span class="n">data_spark_column_names</span><span class="p">,</span> <span class="n">internal</span><span class="o">.</span><span class="n">data_fields</span>
+            <span class="p">):</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">spark_type</span><span class="p">,</span> <span class="n">GeometryType</span><span class="p">):</span>
+                    <span class="k">continue</span>
+                <span class="n">has_crs_metadata</span><span class="p">,</span> <span class="n">column_crs</span> <span class="o">=</span> <span class="n">read_crs_metadata</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">has_crs_metadata</span><span class="p">:</span>
+                    <span class="n">srid</span> <span class="o">=</span> <span class="n">column_crs</span><span class="o">.</span><span class="n">to_epsg</span><span class="p">()</span> <span class="k">if</span> <span class="n">column_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="mi">0</span>
+                    <span class="k">if</span> <span class="n">srid</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                            <span class="s2">"Native GeoParquet requires a supported EPSG CRS"</span>
+                        <span class="p">)</span>
+                    <span class="n">spark_df</span> <span class="o">=</span> <span class="n">spark_df</span><span class="o">.</span><span class="n">withColumn</span><span class="p">(</span>
+                        <span class="n">column_name</span><span class="p">,</span> <span class="n">fixed_srid</span><span class="p">(</span><span class="n">scol_for</span><span class="p">(</span><span class="n">spark_df</span><span class="p">,</span> <span class="n">column_name</span><span class="p">),</span> <span class="n">srid</span><span class="p">)</span>
+                    <span class="p">)</span>
+        <span class="n">writer</span> <span class="o">=</span> <span class="n">spark_df</span><span class="o">.</span><span class="n">write</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geoparquet"</span><span class="p">)</span>
+
+        <span class="c1"># A CRS assigned on a frame lives in column metadata, not necessarily in the</span>
+        <span class="c1"># geometry SRIDs the writer derives CRS from, so pass it through explicitly.</span>
+        <span class="c1"># geoparquet.crs would apply to every geometry column, so each column gets its</span>
+        <span class="c1"># own option and anything the caller set is left alone.</span>
+        <span class="k">if</span> <span class="s2">"geoparquet.crs"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.geopandas._crs</span><span class="w"> </span><span class="kn">import</span> <span class="n">read_crs_metadata</span>
+
+            <span class="k">for</span> <span class="n">column_name</span><span class="p">,</span> <span class="n">field</span> <span class="ow">in</span> <span class="nb">zip</span><span class="p">(</span>
+                <span class="n">internal</span><span class="o">.</span><span class="n">data_spark_column_names</span><span class="p">,</span> <span class="n">internal</span><span class="o">.</span><span class="n">data_fields</span>
+            <span class="p">):</span>
+                <span class="n">option</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"geoparquet.crs.</span><span class="si">{</span><span class="n">column_name</span><span class="si">}</span><span class="s2">"</span>
+                <span class="k">if</span> <span class="n">option</span> <span class="ow">in</span> <span class="n">kwargs</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">spark_type</span><span class="p">,</span> <span class="n">GeometryType</span><span class="p">):</span>
+                    <span class="k">continue</span>
+
+                <span class="n">has_crs_metadata</span><span class="p">,</span> <span class="n">column_crs</span> <span class="o">=</span> <span class="n">read_crs_metadata</span><span class="p">(</span><span class="n">field</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">has_crs_metadata</span> <span class="ow">and</span> <span class="n">column_crs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                    <span class="n">writer</span> <span class="o">=</span> <span class="n">writer</span><span class="o">.</span><span class="n">option</span><span class="p">(</span><span class="n">option</span><span class="p">,</span> <span class="n">column_crs</span><span class="o">.</span><span class="n">to_json</span><span class="p">())</span>
+
+    <span class="k">elif</span> <span class="n">spark_fmt</span> <span class="o">==</span> <span class="s2">"geojson"</span><span class="p">:</span>
+        <span class="n">writer</span> <span class="o">=</span> <span class="n">spark_df</span><span class="o">.</span><span class="n">write</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geojson"</span><span class="p">)</span>
+
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported spark format: </span><span class="si">{</span><span class="n">spark_fmt</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">default_mode</span> <span class="o">=</span> <span class="s2">"overwrite"</span>
+    <span class="n">mode</span> <span class="o">=</span> <span class="n">validate_mode</span><span class="p">(</span><span class="n">kwargs</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"mode"</span><span class="p">,</span> <span class="n">default_mode</span><span class="p">))</span>
+
+    <span class="n">writer</span><span class="o">.</span><span class="n">mode</span><span class="p">(</span><span class="n">mode</span><span class="p">)</span><span class="o">.</span><span class="n">save</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+
+
+<div class="viewcode-block" id="read_file"><a class="viewcode-back" href="../../../../sedona.spark.geopandas.io.html#sedona.spark.geopandas.io.read_file">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">read_file</span><span class="p">(</span><span class="n">filename</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">format</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="kc">None</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Alternate constructor to create a ``GeoDataFrame`` from a file.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    filename : str</span>
+<span class="sd">        File path or file handle to read from. If the path is a directory,</span>
+<span class="sd">        Sedona will read all files in the directory into a dataframe.</span>
+<span class="sd">    format : str, default None</span>
+<span class="sd">        The format of the file to read. If None, Sedona will infer the format</span>
+<span class="sd">        from the file extension. Note, inferring the format from the file extension</span>
+<span class="sd">        is not supported for directories.</span>
+<span class="sd">        Options:</span>
+<span class="sd">            - "shapefile"</span>
+<span class="sd">            - "geojson"</span>
+<span class="sd">            - "geopackage"</span>
+<span class="sd">            - "geoparquet"</span>
+<span class="sd">    **kwargs</span>
+<span class="sd">        Reader options. Only ``table_name`` is used: the name of the table to</span>
+<span class="sd">        read, required when ``format`` is "geopackage". Sedona warns about any</span>
+<span class="sd">        other keyword argument, since other GeoPandas reader options are not</span>
+<span class="sd">        supported.</span>
+
+<span class="sd">    See also</span>
+<span class="sd">    --------</span>
+<span class="sd">    GeoDataFrame.to_file : write GeoDataFrame to file</span>
+<span class="sd">    """</span>
+
+    <span class="c1"># We warn the user if they try to use arguments that GeoPandas supports but not Sedona.</span>
+    <span class="n">unsupported</span> <span class="o">=</span> <span class="p">{</span><span class="n">k</span><span class="p">:</span> <span class="n">v</span> <span class="k">for</span> <span class="n">k</span><span class="p">,</span> <span class="n">v</span> <span class="ow">in</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">items</span><span class="p">()</span> <span class="k">if</span> <span class="n">k</span> <span class="o">!=</span> <span class="s2">"table_name"</span><span class="p">}</span>
+    <span class="k">if</span> <span class="n">unsupported</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The given arguments are not supported in Sedona: </span><span class="si">{</span><span class="n">unsupported</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">spark</span> <span class="o">=</span> <span class="n">default_session</span><span class="p">()</span>
+
+    <span class="c1"># If format is not specified, infer it from the file extension</span>
+    <span class="k">if</span> <span class="nb">format</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isdir</span><span class="p">(</span><span class="n">filename</span><span class="p">):</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"Inferring the format from the file extension is not supported for directories: </span><span class="si">{</span><span class="n">filename</span><span class="si">}</span><span class="s2">"</span>
+            <span class="p">)</span>
+        <span class="k">if</span> <span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".shp"</span><span class="p">):</span>
+            <span class="nb">format</span> <span class="o">=</span> <span class="s2">"shapefile"</span>
+        <span class="k">elif</span> <span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".json"</span><span class="p">):</span>
+            <span class="nb">format</span> <span class="o">=</span> <span class="s2">"geojson"</span>
+        <span class="k">elif</span> <span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".parquet"</span><span class="p">):</span>
+            <span class="nb">format</span> <span class="o">=</span> <span class="s2">"geoparquet"</span>
+        <span class="k">elif</span> <span class="n">filename</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".gpkg"</span><span class="p">):</span>
+            <span class="nb">format</span> <span class="o">=</span> <span class="s2">"geopackage"</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported file type: </span><span class="si">{</span><span class="n">filename</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="nb">format</span> <span class="o">=</span> <span class="nb">format</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span>
+
+    <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"shapefile"</span><span class="p">:</span>
+        <span class="n">sdf</span> <span class="o">=</span> <span class="n">spark</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"shapefile"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">sdf</span><span class="p">)</span>
+    <span class="k">elif</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"geojson"</span><span class="p">:</span>
+        <span class="n">sdf</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">spark</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geojson"</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">option</span><span class="p">(</span><span class="s2">"multiLine"</span><span class="p">,</span> <span class="s2">"true"</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">select</span><span class="p">(</span>
+                <span class="s2">"geometry"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"properties.*"</span>
+            <span class="p">)</span>  <span class="c1"># select all non-geometry columns (which are under properties)</span>
+        <span class="p">)</span>
+        <span class="c1"># GeoJSON also has a 'type' field, but we ignore it.</span>
+
+    <span class="k">elif</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"geopackage"</span><span class="p">:</span>
+        <span class="n">table_name</span> <span class="o">=</span> <span class="n">kwargs</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"table_name"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">table_name</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="s2">"table_name is required for geopackage"</span><span class="p">)</span>
+        <span class="n">sdf</span> <span class="o">=</span> <span class="p">(</span>
+            <span class="n">spark</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geopackage"</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">option</span><span class="p">(</span><span class="s2">"tableName"</span><span class="p">,</span> <span class="n">table_name</span><span class="p">)</span>
+            <span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+        <span class="p">)</span>
+
+    <span class="k">elif</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"geoparquet"</span><span class="p">:</span>
+        <span class="n">sdf</span> <span class="o">=</span> <span class="n">spark</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"geoparquet"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="n">filename</span><span class="p">)</span>
+
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Unsupported file type: </span><span class="si">{</span><span class="n">filename</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="n">index_spark_columns</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="c1"># If index was retained, we sort by it so the DataFrame has the same order as the original one.</span>
+    <span class="k">if</span> <span class="n">SPARK_DEFAULT_INDEX_NAME</span> <span class="ow">in</span> <span class="n">sdf</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">sdf</span> <span class="o">=</span> <span class="n">sdf</span><span class="o">.</span><span class="n">orderBy</span><span class="p">(</span><span class="n">SPARK_DEFAULT_INDEX_NAME</span><span class="p">)</span>
+        <span class="n">index_spark_columns</span> <span class="o">=</span> <span class="p">[</span><span class="n">scol_for</span><span class="p">(</span><span class="n">sdf</span><span class="p">,</span> <span class="n">SPARK_DEFAULT_INDEX_NAME</span><span class="p">)]</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span>
+
+    <span class="k">if</span> <span class="n">USES_NATIVE_SPATIAL_TYPES</span><span class="p">:</span>
+        <span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.geopandas._native</span><span class="w"> </span><span class="kn">import</span> <span class="n">from_spark</span>
+
+        <span class="n">wrapped</span> <span class="o">=</span> <span class="n">from_spark</span><span class="p">(</span>
+            <span class="n">sdf</span><span class="p">,</span>
+            <span class="n">index_col</span><span class="o">=</span><span class="n">SPARK_DEFAULT_INDEX_NAME</span> <span class="k">if</span> <span class="n">index_spark_columns</span> <span class="k">else</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">if</span> <span class="n">index_spark_columns</span><span class="p">:</span>
+            <span class="n">wrapped</span> <span class="o">=</span> <span class="n">ps</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">wrapped</span><span class="o">.</span><span class="n">_internal</span><span class="o">.</span><span class="n">copy</span><span class="p">(</span><span class="n">index_names</span><span class="o">=</span><span class="p">[</span><span class="kc">None</span><span class="p">]))</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">wrapped</span><span class="p">)</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">internal</span> <span class="o">=</span> <span class="n">InternalFrame</span><span class="p">(</span>
+            <span class="n">spark_frame</span><span class="o">=</span><span class="n">sdf</span><span class="p">,</span> <span class="n">index_spark_columns</span><span class="o">=</span><span class="n">index_spark_columns</span>
+        <span class="p">)</span>
+        <span class="n">result</span> <span class="o">=</span> <span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">ps</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">internal</span><span class="p">))</span>
+
+    <span class="c1"># Most readers use "geometry", but formats such as GeoPackage retain the</span>
+    <span class="c1"># source geometry column name (for example, "geom"). Selecting the sole</span>
+    <span class="c1"># GeometryType makes single-geometry file constructors usable without</span>
+    <span class="c1"># inspecting rows or triggering CRS inference. Prefer the conventional</span>
+    <span class="c1"># name when present; an ambiguous multi-geometry source needs reader-level</span>
+    <span class="c1"># primary-column metadata before one can be selected safely.</span>
+    <span class="n">geometry_columns</span> <span class="o">=</span> <span class="p">[</span>
+        <span class="n">field</span><span class="o">.</span><span class="n">name</span>
+        <span class="k">for</span> <span class="n">field</span> <span class="ow">in</span> <span class="n">sdf</span><span class="o">.</span><span class="n">schema</span><span class="o">.</span><span class="n">fields</span>
+        <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">field</span><span class="o">.</span><span class="n">dataType</span><span class="p">,</span> <span class="n">GeometryType</span><span class="p">)</span>
+    <span class="p">]</span>
+    <span class="k">if</span> <span class="s2">"geometry"</span> <span class="ow">in</span> <span class="n">geometry_columns</span><span class="p">:</span>
+        <span class="n">result</span><span class="o">.</span><span class="n">_geometry_column_name</span> <span class="o">=</span> <span class="s2">"geometry"</span>
+    <span class="k">elif</span> <span class="nb">len</span><span class="p">(</span><span class="n">geometry_columns</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">result</span><span class="o">.</span><span class="n">_geometry_column_name</span> <span class="o">=</span> <span class="n">geometry_columns</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+
+    <span class="k">return</span> <span class="n">result</span></div>
+
+
+<div class="viewcode-block" id="read_parquet"><a class="viewcode-back" href="../../../../sedona.spark.geopandas.io.html#sedona.spark.geopandas.io.read_parquet">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">read_parquet</span><span class="p">(</span>
+    <span class="n">path</span><span class="p">,</span>
+    <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">storage_options</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">bbox</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="n">to_pandas_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span>
+    <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Load a Parquet object from the file path, returning a GeoDataFrame.</span>
+
+<span class="sd">    * if no geometry columns are read, this will raise a ``ValueError`` - you</span>
+<span class="sd">      should use the pandas `read_parquet` method instead.</span>
+
+<span class="sd">    If 'crs' key is not present in the GeoParquet metadata associated with the</span>
+<span class="sd">    Parquet object, it will default to "OGC:CRS84" according to the specification.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    path : str, path object</span>
+<span class="sd">        Path to a GeoParquet file or a directory of GeoParquet files.</span>
+<span class="sd">    columns : list-like of strings, default=None</span>
+<span class="sd">        Not currently supported in Sedona</span>
+<span class="sd">    storage_options : dict, optional</span>
+<span class="sd">        Not currently supported in Sedona</span>
+<span class="sd">    bbox : tuple, optional</span>
+<span class="sd">        Not currently supported in Sedona</span>
+<span class="sd">    to_pandas_kwargs : dict, optional</span>
+<span class="sd">        Not currently supported in Sedona</span>
+<span class="sd">    **kwargs</span>
+<span class="sd">        Not currently supported in Sedona. Any keyword argument is ignored with</span>
+<span class="sd">        a warning.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    GeoDataFrame</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from sedona.spark.geopandas import read_parquet</span>
+<span class="sd">    &gt;&gt;&gt; df = read_parquet("data.parquet")  # doctest: +SKIP</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="n">kwargs</span><span class="p">:</span>
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The given arguments are not supported in Sedona: </span><span class="si">{</span><span class="n">kwargs</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+    <span class="k">return</span> <span class="n">read_file</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="nb">format</span><span class="o">=</span><span class="s2">"geoparquet"</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="read_feather"><a class="viewcode-back" href="../../../../sedona.spark.geopandas.io.html#sedona.spark.geopandas.io.read_feather">[docs]</a><span class="k">def</span><span class="w"> </span><span class="nf">read_feather</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="n">to_pandas_kwargs</span><span class="o">=</span><span class="kc">None</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""</span>
+<span class="sd">    Load a Feather object from the file path, returning a GeoDataFrame.</span>
+
+<span class="sd">    .. versionadded:: 2.0.0</span>
+
+<span class="sd">    You can read a subset of columns in the file using the ``columns`` parameter.</span>
+<span class="sd">    However, the structure of the returned GeoDataFrame will depend on which</span>
+<span class="sd">    columns you read:</span>
+
+<span class="sd">    * if no geometry columns are read, this will raise a ``ValueError`` - you</span>
+<span class="sd">      should use the pandas `read_feather` method instead.</span>
+<span class="sd">    * if the primary geometry column saved to this file is not included in</span>
+<span class="sd">      columns, the first available geometry column will be set as the geometry</span>
+<span class="sd">      column of the returned GeoDataFrame.</span>
+
+<span class="sd">    If 'crs' key is not present in the Feather metadata associated with the</span>
+<span class="sd">    Feather object, it will default to "OGC:CRS84" according to the specification.</span>
+
+<span class="sd">    Note: Feather is a single-file format with no distributed reader, so this</span>
+<span class="sd">    reads the whole file into the driver's memory with GeoPandas and then</span>
+<span class="sd">    distributes it. It should only be used if the file is expected to be small.</span>
+<span class="sd">    This is the counterpart of :meth:`GeoDataFrame.to_feather`.</span>
+
+<span class="sd">    Requires 'pyarrow' &gt;= 0.17.</span>
+
+<span class="sd">    Parameters</span>
+<span class="sd">    ----------</span>
+<span class="sd">    path : str, path object or file-like object</span>
+<span class="sd">        String, path object (implementing os.PathLike[str]) or file-like object</span>
+<span class="sd">        implementing a binary read() function. The path is read on the driver,</span>
+<span class="sd">        so it must be accessible from the driver.</span>
+<span class="sd">    columns : list-like of strings, default=None</span>
+<span class="sd">        If not None, only these columns will be read from the file.  If</span>
+<span class="sd">        the primary geometry column is not included, the first secondary</span>
+<span class="sd">        geometry read from the file will be set as the geometry column</span>
+<span class="sd">        of the returned GeoDataFrame.  If no geometry columns are present,</span>
+<span class="sd">        a ``ValueError`` will be raised.</span>
+<span class="sd">    to_pandas_kwargs : dict, optional</span>
+<span class="sd">        Arguments passed to the `pa.Table.to_pandas` method for non-geometry</span>
+<span class="sd">        columns. Requires a GeoPandas version whose ``read_feather`` accepts it.</span>
+<span class="sd">    **kwargs</span>
+<span class="sd">        Any additional kwargs passed to :func:`pyarrow.feather.read_table`.</span>
+
+<span class="sd">    Returns</span>
+<span class="sd">    -------</span>
+<span class="sd">    GeoDataFrame</span>
+
+<span class="sd">    Examples</span>
+<span class="sd">    --------</span>
+<span class="sd">    &gt;&gt;&gt; from sedona.spark.geopandas import read_feather</span>
+<span class="sd">    &gt;&gt;&gt; df = read_feather("data.feather")  # doctest: +SKIP</span>
+
+<span class="sd">    Specifying columns to read:</span>
+
+<span class="sd">    &gt;&gt;&gt; df = read_feather(</span>
+<span class="sd">    ...     "data.feather",</span>
+<span class="sd">    ...     columns=["geometry", "pop_est"]</span>
+<span class="sd">    ... )  # doctest: +SKIP</span>
+
+<span class="sd">    See Also</span>
+<span class="sd">    --------</span>
+<span class="sd">    GeoDataFrame.to_feather : write GeoDataFrame to Feather</span>
+<span class="sd">    read_parquet : read GeoParquet with Spark's distributed reader</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gpd</span>
+
+    <span class="k">if</span> <span class="n">to_pandas_kwargs</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="c1"># GeoPandas added to_pandas_kwargs to read_feather after its first releases.</span>
+        <span class="k">if</span> <span class="s2">"to_pandas_kwargs"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">inspect</span><span class="o">.</span><span class="n">signature</span><span class="p">(</span><span class="n">gpd</span><span class="o">.</span><span class="n">read_feather</span><span class="p">)</span><span class="o">.</span><span class="n">parameters</span><span class="p">:</span>
+            <span class="k">raise</span> <span class="ne">NotImplementedError</span><span class="p">(</span>
+                <span class="s2">"to_pandas_kwargs is not supported by the installed GeoPandas version"</span>
+            <span class="p">)</span>
+        <span class="n">kwargs</span><span class="p">[</span><span class="s2">"to_pandas_kwargs"</span><span class="p">]</span> <span class="o">=</span> <span class="n">to_pandas_kwargs</span>
+
+    <span class="c1"># Feather has no distributed reader, so we rely on GeoPandas's implementation,</span>
+    <span class="c1"># the same way GeoDataFrame.to_feather() does. This also keeps GeoPandas's</span>
+    <span class="c1"># handling of the geo metadata: the active geometry column, CRS and index.</span>
+    <span class="n">log_advice</span><span class="p">(</span>
+        <span class="s2">"`read_feather` loads all data into the driver's memory. "</span>
+        <span class="s2">"It should only be used if the file is expected to be small."</span>
+    <span class="p">)</span>
+    <span class="n">gpd_df</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_feather</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">columns</span><span class="o">=</span><span class="n">columns</span><span class="p">,</span> <span class="o">**</span><span class="n">kwargs</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">GeoDataFrame</span><span class="o">.</span><span class="n">_from_local_geopandas</span><span class="p">(</span><span class="n">gpd_df</span><span class="p">)</span></div>
+</pre></div>
+
+           </div>
+          </div>
+    </div>
+
+          <footer>
+
+  <hr/>
+
+  <div role="contentinfo">
+    <p>&#169; Copyright 2025, Apache Software Foundation.</p>
+  </div>
+
+  Built with <a href="https://www.sphinx-doc.org/">Sphinx</a> using a
+    <a href="https://github.com/readthedocs/sphinx_rtd_theme">theme</a>
+    provided by <a href="https://readthedocs.org">Read the Docs</a>.
+   
+
+</footer>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script>
+      jQuery(function () {
+          SphinxRtdTheme.Navigation.enable(true);
+      });
+  </script> 
+
+</body>
+</html>
