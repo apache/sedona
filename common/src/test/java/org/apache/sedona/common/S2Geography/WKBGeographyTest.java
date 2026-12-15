@@ -23,7 +23,11 @@ import static org.junit.Assert.*;
 import com.google.common.geometry.S2CellId;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2Point;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -364,6 +368,54 @@ public class WKBGeographyTest {
     assertTrue(deserialized instanceof WKBGeography);
     assertNull(((WKBGeography) deserialized).getPointX());
     assertNull(((WKBGeography) deserialized).getPointY());
+  }
+
+  @Test
+  public void javaSerialization_keepsWkbAndSRIDAndRebuildsCaches() throws Exception {
+    WKBGeography original =
+        (WKBGeography) Constructors.geogFromWKT("POLYGON ((0 0, 2 0, 0 2, 0 0))", 4326);
+    original.getJTSGeometry();
+    original.getS2Geography();
+    original.getShapeIndexGeography();
+
+    WKBGeography restored = javaRoundTrip(original);
+
+    assertArrayEquals(original.getWKBBytes(), restored.getWKBBytes());
+    assertEquals(4326, restored.getSRID());
+    assertEquals("POLYGON ((0 0, 2 0, 0 2, 0 0))", restored.toString());
+    assertEquals(4326, restored.getJTSGeometry().getSRID());
+    assertEquals(2, restored.getS2Geography().dimension());
+    assertEquals(1, restored.getShapeIndexGeography().numShapes());
+  }
+
+  @Test
+  public void javaSerialization_s2Geographies() throws Exception {
+    for (String wkt :
+        new String[] {
+          "POINT (1 2)",
+          "LINESTRING (0 0, 1 1)",
+          "POLYGON ((0 0, 2 0, 0 2, 0 0))",
+          "MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))",
+          "GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (3 4, 5 6))"
+        }) {
+      Geography s2 = ((WKBGeography) Constructors.geogFromWKT(wkt, 4326)).getS2Geography();
+      Geography restored = javaRoundTrip(s2);
+      assertEquals(wkt, s2.getClass(), restored.getClass());
+      assertEquals(wkt, 4326, restored.getSRID());
+      assertEquals(wkt, s2.toString(), restored.toString());
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> T javaRoundTrip(T value) throws IOException, ClassNotFoundException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(value);
+    }
+    try (ObjectInputStream in =
+        new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      return (T) in.readObject();
+    }
   }
 
   // ─── Serialize S2 Geography via new serializer ────────────────────────────

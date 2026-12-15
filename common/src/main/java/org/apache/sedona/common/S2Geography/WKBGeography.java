@@ -64,10 +64,11 @@ public class WKBGeography extends Geography {
 
   private final byte[] wkbBytes;
 
-  // Lazy caches — volatile for thread safety with double-checked locking
-  private volatile Geometry jtsGeometry;
-  private volatile Geography s2Geography;
-  private volatile ShapeIndexGeography shapeIndexGeography;
+  // Lazy caches — volatile for thread safety with double-checked locking. Transient so that Java
+  // serialization only carries the WKB and SRID; they are rebuilt on first access.
+  private transient volatile Geometry jtsGeometry;
+  private transient volatile Geography s2Geography;
+  private transient volatile ShapeIndexGeography shapeIndexGeography;
 
   private WKBGeography(byte[] wkbBytes, int srid) {
     super(GeographyKind.UNINITIALIZED);

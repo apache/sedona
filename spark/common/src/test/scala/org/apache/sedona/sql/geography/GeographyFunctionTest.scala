@@ -18,6 +18,9 @@
  */
 package org.apache.sedona.sql.geography
 
+import java.nio.file.Files
+
+import org.apache.commons.io.FileUtils
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.common.S2Geography.{Geography, WKBGeography}
 import org.apache.sedona.sql.TestBaseScala
@@ -1081,6 +1084,38 @@ class GeographyFunctionTest extends TestBaseScala {
         .first()
       assertTrue(row.getDouble(0) > 0)
       assertEquals(3, row.getInt(1))
+    }
+
+    it("Geography read from Parquet can be filtered by a constant or a subquery") {
+      assume(
+        !SpatialTypeSupport.usesNativeTypes,
+        "Spark's native GEOGRAPHY type does not support =")
+      val directory = Files.createTempDirectory("geography-parquet-filter")
+      try {
+        val path = directory.resolve("geographies").toString
+        sparkSession
+          .sql("""
+            SELECT 0 AS id, ST_GeogFromWKT('POINT (1 2)', 4326) AS g
+            UNION ALL SELECT 1, ST_GeogFromWKT('POINT (3 4)', 4326)
+          """)
+          .write
+          .parquet(path)
+        sparkSession.read.parquet(path).createOrReplaceTempView("parquet_geographies")
+
+        Seq(
+          "ST_GeogFromWKT('POINT (1 2)', 4326)" -> 0,
+          "(SELECT g FROM parquet_geographies WHERE id = 1)" -> 1).foreach {
+          case (value, expected) =>
+            val ids = sparkSession
+              .sql(s"SELECT id FROM parquet_geographies WHERE g = $value")
+              .collect()
+              .map(_.getInt(0))
+            assertEquals(Seq(expected), ids.toSeq)
+        }
+      } finally {
+        sparkSession.catalog.dropTempView("parquet_geographies")
+        FileUtils.deleteDirectory(directory.toFile)
+      }
     }
   }
 }
