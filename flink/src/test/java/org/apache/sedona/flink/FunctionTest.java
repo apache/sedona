@@ -856,6 +856,17 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void test3dDistanceEmpty() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_3DDistance(ST_GeomFromWKT('POINT (1 1 1)'), ST_GeomFromWKT('POINT EMPTY')),"
+                    + " ST_3DDistance(ST_GeomFromWKT('POLYGON EMPTY'), ST_GeomFromWKT('POINT (1 1 1)'))"));
+    assertNull(row.getField(0));
+    assertNull(row.getField(1));
+  }
+
+  @Test
   public void testIntersection() {
     Table table =
         tableEnv.sqlQuery(

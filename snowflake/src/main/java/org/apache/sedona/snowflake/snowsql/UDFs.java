@@ -353,7 +353,7 @@ public class UDFs {
   }
 
   @UDFAnnotations.ParamMeta(argNames = {"left", "right"})
-  public static double ST_3DDistance(byte[] left, byte[] right) {
+  public static Double ST_3DDistance(byte[] left, byte[] right) {
     return Functions.distance3d(GeometrySerde.deserialize(left), GeometrySerde.deserialize(right));
   }
 

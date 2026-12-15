@@ -2520,6 +2520,23 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void distance3d_empty_geometries() throws ParseException {
+    // As ST_Distance, and ST_3DDistance in PostGIS: null when either geometry is empty, not 0.0
+    Geometry point = Constructors.geomFromWKT("POINT Z (1 1 1)", 0);
+    Geometry line = Constructors.geomFromWKT("LINESTRING Z (0 0 0, 1 1 1)", 0);
+    Geometry emptyPoint = Constructors.geomFromWKT("POINT EMPTY", 0);
+    Geometry emptyCollection = Constructors.geomFromWKT("GEOMETRYCOLLECTION EMPTY", 0);
+    assertNull(Functions.distance3d(point, emptyPoint));
+    assertNull(Functions.distance3d(emptyPoint, point));
+    assertNull(Functions.distance3d(emptyPoint, emptyCollection));
+    assertNull(Functions.distance3d(line, Constructors.geomFromWKT("POLYGON EMPTY", 0)));
+    assertEquals(
+        Math.sqrt(3),
+        Functions.distance3d(Constructors.geomFromWKT("POINT Z (0 0 0)", 0), point),
+        1e-12);
+  }
+
+  @Test
   public void haversineDistance() {
     // Basic check
     Point p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(90, 0));
