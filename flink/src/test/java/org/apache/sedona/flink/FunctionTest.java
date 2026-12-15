@@ -89,6 +89,18 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testAnchorKeepsTheSrid() {
+    // a C shape, whose label point comes from the grid search, not the centroid
+    Integer srid =
+        (Integer)
+            first(
+                    tableEnv.sqlQuery(
+                        "SELECT ST_SRID(ST_LabelPoint(ST_GeomFromWKT('POLYGON ((0 0, 10 0, 10 2, 2 2, 2 8, 10 8, 10 10, 0 10, 0 0))', 4326)))"))
+                .getField(0);
+    assertEquals(Integer.valueOf(4326), srid);
+  }
+
+  @Test
   public void testArea() {
     Table polygonTable = createPolygonTable(1);
     Table ResultTable =

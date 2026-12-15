@@ -107,7 +107,8 @@ public class Functions {
       throw new IllegalArgumentException("Geometry must have a positive area");
     }
 
-    GeometryFactory geometryFactory = new GeometryFactory();
+    // the geometry's own factory, so a point of the grid search keeps its SRID as the centroid does
+    GeometryFactory geometryFactory = geometry.getFactory();
 
     // Find the largest polygon
     Polygon largestPolygon = findLargestPolygon(geometry);

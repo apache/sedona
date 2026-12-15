@@ -110,6 +110,17 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void labelPointKeepsTheSridWhenTheGridSearchPicksThePoint() throws Exception {
+    // A C shape: its centroid lies in the gap, so the label point is a point of the grid search.
+    Geometry geom =
+        Constructors.geomFromWKT(
+            "POLYGON ((0 0, 10 0, 10 2, 2 2, 2 8, 10 8, 10 10, 0 10, 0 0))", 4326);
+    Geometry labelPoint = Functions.labelPoint(geom);
+    assertFalse(labelPoint.equalsExact(geom.getCentroid()));
+    assertEquals(4326, labelPoint.getSRID());
+  }
+
+  @Test
   public void asWKTWritesEveryDigitOfTheCoordinate() throws Exception {
     GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), 4326);
     Geometry line =
