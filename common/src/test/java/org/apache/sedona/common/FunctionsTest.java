@@ -6209,6 +6209,24 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testAddMeasureEmptyMemberTakesZFromMultiLineString() throws ParseException {
+    // The WKT has no explicit Z, so the empty member's own sequence does not say it has Z
+    for (String wkt :
+        new String[] {
+          "MULTILINESTRING (EMPTY, (0 0 1, 3 4 2))", "MULTILINESTRING ((0 0 1, 3 4 2), EMPTY)"
+        }) {
+      Geometry measured = Functions.addMeasure(Constructors.geomFromWKT(wkt, 4326), 1, 2);
+      for (int i = 0; i < measured.getNumGeometries(); i++) {
+        CoordinateSequence seq = ((LineString) measured.getGeometryN(i)).getCoordinateSequence();
+        assertEquals(wkt, 4, seq.getDimension());
+        assertEquals(wkt, 1, seq.getMeasures());
+      }
+      Geometry roundTrip = GeometrySerializer.deserialize(GeometrySerializer.serialize(measured));
+      assertEquals(Functions.asWKT(measured), Functions.asWKT(roundTrip));
+    }
+  }
+
+  @Test
   public void voronoiPolygons() {
     MultiPoint multiPoint = GEOMETRY_FACTORY.createMultiPointFromCoords(coordArray(0, 0, 2, 2));
     Geometry actual1 = Functions.voronoiPolygons(multiPoint, 0, null);
