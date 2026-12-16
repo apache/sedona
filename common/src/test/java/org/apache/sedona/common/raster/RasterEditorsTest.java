@@ -26,6 +26,8 @@ import static org.junit.Assert.assertTrue;
 import java.awt.image.DataBuffer;
 import java.io.IOException;
 import java.util.Arrays;
+import org.apache.sedona.common.raster.serde.CRSSerializer;
+import org.apache.sedona.common.raster.serde.Serde;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.geometry.Bounds;
 import org.geotools.api.geometry.Position;
@@ -4022,6 +4024,68 @@ public class RasterEditorsTest extends RasterTestBase {
 
     // THEN it takes the grid of the reference
     assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSFromWkt1() throws FactoryException, TransformException {
+    // GIVEN a reference raster that gets the CRS of the raster as WKT1 text
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            RasterAccessors.crs(raster, "wkt1"));
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSAfterSerdeWithEmptyCache()
+      throws FactoryException, TransformException, IOException, ClassNotFoundException {
+    // GIVEN a reference raster in the same CRS, read back with an empty CRS cache, as in a new JVM
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
+    byte[] refBytes =
+        Serde.serialize(
+            RasterEditors.setCrs(
+                RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj));
+    CRSSerializer.invalidateCache();
+    GridCoverage2D refRaster = Serde.deserialize(refBytes);
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterDiffCentralMeridian() throws FactoryException {
+    // GIVEN two rasters in CRSs without an EPSG code that differ only in the central meridian
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=%s +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            String.format(proj, "-96"));
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            String.format(proj, "-90"));
+
+    // WHEN the raster is resampled onto the reference THEN it is refused
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterEditors.resample(raster, refRaster, false, "nearestneighbor"));
   }
 
   @Test
