@@ -19,7 +19,7 @@
 
 # RS_RasterToWorldCoord
 
-Introduction: Returns the upper left X and Y coordinates of the given row and column of the given raster geometric units of the geo-referenced raster as a Point geometry. If any out of bounds values are given, the X and Y coordinates of the assumed point considering existing raster pixel size and skew values will be returned.
+Introduction: Returns the upper left X and Y coordinates of the given row and column of the given raster geometric units of the geo-referenced raster as a Point geometry. If any out of bounds values are given, the X and Y coordinates of the assumed point considering existing raster pixel size and skew values will be returned. The point has the SRID of the raster.
 
 ![RS_RasterToWorldCoord](../../../image/RS_RasterToWorldCoord/RS_RasterToWorldCoord.svg "RS_RasterToWorldCoord")
 

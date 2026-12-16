@@ -37,6 +37,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
+import org.locationtech.jts.geom.PrecisionModel;
 
 public class RasterAccessors {
 
@@ -107,11 +108,10 @@ public class RasterAccessors {
   }
 
   public static Geometry getWorldCoord(GridCoverage2D raster, int colX, int rowY)
-      throws TransformException {
+      throws TransformException, FactoryException {
     Point2D worldCoords = RasterUtils.getWorldCornerCoordinates(raster, colX, rowY);
-    Geometry point =
-        new GeometryFactory().createPoint(new Coordinate(worldCoords.getX(), worldCoords.getY()));
-    return point;
+    GeometryFactory factory = new GeometryFactory(new PrecisionModel(), srid(raster));
+    return factory.createPoint(new Coordinate(worldCoords.getX(), worldCoords.getY()));
   }
 
   public static String getGeoReference(GridCoverage2D raster) {

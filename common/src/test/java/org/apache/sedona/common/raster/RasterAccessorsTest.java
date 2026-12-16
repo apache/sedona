@@ -185,6 +185,16 @@ public class RasterAccessorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testWorldCoordKeepsRasterSrid() throws FactoryException, TransformException {
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, 5, 10, -123, 54, 5, -10, 0, 0, 4326);
+    assertEquals(4326, RasterAccessors.getWorldCoord(raster, 1, 1).getSRID());
+
+    GridCoverage2D noCrs = RasterConstructors.makeEmptyRaster(1, 5, 10, -123, 54, 5, -10, 0, 0, 0);
+    assertEquals(0, RasterAccessors.getWorldCoord(noCrs, 1, 1).getSRID());
+  }
+
+  @Test
   public void testWorldCoordOutOfBounds() throws FactoryException, TransformException {
     int colX = 4;
     int rowY = 11;
