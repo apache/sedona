@@ -6343,6 +6343,13 @@
         <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latestzh/api/sql/geography/Geography-Functions/"/>
     </url>
     <url>
+        <loc>https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogCollFromText/</loc>
+        <lastmod>2026-12-16</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogCollFromText/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latestzh/api/sql/geography/Geography-Constructors/ST_GeogCollFromText/"/>
+    </url>
+    <url>
         <loc>https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogFromEWKB/</loc>
         <lastmod>2026-12-16</lastmod>
         <changefreq>daily</changefreq>
@@ -6362,6 +6369,13 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogFromGeoHash/"/>
         <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latestzh/api/sql/geography/Geography-Constructors/ST_GeogFromGeoHash/"/>
+    </url>
+    <url>
+        <loc>https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogFromText/</loc>
+        <lastmod>2026-12-16</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogFromText/"/>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latestzh/api/sql/geography/Geography-Constructors/ST_GeogFromText/"/>
     </url>
     <url>
         <loc>https://sedona.apache.org/latest/api/sql/geography/Geography-Constructors/ST_GeogFromWKB/</loc>
@@ -13714,6 +13728,13 @@
         <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latestapi/sql/geography/Geography-Functions/"/>
     </url>
     <url>
+        <loc>https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogCollFromText/</loc>
+        <lastmod>2026-12-16</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogCollFromText/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latestapi/sql/geography/Geography-Constructors/ST_GeogCollFromText/"/>
+    </url>
+    <url>
         <loc>https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogFromEWKB/</loc>
         <lastmod>2026-12-16</lastmod>
         <changefreq>daily</changefreq>
@@ -13733,6 +13754,13 @@
         <changefreq>daily</changefreq>
         <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogFromGeoHash/"/>
         <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latestapi/sql/geography/Geography-Constructors/ST_GeogFromGeoHash/"/>
+    </url>
+    <url>
+        <loc>https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogFromText/</loc>
+        <lastmod>2026-12-16</lastmod>
+        <changefreq>daily</changefreq>
+        <xhtml:link rel="alternate" hreflang="zh" href="https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogFromText/"/>
+        <xhtml:link rel="alternate" hreflang="en" href="https://sedona.apache.org/latestapi/sql/geography/Geography-Constructors/ST_GeogFromText/"/>
     </url>
     <url>
         <loc>https://sedona.apache.org/latest/zh/api/sql/geography/Geography-Constructors/ST_GeogFromWKB/</loc>
