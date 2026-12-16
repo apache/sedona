@@ -1374,6 +1374,20 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testAsGMLAndAsKMLEmpty() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_AsGML(ST_GeomFromWKT('POINT EMPTY')), ST_AsKML(ST_GeomFromWKT('POINT EMPTY')),"
+                    + " ST_AsKML(ST_GeomFromWKT('MULTIPOINT (EMPTY, (1 2))'))"));
+    assertNull(row.getField(0));
+    assertNull(row.getField(1));
+    assertEquals(
+        "<MultiGeometry>\n  <Point>\n    <coordinates>1.0,2.0</coordinates>\n  </Point>\n</MultiGeometry>\n",
+        row.getField(2));
+  }
+
+  @Test
   public void testGeoJSON() {
     Table polygonTable = createPolygonTable(testDataSize);
     polygonTable =

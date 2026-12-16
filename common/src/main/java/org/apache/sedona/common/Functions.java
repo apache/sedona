@@ -1088,11 +1088,41 @@ public class Functions {
   }
 
   public static String asGML(Geometry geometry) {
-    return new GMLWriter().write(geometry);
+    // As in PostGIS: null for an empty geometry
+    if (geometry.isEmpty()) {
+      return null;
+    }
+    return new GMLWriter().write(withoutEmptyPoints(geometry));
   }
 
   public static String asKML(Geometry geometry) {
-    return new KMLWriter().write(geometry);
+    // As in PostGIS: null for an empty geometry
+    if (geometry.isEmpty()) {
+      return null;
+    }
+    return new KMLWriter().write(withoutEmptyPoints(geometry));
+  }
+
+  /**
+   * Leaves out the empty points of a collection. The JTS GML and KML writers throw a
+   * NullPointerException for an empty point, as it has no coordinates to write.
+   */
+  private static Geometry withoutEmptyPoints(Geometry geometry) {
+    if (!(geometry instanceof MultiPoint) && geometry.getClass() != GeometryCollection.class) {
+      return geometry;
+    }
+    List<Geometry> parts = new ArrayList<>();
+    for (int i = 0; i < geometry.getNumGeometries(); i++) {
+      Geometry part = geometry.getGeometryN(i);
+      if (!(part instanceof Point && part.isEmpty())) {
+        parts.add(withoutEmptyPoints(part));
+      }
+    }
+    GeometryFactory factory = geometry.getFactory();
+    if (geometry instanceof MultiPoint) {
+      return factory.createMultiPoint(parts.toArray(new Point[0]));
+    }
+    return factory.createGeometryCollection(parts.toArray(new Geometry[0]));
   }
 
   public static Geometry force2D(Geometry geometry) {
