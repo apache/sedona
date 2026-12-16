@@ -103,7 +103,13 @@ public class WKBGeography extends Geography {
     // The WKB is all that serialization carries, so it keeps the Z and M ordinates.
     byte[] wkb = GeomUtils.getWKB(jts);
     WKBGeography geog = new WKBGeography(wkb, jts.getSRID());
-    geog.jtsGeometry = jts;
+    // A geometry whose SRID was set after it was built keeps a factory without it, and a geometry
+    // derived from it would take the factory's. Keep one whose factory has the SRID, as
+    // getJTSGeometry() parses one.
+    geog.jtsGeometry =
+        jts.getFactory().getSRID() == jts.getSRID()
+            ? jts
+            : org.apache.sedona.common.Functions.setSRID(jts, jts.getSRID());
     return geog;
   }
 

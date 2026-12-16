@@ -374,7 +374,12 @@ public class Constructors {
 
   public static Geometry geomFromGML(String gml)
       throws IOException, ParserConfigurationException, SAXException {
-    return new GMLReader().read(gml, GEOMETRY_FACTORY);
+    Geometry geom = new GMLReader().read(gml, GEOMETRY_FACTORY);
+    // GMLReader sets the srsName's SRID on the geometry only; derived geometries take the factory's
+    if (geom.getFactory().getSRID() != geom.getSRID()) {
+      return Functions.setSRID(geom, geom.getSRID());
+    }
+    return geom;
   }
 
   public static Geometry geomFromKML(String kml) throws ParseException {
