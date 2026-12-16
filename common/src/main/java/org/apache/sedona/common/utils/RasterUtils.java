@@ -542,9 +542,9 @@ public class RasterUtils {
       throws TransformException {
     // 1-based pixel indices are relative to this raster's first cell. A GeoTools crop keeps the
     // source transform and starts its grid range at the first cell it keeps, so pixel (1, 1) is
-    // that cell, not grid (0, 0). Subtract in double: colX - 1 in int wraps Integer.MIN_VALUE.
+    // that cell. Use double arithmetic before adding the origin to avoid integer overflow.
     GridEnvelope2D range = raster.getGridGeometry().getGridRange2D();
-    Point2D.Double gridCoord = new Position2D(range.x + colX - 1.0, range.y + rowY - 1.0);
+    Point2D.Double gridCoord = new Position2D(range.x + (colX - 1.0), range.y + (rowY - 1.0));
     return raster
         .getGridGeometry()
         .getGridToCRS2D(PixelOrientation.UPPER_LEFT)
@@ -564,7 +564,9 @@ public class RasterUtils {
     double[] coords = new double[] {worldCoord.getX(), worldCoord.getY()};
     // 0-based indices relative to this raster's first cell, pairing with getWorldCornerCoordinates.
     int[] gridCoords =
-        new int[] {(int) Math.floor(coords[0]) - range.x, (int) Math.floor(coords[1]) - range.y};
+        new int[] {
+          (int) (Math.floor(coords[0]) - range.x), (int) (Math.floor(coords[1]) - range.y)
+        };
     return gridCoords;
   }
 

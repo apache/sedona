@@ -69,6 +69,18 @@ public class GridRangeOriginTest extends RasterTestBase {
   }
 
   @Test
+  public void testLargePixelCoordinatesRoundTripWithGridOffset() throws TransformException {
+    GridCoverage2D raster = geotoolsCrop(true);
+    int pixel = Integer.MAX_VALUE;
+    double x = RasterAccessors.getWorldCoordX(raster, pixel, pixel);
+    double y = RasterAccessors.getWorldCoordY(raster, pixel, pixel);
+    assertEquals(2d + (pixel - 1d), x, 0d);
+    assertEquals(8d - (pixel - 1d), y, 0d);
+    assertEquals(pixel, RasterAccessors.getGridCoordX(raster, x, y));
+    assertEquals(pixel, RasterAccessors.getGridCoordY(raster, x, y));
+  }
+
+  @Test
   public void testFunctionsOnARasterWhoseGridRangeDoesNotStartAtZero()
       throws FactoryException, TransformException, ParseException, IOException,
           ClassNotFoundException {
