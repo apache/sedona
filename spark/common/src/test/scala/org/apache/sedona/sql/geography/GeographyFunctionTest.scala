@@ -18,8 +18,13 @@
  */
 package org.apache.sedona.sql.geography
 
+import java.nio.file.Files
+
+import org.apache.commons.io.FileUtils
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
+import org.apache.sedona.common.{Constructors => GeometryConstructors}
 import org.apache.sedona.common.S2Geography.{Geography, WKBGeography}
+import org.apache.sedona.common.geography.{Constructors => GeographyConstructors}
 import org.apache.sedona.sql.TestBaseScala
 import org.apache.spark.sql.functions.{col, lit}
 import org.apache.spark.sql.sedona_sql.UDT.GeographyUDT
@@ -92,6 +97,27 @@ class GeographyFunctionTest extends TestBaseScala {
       val emptyPolygon = row.getSedonaGeography(1)
       assertEquals("SRID=4326; POINT (1 2)", point.toEWKT)
       assertEquals("SRID=4326; POLYGON EMPTY", emptyPolygon.toEWKT)
+    }
+
+    it("Geography keeps its SRID and its Z and M ordinates across a Kryo shuffle") {
+      assertTrue(sparkSession.conf.get("spark.serializer").contains("Kryo"))
+      val restored = sc
+        .parallelize(
+          Seq(("POLYGON ((0 0, 0 2, 2 2, 2 0, 0 0))", 4326), ("POINT ZM (1 2 3 4)", 0)),
+          1)
+        .map { case (wkt, srid) =>
+          GeographyConstructors.geomToGeography(GeometryConstructors.geomFromWKT(wkt, srid))
+        }
+        .repartition(2)
+        .map { geography =>
+          val geometry = GeographyConstructors.geogToGeometry(geography)
+          val coordinate = geometry.getCoordinate
+          val srids = s"${geometry.getSRID} ${geometry.getCentroid.getSRID}"
+          s"$srids ${coordinate.getZ} ${coordinate.getM}"
+        }
+        .collect()
+        .sorted
+      assertEquals(Seq("0 0 3.0 4.0", "4326 4326 NaN NaN"), restored.toSeq)
     }
   }
 
@@ -1081,6 +1107,38 @@ class GeographyFunctionTest extends TestBaseScala {
         .first()
       assertTrue(row.getDouble(0) > 0)
       assertEquals(3, row.getInt(1))
+    }
+
+    it("Geography read from Parquet can be filtered by a constant or a subquery") {
+      assume(
+        !SpatialTypeSupport.usesNativeTypes,
+        "Spark's native GEOGRAPHY type does not support =")
+      val directory = Files.createTempDirectory("geography-parquet-filter")
+      try {
+        val path = directory.resolve("geographies").toString
+        sparkSession
+          .sql("""
+            SELECT 0 AS id, ST_GeogFromWKT('POINT (1 2)', 4326) AS g
+            UNION ALL SELECT 1, ST_GeogFromWKT('POINT (3 4)', 4326)
+          """)
+          .write
+          .parquet(path)
+        sparkSession.read.parquet(path).createOrReplaceTempView("parquet_geographies")
+
+        Seq(
+          "ST_GeogFromWKT('POINT (1 2)', 4326)" -> 0,
+          "(SELECT g FROM parquet_geographies WHERE id = 1)" -> 1).foreach {
+          case (value, expected) =>
+            val ids = sparkSession
+              .sql(s"SELECT id FROM parquet_geographies WHERE g = $value")
+              .collect()
+              .map(_.getInt(0))
+            assertEquals(Seq(expected), ids.toSeq)
+        }
+      } finally {
+        sparkSession.catalog.dropTempView("parquet_geographies")
+        FileUtils.deleteDirectory(directory.toFile)
+      }
     }
   }
 }

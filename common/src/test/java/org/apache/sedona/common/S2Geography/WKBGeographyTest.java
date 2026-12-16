@@ -23,7 +23,11 @@ import static org.junit.Assert.*;
 import com.google.common.geometry.S2CellId;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2Point;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.ObjectInputStream;
+import java.io.ObjectOutputStream;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -366,6 +370,85 @@ public class WKBGeographyTest {
     assertNull(((WKBGeography) deserialized).getPointY());
   }
 
+  @Test
+  public void javaSerialization_keepsWkbAndSRIDAndRebuildsCaches() throws Exception {
+    WKBGeography original =
+        (WKBGeography) Constructors.geogFromWKT("POLYGON ((0 0, 2 0, 0 2, 0 0))", 4326);
+    original.getJTSGeometry();
+    original.getS2Geography();
+    original.getShapeIndexGeography();
+
+    WKBGeography restored = javaRoundTrip(original);
+
+    assertArrayEquals(original.getWKBBytes(), restored.getWKBBytes());
+    assertEquals(4326, restored.getSRID());
+    assertEquals("POLYGON ((0 0, 2 0, 0 2, 0 0))", restored.toString());
+    assertEquals(4326, restored.getJTSGeometry().getSRID());
+    assertEquals(2, restored.getS2Geography().dimension());
+    assertEquals(1, restored.getShapeIndexGeography().numShapes());
+  }
+
+  @Test
+  public void javaSerialization_s2Geographies() throws Exception {
+    for (String wkt :
+        new String[] {
+          "POINT (1 2)",
+          "LINESTRING (0 0, 1 1)",
+          "POLYGON ((0 0, 2 0, 0 2, 0 0))",
+          "MULTIPOLYGON (((0 0, 1 0, 0 1, 0 0)), ((5 5, 6 5, 5 6, 5 5)))",
+          "GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (3 4, 5 6))"
+        }) {
+      Geography s2 = ((WKBGeography) Constructors.geogFromWKT(wkt, 4326)).getS2Geography();
+      Geography restored = javaRoundTrip(s2);
+      assertEquals(wkt, s2.getClass(), restored.getClass());
+      assertEquals(wkt, 4326, restored.getSRID());
+      assertEquals(wkt, s2.toString(), restored.toString());
+    }
+  }
+
+  @Test
+  public void fromJTS_wkbKeepsZAndMAndSRID() throws Exception {
+    WKBGeography point =
+        WKBGeography.fromJTS(
+            org.apache.sedona.common.Constructors.geomFromWKT("POINT ZM (1 2 3 4)", 0));
+    WKBGeography polygon =
+        WKBGeography.fromJTS(
+            org.apache.sedona.common.Constructors.geomFromWKT(
+                "POLYGON ((0 0, 2 0, 0 2, 0 0))", 4326));
+
+    // Serialization only carries the WKB and the SRID, and the JTS geometry is rebuilt from them.
+    for (WKBGeography restored :
+        new WKBGeography[] {
+          WKBGeography.fromWKB(point.getWKBBytes(), point.getSRID()), javaRoundTrip(point)
+        }) {
+      Coordinate coordinate = restored.getJTSGeometry().getCoordinate();
+      assertEquals(1.0, coordinate.getX(), 0.0);
+      assertEquals(2.0, coordinate.getY(), 0.0);
+      assertEquals(3.0, coordinate.getZ(), 0.0);
+      assertEquals(4.0, coordinate.getM(), 0.0);
+    }
+    for (WKBGeography restored :
+        new WKBGeography[] {
+          WKBGeography.fromWKB(polygon.getWKBBytes(), polygon.getSRID()), javaRoundTrip(polygon)
+        }) {
+      Geometry geometry = restored.getJTSGeometry();
+      assertEquals(4326, geometry.getSRID());
+      assertEquals(4326, geometry.getCentroid().getSRID());
+    }
+  }
+
+  @SuppressWarnings("unchecked")
+  private static <T> T javaRoundTrip(T value) throws IOException, ClassNotFoundException {
+    ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+    try (ObjectOutputStream out = new ObjectOutputStream(bytes)) {
+      out.writeObject(value);
+    }
+    try (ObjectInputStream in =
+        new ObjectInputStream(new ByteArrayInputStream(bytes.toByteArray()))) {
+      return (T) in.readObject();
+    }
+  }
+
   // ─── Serialize S2 Geography via new serializer ────────────────────────────
 
   @Test
@@ -581,6 +664,7 @@ public class WKBGeographyTest {
     WKBGeography geog = WKBGeography.fromWKB(wkbZ, 0);
     // isPoint() is safe — just tests base type — but the explicitly XY-only accessors refuse Z/M.
     assertTrue(geog.isPoint());
+    assertFalse(geog.isXYPoint());
     assertEquals(30.0, geog.getPointX(), EPS);
     assertEquals(10.0, geog.getPointY(), EPS);
     assertThrows(UnsupportedOperationException.class, geog::extractPoint);

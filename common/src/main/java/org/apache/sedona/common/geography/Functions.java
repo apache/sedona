@@ -732,16 +732,16 @@ public class Functions {
       WKBGeography w1 = (WKBGeography) g1;
       WKBGeography w2 = (WKBGeography) g2;
       // Fast path: point-to-point distance without building ShapeIndex
-      if (w1.isPoint() && w2.isPoint()) {
+      if (w1.isXYPoint() && w2.isXYPoint()) {
         S1Angle angle = new S1Angle(w1.extractPoint(), w2.extractPoint());
         return angle.radians() * Haversine.AVG_EARTH_RADIUS;
       }
       // Fast path: point-to-complex uses PointTarget (avoids building ShapeIndex for point side)
-      if (w1.isPoint()) {
+      if (w1.isXYPoint()) {
         double radians = Distance.S2_distancePointToIndex(w1.extractPoint(), toShapeIndex(w2));
         return radiansToMeters(radians);
       }
-      if (w2.isPoint()) {
+      if (w2.isXYPoint()) {
         double radians = Distance.S2_distancePointToIndex(w2.extractPoint(), toShapeIndex(w1));
         return radiansToMeters(radians);
       }
@@ -782,14 +782,14 @@ public class Functions {
       WKBGeography w1 = (WKBGeography) g1;
       WKBGeography w2 = (WKBGeography) g2;
       // Fast path: point-to-point intersects iff the points are equal
-      if (w1.isPoint() && w2.isPoint()) {
+      if (w1.isXYPoint() && w2.isXYPoint()) {
         return w1.extractPoint().equalsPoint(w2.extractPoint());
       }
       // Fast path: point-to-complex uses PointTarget (avoids building ShapeIndex for point side)
-      if (w1.isPoint()) {
+      if (w1.isXYPoint()) {
         return Predicates.S2_intersectsPointWithIndex(w1.extractPoint(), toShapeIndex(w2));
       }
-      if (w2.isPoint()) {
+      if (w2.isXYPoint()) {
         return Predicates.S2_intersectsPointWithIndex(w2.extractPoint(), toShapeIndex(w1));
       }
     }

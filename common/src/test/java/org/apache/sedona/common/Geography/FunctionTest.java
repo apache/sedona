@@ -1008,6 +1008,32 @@ public class FunctionTest {
   }
 
   @Test
+  public void distanceAndIntersects_pointWithZOrM() throws ParseException {
+    // The point fast paths read XY WKB only: a point that keeps Z or M takes the general path
+    Geography point = Constructors.geogFromWKT("POINT (1 2)", 4326);
+    Geography other = Constructors.geogFromWKT("POINT (3 4)", 4326);
+    Geography polygon = Constructors.geogFromWKT("POLYGON ((0 0, 3 0, 3 3, 0 3, 0 0))", 4326);
+    for (String wkt : new String[] {"POINT Z (1 2 3)", "POINT M (1 2 4)", "POINT ZM (1 2 3 4)"}) {
+      Geography withZOrM =
+          Constructors.geomToGeography(
+              org.apache.sedona.common.Constructors.geomFromWKT(wkt, 4326));
+      assertFalse(wkt, ((WKBGeography) withZOrM).isXYPoint());
+      assertEquals(wkt, 0.0, Functions.distance(withZOrM, point), 1e-6);
+      assertEquals(wkt, 0.0, Functions.distance(point, withZOrM), 1e-6);
+      assertEquals(wkt, 0.0, Functions.distance(withZOrM, withZOrM), 1e-6);
+      assertEquals(
+          wkt, Functions.distance(point, other), Functions.distance(withZOrM, other), 1e-6);
+      assertEquals(wkt, 0.0, Functions.distance(withZOrM, polygon), 1e-6);
+      assertTrue(wkt, Functions.intersects(withZOrM, point));
+      assertTrue(wkt, Functions.intersects(point, withZOrM));
+      assertTrue(wkt, Functions.intersects(withZOrM, withZOrM));
+      assertFalse(wkt, Functions.intersects(withZOrM, other));
+      assertTrue(wkt, Functions.intersects(withZOrM, polygon));
+      assertTrue(wkt, Functions.intersects(polygon, withZOrM));
+    }
+  }
+
+  @Test
   public void intersects_nullHandling() throws ParseException {
     Geography g = Constructors.geogFromWKT("POINT (1 1)", 4326);
     assertFalse(Functions.intersects(g, null));

@@ -28,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.List;
+import org.apache.sedona.common.utils.GeomUtils;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.PrecisionModel;
 import org.locationtech.jts.io.ParseException;
@@ -64,10 +65,11 @@ public class WKBGeography extends Geography {
 
   private final byte[] wkbBytes;
 
-  // Lazy caches — volatile for thread safety with double-checked locking
-  private volatile Geometry jtsGeometry;
-  private volatile Geography s2Geography;
-  private volatile ShapeIndexGeography shapeIndexGeography;
+  // Lazy caches — volatile for thread safety with double-checked locking. Transient so that Java
+  // and Kryo serialization only carry the WKB and SRID; they are rebuilt on first access.
+  private transient volatile Geometry jtsGeometry;
+  private transient volatile Geography s2Geography;
+  private transient volatile ShapeIndexGeography shapeIndexGeography;
 
   private WKBGeography(byte[] wkbBytes, int srid) {
     super(GeographyKind.UNINITIALIZED);
@@ -98,10 +100,8 @@ public class WKBGeography extends Geography {
 
   /** Create a WKBGeography from a JTS Geometry by serializing it to WKB. */
   public static WKBGeography fromJTS(Geometry jts) {
-    org.locationtech.jts.io.WKBWriter writer =
-        new org.locationtech.jts.io.WKBWriter(
-            2, org.locationtech.jts.io.ByteOrderValues.LITTLE_ENDIAN);
-    byte[] wkb = writer.write(jts);
+    // The WKB is all that serialization carries, so it keeps the Z and M ordinates.
+    byte[] wkb = GeomUtils.getWKB(jts);
     WKBGeography geog = new WKBGeography(wkb, jts.getSRID());
     geog.jtsGeometry = jts;
     return geog;
@@ -130,8 +130,8 @@ public class WKBGeography extends Geography {
         result = jtsGeometry;
         if (result == null) {
           try {
-            result = org.datasyslab.jts.io.WKBReader.forDeclaredDimensions().read(wkbBytes);
-            result.setSRID(getSRID());
+            // Sets the SRID on the factory too, so that derived geometries keep it.
+            result = org.apache.sedona.common.Constructors.geomFromWKB(wkbBytes, getSRID());
           } catch (ParseException e) {
             throw new RuntimeException("Failed to parse WKB to JTS Geometry", e);
           }
@@ -263,6 +263,14 @@ public class WKBGeography extends Geography {
   }
 
   /**
+   * Returns true if this WKB represents a single Point without Z or M ordinates, the only kind
+   * {@link #extractPoint()} reads.
+   */
+  public boolean isXYPoint() {
+    return isPoint() && !wkbHasZOrM();
+  }
+
+  /**
    * Returns true if the top-level WKB is empty without constructing JTS or S2 objects. For
    * non-point WKB, the first payload integer is the element/ring/vertex count.
    */
@@ -362,7 +370,7 @@ public class WKBGeography extends Geography {
 
   @Override
   public S2Region region() {
-    if (isPoint() && !wkbHasZOrM()) {
+    if (isXYPoint()) {
       return new S2PointRegion(extractPoint());
     }
     return getS2Geography().region();
@@ -370,7 +378,7 @@ public class WKBGeography extends Geography {
 
   @Override
   public void getCellUnionBound(List<S2CellId> cellIds) {
-    if (isPoint() && !wkbHasZOrM()) {
+    if (isXYPoint()) {
       cellIds.add(S2CellId.fromPoint(extractPoint()));
       return;
     }

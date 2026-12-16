@@ -32,7 +32,7 @@ import org.slf4j.LoggerFactory;
  * An abstract class represent S2Geography. Has 6 subtypes of geography: POINT, POLYLINE, POLYGON,
  * GEOGRAPHY_COLLECTION, SHAPE_INDEX, ENCODED_SHAPE_INDEX.
  */
-public abstract class Geography {
+public abstract class Geography implements Serializable {
   private static final Logger logger = LoggerFactory.getLogger(Geography.class.getName());
 
   private static final int BUFFER_SIZE = 4 * 1024;
