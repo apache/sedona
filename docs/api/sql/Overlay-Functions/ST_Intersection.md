@@ -19,7 +19,7 @@
 
 # ST_Intersection
 
-Introduction: Return the intersection geometry of A and B
+Introduction: Return the intersection geometry of A and B. If A and B have different SRIDs, the result has the SRID of A.
 
 ![ST_Intersection](../../../image/ST_Intersection/ST_Intersection.svg "ST_Intersection")
 

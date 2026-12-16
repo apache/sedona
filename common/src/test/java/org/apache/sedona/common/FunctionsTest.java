@@ -7710,4 +7710,22 @@ public class FunctionsTest extends TestBase {
       assertEquals(5, g.getCoordinates().length);
     }
   }
+
+  @Test
+  public void intersectionTakesTheFirstInputSrid() throws ParseException {
+    Geometry polygon =
+        Functions.setSRID(
+            Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 0), 3857);
+    // a point inside, a point on the boundary, a point outside and a line crossing the boundary
+    String[] others = {"POINT (5 5)", "POINT (10 5)", "POINT (20 20)", "LINESTRING (5 5, 20 5)"};
+    for (String wkt : others) {
+      Geometry other = Constructors.geomFromWKT(wkt, 0);
+      Geometry result = Functions.intersection(polygon, other);
+      assertEquals(wkt, 3857, result.getSRID());
+      assertEquals(wkt, 3857, result.getFactory().getSRID());
+      assertEquals(wkt, 0, Functions.intersection(other, polygon).getSRID());
+    }
+    Geometry sameSrid = Functions.setSRID(Constructors.geomFromWKT("POINT (5 5)", 0), 3857);
+    assertSame(sameSrid, Functions.intersection(polygon, sameSrid));
+  }
 }

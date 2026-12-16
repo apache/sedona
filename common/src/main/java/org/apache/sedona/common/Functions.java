@@ -1448,7 +1448,10 @@ public class Functions {
       return leftGeometry.getFactory().createPolygon();
     }
     if (leftGeometry.contains(rightGeometry)) {
-      return rightGeometry;
+      // like the other results, take the first input's SRID
+      return rightGeometry.getSRID() == leftGeometry.getSRID()
+          ? rightGeometry
+          : setSRID(rightGeometry, leftGeometry.getSRID());
     }
     if (rightGeometry.contains(leftGeometry)) {
       return leftGeometry;

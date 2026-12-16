@@ -19,7 +19,7 @@
 
 # ST_Intersection
 
-Introduction: Return the intersection of A and B. Geometry inputs use planar overlay; Geography inputs use closed-set spherical overlay with geodesic edges.
+Introduction: Return the intersection of A and B. Geometry inputs use planar overlay; Geography inputs use closed-set spherical overlay with geodesic edges. If two Geometry inputs have different SRIDs, the result has the SRID of A.
 
 ![ST_Intersection](../../../image/ST_Intersection/ST_Intersection.svg "ST_Intersection")
 
