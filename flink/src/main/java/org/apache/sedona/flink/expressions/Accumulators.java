@@ -33,12 +33,19 @@ public class Accumulators {
     public double minY = Double.MAX_VALUE;
     public double maxX = -Double.MAX_VALUE;
     public double maxY = -Double.MAX_VALUE;
+    // the SRID every geometry so far has, or 0 when they differ
+    public int srid = 0;
 
     void reset() {
       minX = Double.MAX_VALUE;
       minY = Double.MAX_VALUE;
       maxX = -Double.MAX_VALUE;
       maxY = -Double.MAX_VALUE;
+      srid = 0;
+    }
+
+    void addSrid(int other) {
+      srid = minX > maxX || srid == other ? other : 0;
     }
   }
 

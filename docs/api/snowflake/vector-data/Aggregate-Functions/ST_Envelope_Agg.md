@@ -19,7 +19,7 @@
 
 # ST_Envelope_Agg
 
-Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`.
+Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`. The result has the SRID of the input geometries, or SRID 0 when they have different SRIDs.
 
 ![ST_Envelope_Agg](../../../../image/ST_Envelope_Agg/ST_Envelope_Agg.svg "ST_Envelope_Agg")
 

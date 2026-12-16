@@ -33,6 +33,9 @@ public class ST_Envelope_Agg {
 
   Envelope buffer = null;
 
+  // the SRID every geometry so far has, or 0 when they differ
+  int srid = 0;
+
   public static class OutputRow {
 
     public byte[] envelope;
@@ -58,8 +61,12 @@ public class ST_Envelope_Agg {
     }
     if (buffer == null) {
       buffer = geometry.getEnvelopeInternal();
+      srid = geometry.getSRID();
     } else {
       buffer.expandToInclude(geometry.getEnvelopeInternal());
+      if (srid != geometry.getSRID()) {
+        srid = 0;
+      }
     }
     return Stream.empty();
   }
@@ -68,10 +75,10 @@ public class ST_Envelope_Agg {
     if (buffer == null || buffer.isNull()) {
       return Stream.of(new OutputRow(null));
     }
-    // Returns the value we initialized in the constructor.
+    GeometryFactory factory = new GeometryFactory(new PrecisionModel(), srid);
     Polygon poly =
-        geometryFactory.createPolygon(
-            geometryFactory.createLinearRing(
+        factory.createPolygon(
+            factory.createLinearRing(
                 new Coordinate[] {
                   new Coordinate(buffer.getMinX(), buffer.getMinY()),
                   new Coordinate(buffer.getMinX(), buffer.getMaxY()),
