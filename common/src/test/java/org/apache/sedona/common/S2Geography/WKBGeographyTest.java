@@ -406,6 +406,37 @@ public class WKBGeographyTest {
     }
   }
 
+  @Test
+  public void fromJTS_wkbKeepsZAndMAndSRID() throws Exception {
+    WKBGeography point =
+        WKBGeography.fromJTS(
+            org.apache.sedona.common.Constructors.geomFromWKT("POINT ZM (1 2 3 4)", 0));
+    WKBGeography polygon =
+        WKBGeography.fromJTS(
+            org.apache.sedona.common.Constructors.geomFromWKT(
+                "POLYGON ((0 0, 2 0, 0 2, 0 0))", 4326));
+
+    // Serialization only carries the WKB and the SRID, and the JTS geometry is rebuilt from them.
+    for (WKBGeography restored :
+        new WKBGeography[] {
+          WKBGeography.fromWKB(point.getWKBBytes(), point.getSRID()), javaRoundTrip(point)
+        }) {
+      Coordinate coordinate = restored.getJTSGeometry().getCoordinate();
+      assertEquals(1.0, coordinate.getX(), 0.0);
+      assertEquals(2.0, coordinate.getY(), 0.0);
+      assertEquals(3.0, coordinate.getZ(), 0.0);
+      assertEquals(4.0, coordinate.getM(), 0.0);
+    }
+    for (WKBGeography restored :
+        new WKBGeography[] {
+          WKBGeography.fromWKB(polygon.getWKBBytes(), polygon.getSRID()), javaRoundTrip(polygon)
+        }) {
+      Geometry geometry = restored.getJTSGeometry();
+      assertEquals(4326, geometry.getSRID());
+      assertEquals(4326, geometry.getCentroid().getSRID());
+    }
+  }
+
   @SuppressWarnings("unchecked")
   private static <T> T javaRoundTrip(T value) throws IOException, ClassNotFoundException {
     ByteArrayOutputStream bytes = new ByteArrayOutputStream();
@@ -633,6 +664,7 @@ public class WKBGeographyTest {
     WKBGeography geog = WKBGeography.fromWKB(wkbZ, 0);
     // isPoint() is safe — just tests base type — but the explicitly XY-only accessors refuse Z/M.
     assertTrue(geog.isPoint());
+    assertFalse(geog.isXYPoint());
     assertEquals(30.0, geog.getPointX(), EPS);
     assertEquals(10.0, geog.getPointY(), EPS);
     assertThrows(UnsupportedOperationException.class, geog::extractPoint);
