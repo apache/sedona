@@ -435,6 +435,33 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitHorizontalLineStringByPointOutsideOfLine() {
+    Point pastEnd = GEOMETRY_FACTORY.createPoint(new Coordinate(20.0, 0.0));
+    Point beforeStart = GEOMETRY_FACTORY.createPoint(new Coordinate(-5.0, 0.0));
+    LineString lineString = GEOMETRY_FACTORY.createLineString(coordArray(0.0, 0.0, 10.0, 0.0));
+    LineString reversed = lineString.reverse();
+
+    assertEquals("MULTILINESTRING ((0 0, 10 0))", Functions.split(lineString, pastEnd).toText());
+    assertEquals(
+        "MULTILINESTRING ((0 0, 10 0))", Functions.split(lineString, beforeStart).toText());
+    assertEquals("MULTILINESTRING ((10 0, 0 0))", Functions.split(reversed, pastEnd).toText());
+    assertEquals("MULTILINESTRING ((10 0, 0 0))", Functions.split(reversed, beforeStart).toText());
+  }
+
+  @Test
+  public void splitLineStringWithTwoHorizontalSegmentsAtSameHeightByPoint() {
+    LineString lineString =
+        GEOMETRY_FACTORY.createLineString(
+            coordArray(0.0, 0.0, 5.0, 0.0, 5.0, 5.0, 10.0, 5.0, 10.0, 0.0, 20.0, 0.0));
+    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(15.0, 0.0));
+
+    String actualResult = Functions.split(lineString, point).toText();
+    String expectedResult = "MULTILINESTRING ((0 0, 5 0, 5 5, 10 5, 10 0, 15 0), (15 0, 20 0))";
+
+    assertEquals(expectedResult, actualResult);
+  }
+
+  @Test
   public void splitLineStringByLineString() {
     LineString lineStringInput = GEOMETRY_FACTORY.createLineString(coordArray(0.0, 0.0, 2.0, 2.0));
     LineString lineStringBlade = GEOMETRY_FACTORY.createLineString(coordArray(1.0, 0.0, 1.0, 3.0));

@@ -301,8 +301,13 @@ public final class GeometrySplitter {
     boolean coordIsWithinVerticalRange =
         Math.min(startCoord.y, endCoord.y) <= coord.y
             && coord.y <= Math.max(startCoord.y, endCoord.y);
+    // the vertical range of a horizontal segment is a single value, so it can't tell if the coord
+    // is past either end of the segment
+    boolean coordIsWithinHorizontalRange =
+        Math.min(startCoord.x, endCoord.x) <= coord.x
+            && coord.x <= Math.max(startCoord.x, endCoord.x);
 
-    if (coordIsWithinVerticalRange) {
+    if (coordIsWithinVerticalRange && coordIsWithinHorizontalRange) {
       if (segmentIsVertical) {
         if (coord.x == startCoord.x) {
           result = true;
