@@ -926,12 +926,87 @@ public class FunctionsTest extends TestBase {
     assertEquals(expected, actual, FP_TOLERANCE2);
 
     geom = Constructors.geomFromWKT("POINT Z(1 2 3)", 0);
-    actual = Functions.m(geom);
-    assertTrue(Double.isNaN(actual));
+    assertNull(Functions.m(geom));
 
     geom = Constructors.geomFromWKT("LINESTRING ZM(1 2 3 4, 2 3 4 5)", 0);
     Double actualRes = Functions.m(geom);
     assertNull(actualRes);
+  }
+
+  @Test
+  public void testZAndMNullOrdinates() throws ParseException {
+    for (String wkt :
+        new String[] {
+          "POINT (1 2)",
+          "POINT EMPTY",
+          "POINT Z EMPTY",
+          "POINT M EMPTY",
+          "POINT ZM EMPTY",
+          "MULTIPOINT ZM ((1 2 3 4))",
+          "LINESTRING ZM (1 2 3 4, 2 3 4 5)"
+        }) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      assertNull(wkt, Functions.z(geom));
+      assertNull(wkt, Functions.m(geom));
+    }
+    assertNull(Functions.z(null));
+    assertNull(Functions.m(null));
+    assertNull(Functions.z(Constructors.point(1, 2)));
+    assertNull(Functions.z(Constructors.makePoint(1.0, 2.0, null, null)));
+
+    Geometry pointZ = Constructors.geomFromWKT("POINT Z (1 2 3)", 0);
+    assertEquals(3.0, Functions.z(pointZ), 0.0);
+    assertNull(Functions.m(pointZ));
+
+    Geometry pointM = Constructors.geomFromWKT("POINT M (1 2 4)", 0);
+    assertNull(Functions.z(pointM));
+    assertEquals(4.0, Functions.m(pointM), 0.0);
+
+    Geometry pointZM = Constructors.geomFromWKT("POINT ZM (1 2 3 4)", 0);
+    assertEquals(3.0, Functions.z(pointZM), 0.0);
+    assertEquals(4.0, Functions.m(pointZM), 0.0);
+
+    Geometry nanZ = Constructors.geomFromWKT("POINT ZM (1 2 NaN 4)", 0);
+    assertTrue(Double.isNaN(Functions.z(nanZ)));
+    assertEquals(4.0, Functions.m(nanZ), 0.0);
+
+    Geometry nanM = Constructors.geomFromWKT("POINT ZM (1 2 3 NaN)", 0);
+    assertEquals(3.0, Functions.z(nanM), 0.0);
+    assertTrue(Double.isNaN(Functions.m(nanM)));
+  }
+
+  @Test
+  public void testZAndMPreserveExplicitNaN() throws ParseException {
+    for (String wkt :
+        new String[] {"POINT Z (1 2 NaN)", "POINT M (1 2 NaN)", "POINT ZM (1 2 NaN NaN)"}) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      for (Geometry point :
+          new Geometry[] {
+            geom, GeometrySerializer.deserialize(GeometrySerializer.serialize(geom))
+          }) {
+        if (wkt.startsWith("POINT M")) {
+          assertNull(Functions.z(point));
+        } else {
+          assertTrue(wkt, Double.isNaN(Functions.z(point)));
+        }
+        if (wkt.startsWith("POINT Z (")) {
+          assertNull(Functions.m(point));
+        } else {
+          assertTrue(wkt, Double.isNaN(Functions.m(point)));
+        }
+      }
+    }
+
+    for (Geometry geom :
+        new Geometry[] {
+          Constructors.pointZ(1, 2, Double.NaN, 4326),
+          Constructors.makePoint(1.0, 2.0, Double.NaN, null)
+        }) {
+      assertTrue(Double.isNaN(Functions.z(geom)));
+      Geometry restored = GeometrySerializer.deserialize(GeometrySerializer.serialize(geom));
+      assertTrue(Double.isNaN(Functions.z(restored)));
+      assertEquals(geom.getSRID(), restored.getSRID());
+    }
   }
 
   @Test
