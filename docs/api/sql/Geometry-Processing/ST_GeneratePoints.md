@@ -19,7 +19,7 @@
 
 # ST_GeneratePoints
 
-Introduction: Generates a specified quantity of pseudo-random points within the boundaries of the provided polygonal geometry. When `seed` is either zero or not defined then output will be random.
+Introduction: Generates a specified quantity of pseudo-random points within the boundaries of the provided polygonal geometry. When `seed` is either zero or not defined then output will be random. Returns null for an empty geometry, and raises an error for a polygon with zero area, which has no interior to put a point in.
 
 ![ST_GeneratePoints](../../../image/ST_GeneratePoints/ST_GeneratePoints.svg "ST_GeneratePoints")
 
