@@ -359,9 +359,9 @@ public class UDFs {
 
   @UDFAnnotations.ParamMeta(argNames = {"geometry"})
   public static byte[] ST_DumpPoints(byte[] geometry) {
-    Geometry[] points = Functions.dumpPoints(GeometrySerde.deserialize(geometry));
-    return GeometrySerde.serialize(
-        GeometrySerde.GEOMETRY_FACTORY.createMultiPoint((Point[]) points));
+    Geometry geom = GeometrySerde.deserialize(geometry);
+    Geometry[] points = Functions.dumpPoints(geom);
+    return GeometrySerde.serialize(geom.getFactory().createMultiPoint((Point[]) points));
   }
 
   @UDFAnnotations.ParamMeta(argNames = {"geometry"})
