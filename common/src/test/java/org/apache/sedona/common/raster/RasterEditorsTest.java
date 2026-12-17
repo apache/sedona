@@ -4046,6 +4046,28 @@ public class RasterEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testResampleRefRasterSameCRSFromOtherFormats()
+      throws FactoryException, TransformException {
+    // GIVEN a raster in a CRS without an EPSG code
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+
+    for (String format : new String[] {"wkt2", "projjson", "proj"}) {
+      // WHEN the reference raster gets the CRS of the raster in this format
+      GridCoverage2D refRaster =
+          RasterEditors.setCrs(
+              RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+              RasterAccessors.crs(raster, format));
+      GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+      // THEN the raster takes the grid of the reference
+      assertEquals(format, 20, RasterAccessors.getWidth(result));
+    }
+  }
+
+  @Test
   public void testResampleRefRasterSameCRSAfterSerdeWithEmptyCache()
       throws FactoryException, TransformException, IOException, ClassNotFoundException {
     // GIVEN a reference raster in the same CRS, read back with an empty CRS cache, as in a new JVM
