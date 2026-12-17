@@ -44,7 +44,8 @@ public class Aggregators {
       value = "RAW",
       rawSerializer = GeometryTypeSerializer.class,
       bridgedTo = Geometry.class)
-  public static class ST_Envelope_Aggr extends AggregateFunction<Geometry, Accumulators.Envelope> {
+  public static class ST_Envelope_Aggr
+      extends AggregateFunction<Geometry, Accumulators.SridEnvelope> {
 
     Geometry createPolygon(double minX, double minY, double maxX, double maxY, int srid) {
       Coordinate[] coords = new Coordinate[5];
@@ -58,8 +59,8 @@ public class Aggregators {
     }
 
     @Override
-    public Accumulators.Envelope createAccumulator() {
-      return new Accumulators.Envelope();
+    public Accumulators.SridEnvelope createAccumulator() {
+      return new Accumulators.SridEnvelope();
     }
 
     @Override
@@ -67,13 +68,13 @@ public class Aggregators {
         value = "RAW",
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
-    public Geometry getValue(Accumulators.Envelope acc) {
+    public Geometry getValue(Accumulators.SridEnvelope acc) {
       if (acc.minX > acc.maxX) return null;
       return createPolygon(acc.minX, acc.minY, acc.maxX, acc.maxY, acc.srid);
     }
 
     public void accumulate(
-        Accumulators.Envelope acc,
+        Accumulators.SridEnvelope acc,
         @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
@@ -97,7 +98,7 @@ public class Aggregators {
      * @param o
      */
     public void retract(
-        Accumulators.Envelope acc,
+        Accumulators.SridEnvelope acc,
         @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
@@ -107,8 +108,8 @@ public class Aggregators {
       assert (false);
     }
 
-    public void merge(Accumulators.Envelope acc, Iterable<Accumulators.Envelope> it) {
-      for (Accumulators.Envelope a : it) {
+    public void merge(Accumulators.SridEnvelope acc, Iterable<Accumulators.SridEnvelope> it) {
+      for (Accumulators.SridEnvelope a : it) {
         if (a.minX > a.maxX) continue;
         acc.addSrid(a.srid);
         acc.minX = Math.min(acc.minX, a.minX);
@@ -118,7 +119,7 @@ public class Aggregators {
       }
     }
 
-    public void resetAccumulator(Accumulators.Envelope acc) {
+    public void resetAccumulator(Accumulators.SridEnvelope acc) {
       acc.reset();
     }
   }

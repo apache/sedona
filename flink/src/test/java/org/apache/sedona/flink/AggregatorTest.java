@@ -157,8 +157,8 @@ public class AggregatorTest extends TestBase {
   @Test
   public void testEnvelopeAggMergeKeepsSrid() throws Exception {
     Aggregators.ST_Envelope_Agg aggregate = new Aggregators.ST_Envelope_Agg();
-    Accumulators.Envelope target = aggregate.createAccumulator();
-    Accumulators.Envelope other = aggregate.createAccumulator();
+    Accumulators.SridEnvelope target = aggregate.createAccumulator();
+    Accumulators.SridEnvelope other = aggregate.createAccumulator();
     aggregate.accumulate(
         other, org.apache.sedona.common.Constructors.geomFromWKT("POINT (1 2)", 4326));
     aggregate.accumulate(
@@ -166,7 +166,7 @@ public class AggregatorTest extends TestBase {
     aggregate.merge(target, java.util.Arrays.asList(aggregate.createAccumulator(), other));
     assertEquals(4326, aggregate.getValue(target).getSRID());
 
-    Accumulators.Envelope otherSrid = aggregate.createAccumulator();
+    Accumulators.SridEnvelope otherSrid = aggregate.createAccumulator();
     aggregate.accumulate(
         otherSrid, org.apache.sedona.common.Constructors.geomFromWKT("POINT (5 6)", 3857));
     aggregate.merge(target, java.util.Arrays.asList(otherSrid));
