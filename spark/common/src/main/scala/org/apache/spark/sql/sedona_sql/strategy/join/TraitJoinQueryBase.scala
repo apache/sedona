@@ -35,7 +35,6 @@ import org.apache.spark.sql.sedona_sql.expressions.SerdeAware
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.util.AccumulatorV2
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem
-import org.geotools.coverage.grid.GridCoverage2D
 import org.locationtech.jts.geom.{Geometry, GeometryFactory}
 import org.locationtech.jts.io.ByteOrderValues
 
@@ -161,7 +160,7 @@ trait TraitJoinQueryBase {
       rdd.map { row =>
         val raster =
           RasterSerializer.deserialize(shapeExpression.eval(row).asInstanceOf[Array[Byte]])
-        seen(TraitJoinQueryBase.crsOfARaster(raster))
+        seen(JoinedGeometryRaster.crsOfARaster(raster))
         val shape = JoinedGeometryRaster.rasterToWGS84Envelope(raster)
         shape.setUserData(row.copy)
         shape
@@ -428,7 +427,7 @@ object TraitJoinQueryBase {
       if (bytes == null) null
       else {
         val raster = RasterSerializer.deserialize(bytes)
-        seen(crsOfARaster(raster))
+        seen(JoinedGeometryRaster.crsOfARaster(raster))
         JoinedGeometryRaster.rasterToWGS84Envelope(raster)
       }
     } else {
@@ -456,13 +455,6 @@ object TraitJoinQueryBase {
 
   /** A raster in this local CRS, see [[RasterUtils.isLocalCRS]]. */
   case class LocalCRS(crs: CoordinateReferenceSystem) extends CRSOfAValue
-
-  def crsOfARaster(raster: GridCoverage2D): CRSOfAValue = {
-    val crs = raster.getCoordinateReferenceSystem
-    if (!RasterUtils.hasCRS(crs)) NoCRS
-    else if (RasterUtils.isLocalCRS(crs)) LocalCRS(crs)
-    else CRSOnTheGlobe
-  }
 
   def crsOfAGeometry(geometry: Geometry): CRSOfAValue =
     if (geometry.getSRID > 0) CRSOnTheGlobe else NoCRS
