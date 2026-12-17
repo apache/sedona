@@ -23,13 +23,14 @@ import org.apache.commons.io.FileUtils
 import org.apache.log4j.{AppenderSkeleton, Level, Logger}
 import org.apache.log4j.spi.LoggingEvent
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
-import org.apache.spark.sql.types.{DateType, DecimalType, LongType, StringType, StructField, StructType, TimestampType}
+import org.apache.spark.sql.types.{DateType, DoubleType, LongType, StringType, StructField, StructType, TimestampType}
 import org.locationtech.jts.geom.{Geometry, MultiPolygon, Point, Polygon}
 import org.locationtech.jts.io.{WKTReader, WKTWriter}
 import org.scalatest.BeforeAndAfterAll
 
 import java.io.File
-import java.nio.ByteBuffer
+import java.nio.{ByteBuffer, ByteOrder}
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.util.{ArrayList => JList}
 import scala.collection.mutable
@@ -66,6 +67,41 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     val actual = sparkSession.read.format("shapefile").load(temporaryLocation).collect()
     assert(actual.length == 12873)
     assert(actual.sameElements(expected))
+  }
+
+  /**
+   * Write a shapefile with one point and one attribute record to the temporary location. Each
+   * field is (name, type, width, decimals, text), and the text goes to the .dbf file unchanged
+   * except for the spaces that right-align it.
+   */
+  private def writeShapefile(
+      fileName: String,
+      fields: Seq[(String, Char, Int, Int, String)]): Unit = {
+    val shp = ByteBuffer.allocate(128)
+    shp.putInt(0, 9994).putInt(24, shp.capacity / 2)
+    shp.putInt(100, 1).putInt(104, 10)
+    shp.order(ByteOrder.LITTLE_ENDIAN).putInt(28, 1000).putInt(32, 1).putInt(108, 1)
+    Files.write(new File(s"$temporaryLocation/$fileName.shp").toPath, shp.array())
+
+    val headerLength = 32 + 32 * fields.length + 1
+    val recordLength = 1 + fields.map(_._3).sum
+    val dbf =
+      ByteBuffer.allocate(headerLength + recordLength + 1).order(ByteOrder.LITTLE_ENDIAN)
+    dbf.put(0, 3.toByte).putInt(4, 1)
+    dbf.putShort(8, headerLength.toShort).putShort(10, recordLength.toShort)
+    fields.zipWithIndex.foreach { case ((name, fieldType, width, decimals, _), i) =>
+      dbf.position(32 + 32 * i)
+      dbf.put(name.getBytes(StandardCharsets.US_ASCII))
+      dbf.put(32 + 32 * i + 11, fieldType.toByte)
+      dbf.put(32 + 32 * i + 16, width.toByte).put(32 + 32 * i + 17, decimals.toByte)
+    }
+    dbf.position(headerLength - 1)
+    dbf.put(0x0d.toByte).put(' '.toByte)
+    fields.foreach { case (_, _, width, _, text) =>
+      dbf.put((" " * (width - text.length) + text).getBytes(StandardCharsets.US_ASCII))
+    }
+    dbf.put(0x1a.toByte)
+    Files.write(new File(s"$temporaryLocation/$fileName.dbf").toPath, dbf.array())
   }
 
   describe("Shapefile read tests") {
@@ -296,14 +332,14 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       val schema = shapefileDf.schema
       assert(schema.find(_.name == "geometry").get.dataType == SpatialTypeSupport.geometryType)
       assert(schema.find(_.name == "fInt").get.dataType == LongType)
-      assert(schema.find(_.name == "fFloat").get.dataType.isInstanceOf[DecimalType])
+      assert(schema.find(_.name == "fFloat").get.dataType == DoubleType)
       assert(schema.find(_.name == "fString").get.dataType == StringType)
       assert(schema.length == 4)
       val rows = shapefileDf.collect()
       assert(rows.length == 10)
       rows.foreach { row =>
         val fInt = row.getAs[Long]("fInt")
-        val fFloat = row.getAs[java.math.BigDecimal]("fFloat").doubleValue()
+        val fFloat = row.getAs[Double]("fFloat")
         val fString = row.getAs[String]("fString")
         val geom = row.getJtsGeometry("geometry")
         if (fInt == 2 || fInt == 5) {
@@ -327,8 +363,8 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       assert(schema.find(_.name == "id").get.dataType == LongType)
       assert(schema.find(_.name == "aInt").get.dataType == LongType)
       assert(schema.find(_.name == "aUnicode").get.dataType == StringType)
-      assert(schema.find(_.name == "aDecimal").get.dataType.isInstanceOf[DecimalType])
-      assert(schema.find(_.name == "aDecimal2").get.dataType.isInstanceOf[DecimalType])
+      assert(schema.find(_.name == "aDecimal").get.dataType == DoubleType)
+      assert(schema.find(_.name == "aDecimal2").get.dataType == DoubleType)
       assert(schema.find(_.name == "aDate").get.dataType == DateType)
       assert(schema.length == 7)
 
@@ -350,17 +386,39 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
           assert(row.getAs[Long]("aInt") == id)
           assert(row.getAs[String]("aUnicode") == s"测试$id")
           if (id < 10) {
-            val decimal = row.getDecimal(row.fieldIndex("aDecimal")).doubleValue()
+            val decimal = row.getDouble(row.fieldIndex("aDecimal"))
             assert((decimal * 10).toInt == id * 10 + id)
             assert(row.isNullAt(row.fieldIndex("aDecimal2")))
             assert(row.getAs[java.sql.Date]("aDate").toString == s"202$id-0$id-0$id")
           } else {
             assert(row.isNullAt(row.fieldIndex("aDecimal")))
-            val decimal = row.getDecimal(row.fieldIndex("aDecimal2")).doubleValue()
+            val decimal = row.getDouble(row.fieldIndex("aDecimal2"))
             assert((decimal * 100).toInt == id * 100 + id)
             assert(row.isNullAt(row.fieldIndex("aDate")))
           }
         }
+      }
+    }
+
+    it("read numbers that do not fit the width and decimals of their field") {
+      FileUtils.cleanDirectory(new File(temporaryLocation))
+      val fields = Seq(
+        // ArcGIS writes areas and lengths in scientific notation
+        ("arcgis", 'F', 19, 11, "3.57583543179e+011") -> 357583543179.0,
+        ("arcgis_13", 'F', 13, 11, "1.23400e+002") -> 123.4,
+        // GDAL and GeoPandas declare N(24,15) for floating point columns
+        ("gdal", 'N', 24, 15, "1000000000.2500000000000") -> 1000000000.25,
+        ("wide", 'N', 33, 31, "325912.28898800000000000000000000") -> 325912.288988,
+        // More decimals than the field declares
+        ("small", 'F', 19, 11, "1.23456789012e-006") -> 1.23456789012e-6,
+        ("fits", 'F', 19, 11, "9.99999999990e+007") -> 99999999.999)
+      writeShapefile("numbers", fields.map(_._1))
+
+      val shapefileDf = sparkSession.read.format("shapefile").load(temporaryLocation)
+      val row = shapefileDf.collect().head
+      fields.foreach { case ((name, _, _, _, text), expected) =>
+        assert(row.get(row.fieldIndex(name)) == expected, s"for $name with the text $text")
+        assert(shapefileDf.schema(name).dataType == DoubleType)
       }
     }
 
@@ -373,7 +431,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       assert(schema.find(_.name == "id").get.dataType == LongType)
       assert(schema.find(_.name == "aInt").get.dataType == LongType)
       assert(schema.find(_.name == "aUnicode").get.dataType == StringType)
-      assert(schema.find(_.name == "aDecimal").get.dataType.isInstanceOf[DecimalType])
+      assert(schema.find(_.name == "aDecimal").get.dataType == DoubleType)
       assert(schema.find(_.name == "aDate").get.dataType == DateType)
       assert(schema.length == 6)
 
@@ -391,7 +449,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
           val id = row.getLong(idIndex)
           assert(row.getAs[Long]("aInt") == id)
           assert(row.getAs[String]("aUnicode") == s"测试$id")
-          val decimal = row.getDecimal(row.fieldIndex("aDecimal")).doubleValue()
+          val decimal = row.getDouble(row.fieldIndex("aDecimal"))
           assert((decimal * 10).toInt == id * 10 + id)
           assert(row.getAs[java.sql.Date]("aDate").toString == s"202$id-0$id-0$id")
         }
@@ -407,7 +465,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       assert(schema.find(_.name == "id").get.dataType == LongType)
       assert(schema.find(_.name == "aInt").get.dataType == LongType)
       assert(schema.find(_.name == "aUnicode").get.dataType == StringType)
-      assert(schema.find(_.name == "aDecimal2").get.dataType.isInstanceOf[DecimalType])
+      assert(schema.find(_.name == "aDecimal2").get.dataType == DoubleType)
       assert(schema.length == 5)
 
       val rows = shapefileDf.collect()
@@ -417,7 +475,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val id = row.getAs[Long]("id")
         assert(row.getAs[Long]("aInt") == id)
         assert(row.getAs[String]("aUnicode") == s"测试$id")
-        val decimal = row.getDecimal(row.fieldIndex("aDecimal2")).doubleValue()
+        val decimal = row.getDouble(row.fieldIndex("aDecimal2"))
         assert((decimal * 100).toInt == id * 100 + id)
       }
     }
@@ -516,7 +574,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val id = row.getAs[Long]("id")
         assert(row.getAs[Long]("aInt") == id)
         assert(row.getAs[String]("aUnicode") == s"测试$id")
-        val decimal = row.getDecimal(row.fieldIndex("aDecimal2")).doubleValue()
+        val decimal = row.getDouble(row.fieldIndex("aDecimal2"))
         assert((decimal * 100).toInt == id * 100 + id)
       }
     }
@@ -746,7 +804,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val id = row.getAs[Long]("id")
         assert(row.getAs[Long]("aInt") == id)
         assert(row.getAs[String]("aUnicode") == s"测试$id")
-        val decimal = row.getDecimal(row.fieldIndex("aDecimal2")).doubleValue()
+        val decimal = row.getDouble(row.fieldIndex("aDecimal2"))
         assert((decimal * 100).toInt == id * 100 + id)
       }
     }
