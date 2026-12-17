@@ -80,8 +80,7 @@ public class Constructors {
     try {
       // Keep WKB as the structural source of truth. The S2 view is built lazily for spherical
       // operations and may canonicalize degenerate edges without changing stored coordinates.
-      Geometry geometry = new WKTReader().read(wkt);
-      geometry.setSRID(srid);
+      Geometry geometry = new WKTReader(new GeometryFactory(new PrecisionModel(), srid)).read(wkt);
       return WKBGeography.fromJTS(geometry);
     } catch (ParseException e) {
       String message = e.getMessage();
