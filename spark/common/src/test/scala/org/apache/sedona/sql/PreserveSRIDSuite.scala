@@ -49,7 +49,7 @@ class PreserveSRIDSuite extends TestBaseScala with TableDrivenPropertyChecks {
       ("ST_Expand(geom1, 0)", 1000),
       ("ST_Centroid(geom1)", 1000),
       ("ST_Transform(geom1, 'EPSG:4326', 'EPSG:3857')", 3857),
-      ("ST_Intersection(geom1, ST_Point(0, 1))", 1000),
+      ("ST_Intersection(geom1, ST_SetSRID(ST_Point(0, 1), 1000))", 1000),
       ("ST_MakeValid(geom1)", 1000),
       ("ST_ReducePrecision(geom1, 6)", 1000),
       ("ST_Simplify(geom1, 0.1)", 1000),

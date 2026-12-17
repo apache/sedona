@@ -1924,6 +1924,8 @@ class GeoSeries(GeoFrame, pspd.Series):
         rect = stc.ST_PolygonFromEnvelope(
             float(xmin), float(ymin), float(xmax), float(ymax)
         )
+        # The rectangle has no SRID, and ST_Intersection takes no mixed SRIDs.
+        rect = stf.ST_SetSRID(rect, stf.ST_SRID(self.spark.column))
         spark_expr = stf.ST_Intersection(self.spark.column, rect)
         return self._query_geometry_column(
             spark_expr,
@@ -3487,7 +3489,10 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Intersection(F.col("L"), F.col("R"))
+        # GeoPandas evaluates the coordinates as they are, whatever the two CRSs,
+        # and ST_Intersection takes no mixed SRIDs: the right side gets the left's.
+        right_geometry = stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
+        spark_expr = stf.ST_Intersection(F.col("L"), right_geometry)
         result = self._row_wise_operation(
             spark_expr,
             other_series,

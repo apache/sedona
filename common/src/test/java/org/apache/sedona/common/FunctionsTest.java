@@ -7712,20 +7712,26 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
-  public void intersectionTakesTheFirstInputSrid() throws ParseException {
+  public void intersectionRejectsMixedSrids() throws ParseException {
     Geometry polygon =
         Functions.setSRID(
             Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 0), 3857);
     // a point inside, a point on the boundary, a point outside and a line crossing the boundary
     String[] others = {"POINT (5 5)", "POINT (10 5)", "POINT (20 20)", "LINESTRING (5 5, 20 5)"};
     for (String wkt : others) {
-      Geometry other = Constructors.geomFromWKT(wkt, 0);
-      Geometry result = Functions.intersection(polygon, other);
-      assertEquals(wkt, 3857, result.getSRID());
-      assertEquals(wkt, 3857, result.getFactory().getSRID());
-      assertEquals(wkt, 0, Functions.intersection(other, polygon).getSRID());
+      for (int srid : new int[] {4326, 0}) {
+        Geometry other = Functions.setSRID(Constructors.geomFromWKT(wkt, 0), srid);
+        IllegalArgumentException e =
+            assertThrows(
+                wkt, IllegalArgumentException.class, () -> Functions.intersection(polygon, other));
+        assertEquals("Operation on mixed SRID geometries (3857 != " + srid + ")", e.getMessage());
+        e =
+            assertThrows(
+                wkt, IllegalArgumentException.class, () -> Functions.intersection(other, polygon));
+        assertEquals("Operation on mixed SRID geometries (" + srid + " != 3857)", e.getMessage());
+      }
+      Geometry sameSrid = Functions.setSRID(Constructors.geomFromWKT(wkt, 0), 3857);
+      assertEquals(wkt, 3857, Functions.intersection(polygon, sameSrid).getSRID());
     }
-    Geometry sameSrid = Functions.setSRID(Constructors.geomFromWKT("POINT (5 5)", 0), 3857);
-    assertSame(sameSrid, Functions.intersection(polygon, sameSrid));
   }
 }
