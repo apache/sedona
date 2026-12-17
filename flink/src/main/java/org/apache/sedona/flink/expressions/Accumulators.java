@@ -42,6 +42,22 @@ public class Accumulators {
     }
   }
 
+  // ST_Envelope_Agg's own accumulator, so that ST_Extent's state keeps its shape
+  public static class SridEnvelope extends Envelope {
+    // the SRID every geometry so far has, or 0 when they differ
+    public int srid = 0;
+
+    @Override
+    void reset() {
+      super.reset();
+      srid = 0;
+    }
+
+    void addSrid(int other) {
+      srid = minX > maxX || srid == other ? other : 0;
+    }
+  }
+
   public static class Envelope3D {
     public double minX = Double.MAX_VALUE;
     public double minY = Double.MAX_VALUE;

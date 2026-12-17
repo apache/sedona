@@ -19,7 +19,7 @@
 
 # ST_Envelope_Agg
 
-Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`.
+Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`. The result has the SRID of the input geometries, or SRID 0 when they have different SRIDs.
 
 ![ST_Envelope_Agg](../../../image/ST_Envelope_Agg/ST_Envelope_Agg.svg "ST_Envelope_Agg")
 
@@ -31,6 +31,9 @@ Since: `v1.0.0`
 
 !!!note
     This function was previously named `ST_Envelope_Aggr`, which is deprecated since `v1.8.1`.
+
+!!!warning
+    The aggregation buffer of `ST_Envelope_Agg` and `ST_Envelope_Aggr` now also holds the SRID, and Spark can't read a buffer saved by Sedona 2.0.0 or earlier. A Structured Streaming query that uses either name can't restart from a checkpoint taken with those versions. Start it with a new checkpoint location and replay its input.
 
 SQL Example
 

@@ -30,9 +30,12 @@ import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
+import org.apache.sedona.flink.expressions.Accumulators;
+import org.apache.sedona.flink.expressions.Aggregators;
 import org.apache.sedona.flink.expressions.Functions;
 import org.junit.BeforeClass;
 import org.junit.Test;
+import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.Polygon;
 
 public class AggregatorTest extends TestBase {
@@ -123,6 +126,51 @@ public class AggregatorTest extends TestBase {
     Table result = tableEnv.sqlQuery("SELECT ST_Envelope_Aggr(geom) FROM empty_geom_view");
     Row last = last(result);
     assertNull(last.getField(0));
+  }
+
+  @Test
+  public void testEnvelopeAggKeepsSrid() {
+    tableEnv.executeSql(
+        "CREATE OR REPLACE TEMPORARY VIEW srid_view AS "
+            + "SELECT ST_GeomFromWKT(wkt, srid) AS geom FROM ("
+            + "VALUES ('POINT (1 2)', 4326), ('POINT (3 4)', 4326)"
+            + ") AS t(wkt, srid)");
+    Geometry same =
+        (Geometry)
+            last(tableEnv.sqlQuery("SELECT ST_Envelope_Agg(geom) FROM srid_view")).getField(0);
+    assertEquals(4326, same.getSRID());
+    assertEquals(4326, same.getFactory().getSRID());
+
+    // inputs in different SRIDs give no SRID, as before
+    tableEnv.executeSql(
+        "CREATE OR REPLACE TEMPORARY VIEW mixed_srid_view AS "
+            + "SELECT ST_GeomFromWKT(wkt, srid) AS geom FROM ("
+            + "VALUES ('POINT (1 2)', 4326), ('POINT (3 4)', 3857)"
+            + ") AS t(wkt, srid)");
+    Geometry mixed =
+        (Geometry)
+            last(tableEnv.sqlQuery("SELECT ST_Envelope_Agg(geom) FROM mixed_srid_view"))
+                .getField(0);
+    assertEquals(0, mixed.getSRID());
+  }
+
+  @Test
+  public void testEnvelopeAggMergeKeepsSrid() throws Exception {
+    Aggregators.ST_Envelope_Agg aggregate = new Aggregators.ST_Envelope_Agg();
+    Accumulators.SridEnvelope target = aggregate.createAccumulator();
+    Accumulators.SridEnvelope other = aggregate.createAccumulator();
+    aggregate.accumulate(
+        other, org.apache.sedona.common.Constructors.geomFromWKT("POINT (1 2)", 4326));
+    aggregate.accumulate(
+        other, org.apache.sedona.common.Constructors.geomFromWKT("POINT (3 4)", 4326));
+    aggregate.merge(target, java.util.Arrays.asList(aggregate.createAccumulator(), other));
+    assertEquals(4326, aggregate.getValue(target).getSRID());
+
+    Accumulators.SridEnvelope otherSrid = aggregate.createAccumulator();
+    aggregate.accumulate(
+        otherSrid, org.apache.sedona.common.Constructors.geomFromWKT("POINT (5 6)", 3857));
+    aggregate.merge(target, java.util.Arrays.asList(otherSrid));
+    assertEquals(0, aggregate.getValue(target).getSRID());
   }
 
   @Test

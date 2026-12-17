@@ -36,6 +36,7 @@ import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
 
 public class Aggregators {
   // Compute the rectangular boundary of a number of geometries
@@ -43,22 +44,23 @@ public class Aggregators {
       value = "RAW",
       rawSerializer = GeometryTypeSerializer.class,
       bridgedTo = Geometry.class)
-  public static class ST_Envelope_Aggr extends AggregateFunction<Geometry, Accumulators.Envelope> {
+  public static class ST_Envelope_Aggr
+      extends AggregateFunction<Geometry, Accumulators.SridEnvelope> {
 
-    Geometry createPolygon(double minX, double minY, double maxX, double maxY) {
+    Geometry createPolygon(double minX, double minY, double maxX, double maxY, int srid) {
       Coordinate[] coords = new Coordinate[5];
       coords[0] = new Coordinate(minX, minY);
       coords[1] = new Coordinate(minX, maxY);
       coords[2] = new Coordinate(maxX, maxY);
       coords[3] = new Coordinate(maxX, minY);
       coords[4] = coords[0];
-      GeometryFactory geomFact = new GeometryFactory();
+      GeometryFactory geomFact = new GeometryFactory(new PrecisionModel(), srid);
       return geomFact.createPolygon(coords);
     }
 
     @Override
-    public Accumulators.Envelope createAccumulator() {
-      return new Accumulators.Envelope();
+    public Accumulators.SridEnvelope createAccumulator() {
+      return new Accumulators.SridEnvelope();
     }
 
     @Override
@@ -66,13 +68,13 @@ public class Aggregators {
         value = "RAW",
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
-    public Geometry getValue(Accumulators.Envelope acc) {
+    public Geometry getValue(Accumulators.SridEnvelope acc) {
       if (acc.minX > acc.maxX) return null;
-      return createPolygon(acc.minX, acc.minY, acc.maxX, acc.maxY);
+      return createPolygon(acc.minX, acc.minY, acc.maxX, acc.maxY, acc.srid);
     }
 
     public void accumulate(
-        Accumulators.Envelope acc,
+        Accumulators.SridEnvelope acc,
         @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
@@ -81,6 +83,7 @@ public class Aggregators {
       if (o == null) return;
       Geometry geometry = (Geometry) o;
       if (geometry.isEmpty()) return;
+      acc.addSrid(geometry.getSRID());
       Envelope envelope = geometry.getEnvelopeInternal();
       acc.minX = Math.min(acc.minX, envelope.getMinX());
       acc.minY = Math.min(acc.minY, envelope.getMinY());
@@ -95,7 +98,7 @@ public class Aggregators {
      * @param o
      */
     public void retract(
-        Accumulators.Envelope acc,
+        Accumulators.SridEnvelope acc,
         @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
@@ -105,8 +108,10 @@ public class Aggregators {
       assert (false);
     }
 
-    public void merge(Accumulators.Envelope acc, Iterable<Accumulators.Envelope> it) {
-      for (Accumulators.Envelope a : it) {
+    public void merge(Accumulators.SridEnvelope acc, Iterable<Accumulators.SridEnvelope> it) {
+      for (Accumulators.SridEnvelope a : it) {
+        if (a.minX > a.maxX) continue;
+        acc.addSrid(a.srid);
         acc.minX = Math.min(acc.minX, a.minX);
         acc.minY = Math.min(acc.minY, a.minY);
         acc.maxX = Math.max(acc.maxX, a.maxX);
@@ -114,7 +119,7 @@ public class Aggregators {
       }
     }
 
-    public void resetAccumulator(Accumulators.Envelope acc) {
+    public void resetAccumulator(Accumulators.SridEnvelope acc) {
       acc.reset();
     }
   }

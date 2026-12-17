@@ -19,7 +19,7 @@
 
 # ST_Envelope_Agg
 
-Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`.
+Introduction: Return the entire envelope boundary of all geometries in A. Empty geometries and null values are skipped. If all inputs are empty or null, the result is null. This behavior is consistent with PostGIS's `ST_Extent`. The result has the SRID of the input geometries, or SRID 0 when they have different SRIDs.
 
 ![ST_Envelope_Agg](../../../image/ST_Envelope_Agg/ST_Envelope_Agg.svg "ST_Envelope_Agg")
 
@@ -31,6 +31,9 @@ Since: `v1.3.0`
 
 !!!note
     This function was previously named `ST_Envelope_Aggr`, which is deprecated since `v1.8.1`.
+
+!!!warning
+    The accumulator of `ST_Envelope_Agg` and `ST_Envelope_Aggr` now also holds the SRID, so a job that uses either name can't restore from a checkpoint or savepoint taken with Sedona 2.0.0 or earlier. Start it without state and replay its input. `ST_Extent` is not affected.
 
 Example:
 

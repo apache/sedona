@@ -53,6 +53,19 @@ class aggregateFunctionTestScala extends TestBaseScala {
       assert(boundary.take(1)(0).getJtsGeometry(0) == geometryFactory.createPolygon(coordinates))
     }
 
+    it("Passed ST_Envelope_aggr keeps the SRID of its geometries") {
+      val same = sparkSession.sql(
+        "SELECT ST_Envelope_Aggr(ST_GeomFromWKT(wkt, 4326)) FROM VALUES ('POINT (1 2)'), ('POINT (3 4)') AS t(wkt)")
+      val envelope = same.take(1)(0).getJtsGeometry(0)
+      assert(envelope.getSRID == 4326)
+      assert(envelope.getFactory.getSRID == 4326)
+
+      // geometries in different SRIDs give no SRID, as before
+      val mixed = sparkSession.sql(
+        "SELECT ST_Envelope_Aggr(ST_GeomFromWKT(wkt, srid)) FROM VALUES ('POINT (1 2)', 4326), ('POINT (3 4)', 3857) AS t(wkt, srid)")
+      assert(mixed.take(1)(0).getJtsGeometry(0).getSRID == 0)
+    }
+
     it("Passed ST_Envelope_aggr with empty geometries returns null") {
       val emptyDf = sparkSession.sql(
         "SELECT ST_GeomFromWKT(wkt) as geom FROM VALUES ('POINT EMPTY'), ('LINESTRING EMPTY'), ('POLYGON EMPTY') AS t(wkt)")

@@ -23,7 +23,7 @@ import org.apache.sedona.common.geometryObjects.{Box2D, Box3D}
 import org.apache.spark.sql.{Encoder, Encoders}
 import org.apache.spark.sql.catalyst.encoders.ExpressionEncoder
 import org.apache.spark.sql.expressions.Aggregator
-import org.locationtech.jts.geom.{Coordinate, Envelope, Geometry, GeometryFactory}
+import org.locationtech.jts.geom.{Coordinate, Envelope, Geometry, GeometryFactory, PrecisionModel}
 import org.locationtech.jts.operation.overlayng.OverlayNGRobust
 
 import scala.collection.JavaConverters._
@@ -123,17 +123,29 @@ case class EnvelopeBuffer(minX: Double, maxX: Double, minY: Double, maxY: Double
 }
 
 /**
- * Return the envelope boundary of the entire column
+ * The buffer of [[ST_Envelope_Aggr]]: the envelope so far, and the SRID every geometry so far
+ * has, or 0 when they differ.
+ */
+case class SridEnvelopeBuffer(envelope: EnvelopeBuffer, srid: Int) {
+  def merge(other: SridEnvelopeBuffer): SridEnvelopeBuffer =
+    SridEnvelopeBuffer(envelope.merge(other.envelope), if (srid == other.srid) srid else 0)
+}
+
+/**
+ * Return the envelope boundary of the entire column, in the SRID of its geometries (0 when they
+ * differ)
  */
 private[apache] class ST_Envelope_Aggr
-    extends Aggregator[Geometry, Option[EnvelopeBuffer], Geometry] {
+    extends Aggregator[Geometry, Option[SridEnvelopeBuffer], Geometry] {
 
   val serde = ExpressionEncoder[Geometry]()
 
-  def reduce(buffer: Option[EnvelopeBuffer], input: Geometry): Option[EnvelopeBuffer] = {
+  def reduce(buffer: Option[SridEnvelopeBuffer], input: Geometry): Option[SridEnvelopeBuffer] = {
     if (input == null || input.isEmpty) return buffer
     val env = input.getEnvelopeInternal
-    val envBuffer = EnvelopeBuffer(env.getMinX, env.getMaxX, env.getMinY, env.getMaxY)
+    val envBuffer = SridEnvelopeBuffer(
+      EnvelopeBuffer(env.getMinX, env.getMaxX, env.getMinY, env.getMaxY),
+      input.getSRID)
     buffer match {
       case Some(b) => Some(b.merge(envBuffer))
       case None => Some(envBuffer)
@@ -141,8 +153,8 @@ private[apache] class ST_Envelope_Aggr
   }
 
   def merge(
-      buffer1: Option[EnvelopeBuffer],
-      buffer2: Option[EnvelopeBuffer]): Option[EnvelopeBuffer] = {
+      buffer1: Option[SridEnvelopeBuffer],
+      buffer2: Option[SridEnvelopeBuffer]): Option[SridEnvelopeBuffer] = {
     (buffer1, buffer2) match {
       case (Some(b1), Some(b2)) => Some(b1.merge(b2))
       case (Some(_), None) => buffer1
@@ -151,18 +163,20 @@ private[apache] class ST_Envelope_Aggr
     }
   }
 
-  def finish(reduction: Option[EnvelopeBuffer]): Geometry = {
+  def finish(reduction: Option[SridEnvelopeBuffer]): Geometry = {
     reduction match {
-      case Some(b) => new GeometryFactory().toGeometry(b.toEnvelope)
+      case Some(b) =>
+        new GeometryFactory(new PrecisionModel(), b.srid).toGeometry(b.envelope.toEnvelope)
       case None => null
     }
   }
 
-  def bufferEncoder: Encoder[Option[EnvelopeBuffer]] = Encoders.product[Option[EnvelopeBuffer]]
+  def bufferEncoder: Encoder[Option[SridEnvelopeBuffer]] =
+    Encoders.product[Option[SridEnvelopeBuffer]]
 
   def outputEncoder: ExpressionEncoder[Geometry] = serde
 
-  def zero: Option[EnvelopeBuffer] = None
+  def zero: Option[SridEnvelopeBuffer] = None
 }
 
 /**
