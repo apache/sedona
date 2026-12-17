@@ -1842,6 +1842,17 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testAddMeasureEmptyLine() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_IsEmpty(ST_AddMeasure(ST_GeomFromWKT('LINESTRING EMPTY'), 1.0, 2.0)),"
+                    + " ST_AsText(ST_AddMeasure(ST_GeomFromWKT('MULTILINESTRING (EMPTY, (0 0, 3 4))'), 1.0, 2.0))"));
+    assertEquals(true, row.getField(0));
+    assertEquals("MULTILINESTRING M(EMPTY, (0 0 1, 3 4 2))", row.getField(1));
+  }
+
+  @Test
   public void testAddPoint() {
     Table pointTable =
         tableEnv.sqlQuery(

@@ -573,15 +573,25 @@ public class GeomUtils {
     }
 
     if (geom instanceof LineString) {
-      return addMeasure((LineString) geom, measure_start, measure_end);
+      return addMeasure(
+          (LineString) geom,
+          measure_start,
+          measure_end,
+          GeometrySerializer.getCoordinateType(geom).hasZ);
     } else { // MultiLineString
       return addMeasure((MultiLineString) geom, measure_start, measure_end);
     }
   }
 
-  private static Geometry addMeasure(LineString geom, double measureStart, double measureEnd) {
+  private static Geometry addMeasure(
+      LineString geom, double measureStart, double measureEnd, boolean hasZ) {
     Coordinate[] coordinates = geom.getCoordinates();
-    boolean hasZ = GeometrySerializer.getCoordinateType(geom).hasZ;
+    if (coordinates.length == 0) {
+      // As in PostGIS: an empty line gives an empty line with measures
+      return geom.getFactory()
+          .createLineString(
+              geom.getFactory().getCoordinateSequenceFactory().create(0, hasZ ? 4 : 3, 1));
+    }
     double totalLength = geom.getLength();
     CoordinateList newCoordinates = new CoordinateList();
 
@@ -614,6 +624,8 @@ public class GeomUtils {
 
   private static Geometry addMeasure(MultiLineString geom, double measureStart, double measureEnd) {
     double totalLength = 0, measureRange = measureEnd - measureStart;
+    // The members share one layout, and an empty member's own sequence may not show its Z
+    boolean hasZ = GeometrySerializer.getCoordinateType(geom).hasZ;
     for (int i = 0; i < geom.getNumGeometries(); i++) {
       LineString linestring = (LineString) geom.getGeometryN(i);
       if (linestring.getCoordinates().length > 1) totalLength += linestring.getLength();
@@ -628,7 +640,7 @@ public class GeomUtils {
       subMeasureStart = measureStart + measureRange * length / totalLength;
       subMeasureEnd = measureStart + measureRange * (length + subLength) / totalLength;
 
-      newLineStrings[i] = (LineString) addMeasure(lineString, subMeasureStart, subMeasureEnd);
+      newLineStrings[i] = (LineString) addMeasure(lineString, subMeasureStart, subMeasureEnd, hasZ);
 
       length += subLength;
     }
