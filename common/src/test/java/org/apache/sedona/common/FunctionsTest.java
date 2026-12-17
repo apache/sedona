@@ -6596,6 +6596,28 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void locateAlongNeedsMeasures() throws ParseException {
+    // without M the first line used to give MULTIPOINT M((NaN NaN 0), (NaN NaN 0))
+    String[] noMeasure = {
+      "LINESTRING (0 0, 1 1, 2 0)",
+      "LINESTRING Z (0 0 0, 1 1 1)",
+      "MULTILINESTRING ((0 0, 1 1), (1 1, 2 0))",
+      "POINT (1 2)",
+      "MULTIPOINT ((1 2), (3 4))"
+    };
+    for (String wkt : noMeasure) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      Exception e =
+          assertThrows(wkt, IllegalArgumentException.class, () -> Functions.locateAlong(geom, 0));
+      assertEquals("Input geometry does not have a measure dimension", e.getMessage());
+    }
+
+    // an empty input still gives an empty result
+    Geometry empty = Constructors.geomFromWKT("LINESTRING EMPTY", 0);
+    assertTrue(Functions.locateAlong(empty, 0).isEmpty());
+  }
+
+  @Test
   public void maximumInscribedCircle() throws ParseException {
     Geometry geom =
         Constructors.geomFromEWKT(
