@@ -103,9 +103,8 @@ public class WKBGeographyTest {
 
   @Test
   public void fromJTS_point() {
-    GeometryFactory gf = new GeometryFactory();
+    GeometryFactory gf = new GeometryFactory(new PrecisionModel(), 4326);
     Point jtsPoint = gf.createPoint(new Coordinate(30.0, 10.0));
-    jtsPoint.setSRID(4326);
 
     WKBGeography geog = WKBGeography.fromJTS(jtsPoint);
     assertEquals(4326, geog.getSRID());
@@ -118,9 +117,9 @@ public class WKBGeographyTest {
 
   @Test
   public void fromJTS_polygon() throws ParseException {
-    org.locationtech.jts.io.WKTReader jtsReader = new org.locationtech.jts.io.WKTReader();
+    org.locationtech.jts.io.WKTReader jtsReader =
+        new org.locationtech.jts.io.WKTReader(new GeometryFactory(new PrecisionModel(), 4326));
     Geometry jts = jtsReader.read("POLYGON ((0 0, 0 10, 10 10, 10 0, 0 0))");
-    jts.setSRID(4326);
 
     WKBGeography geog = WKBGeography.fromJTS(jts);
     assertEquals(4326, geog.getSRID());
@@ -530,9 +529,9 @@ public class WKBGeographyTest {
 
   @Test
   public void geogToGeometry_fastPath() throws ParseException {
-    org.locationtech.jts.io.WKTReader jtsReader = new org.locationtech.jts.io.WKTReader();
+    org.locationtech.jts.io.WKTReader jtsReader =
+        new org.locationtech.jts.io.WKTReader(new GeometryFactory(new PrecisionModel(), 4326));
     Geometry jts = jtsReader.read("POINT (30 10)");
-    jts.setSRID(4326);
     WKBGeography geog = WKBGeography.fromJTS(jts);
 
     // geogToGeometry should use getJTSGeometry() fast path
@@ -540,6 +539,18 @@ public class WKBGeographyTest {
     assertNotNull(result);
     // The result should be the cached JTS object
     assertSame(jts, result);
+  }
+
+  @Test
+  public void fromJTS_sridSetAfterBuildIsOnTheFactory() throws ParseException {
+    // a geometry whose SRID was set after it was built: its factory still has SRID 0
+    Geometry jts = new org.locationtech.jts.io.WKTReader().read("POINT (30 10)");
+    jts.setSRID(4326);
+    Geometry result = Constructors.geogToGeometry(WKBGeography.fromJTS(jts));
+    assertTrue(jts.equalsExact(result));
+    assertEquals(4326, result.getSRID());
+    assertEquals(4326, result.getFactory().getSRID());
+    assertEquals(4326, org.apache.sedona.common.Functions.getCentroid(result).getSRID());
   }
 
   @Test

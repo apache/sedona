@@ -430,4 +430,19 @@ public class ConstructorsTest {
     assertEquals(4326, point.getSRID());
     assertEquals("POINT ZM(0 1 2 10)", Functions.asWKT(point));
   }
+
+  @Test
+  public void geomFromGMLKeepsSridOnFactory() throws Exception {
+    String gml =
+        "<gml:Polygon srsName=\"EPSG:4326\" xmlns:gml=\"http://www.opengis.net/gml\">"
+            + "<gml:outerBoundaryIs><gml:LinearRing>"
+            + "<gml:coordinates>0,0 4,0 4,4 0,4 0,0</gml:coordinates>"
+            + "</gml:LinearRing></gml:outerBoundaryIs></gml:Polygon>";
+    Geometry geom = Constructors.geomFromGML(gml);
+    assertEquals(4326, geom.getSRID());
+    // a geometry derived from it takes the factory's SRID
+    assertEquals(4326, geom.getFactory().getSRID());
+    assertEquals(4326, Functions.getCentroid(geom).getSRID());
+    assertEquals(4326, Functions.envelope(geom).getSRID());
+  }
 }

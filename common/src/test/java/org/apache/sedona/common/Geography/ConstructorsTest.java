@@ -490,4 +490,15 @@ public class ConstructorsTest {
             + " but got "
             + java.util.Arrays.toString(actual));
   }
+
+  @Test
+  public void geogToGeometryKeepsSridOnFactory() throws ParseException {
+    Geography geog = Constructors.geogFromWKT("POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))", 4326);
+    Geometry geom = Constructors.geogToGeometry(geog);
+    assertEquals(4326, geom.getSRID());
+    // a geometry derived from it takes the factory's SRID
+    assertEquals(4326, geom.getFactory().getSRID());
+    assertEquals(4326, org.apache.sedona.common.Functions.getCentroid(geom).getSRID());
+    assertEquals(4326, org.apache.sedona.common.Functions.envelope(geom).getSRID());
+  }
 }

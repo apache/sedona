@@ -32,7 +32,6 @@ import org.apache.sedona.flink.Box3DTypeSerializer;
 import org.apache.sedona.flink.GeometryTypeSerializer;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.ParseException;
-import org.locationtech.jts.io.gml2.GMLReader;
 import org.locationtech.jts.io.kml.KMLReader;
 
 public class Constructors {
@@ -672,9 +671,8 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(@DataTypeHint("String") String gml) throws ParseException {
-      GMLReader reader = new GMLReader();
       try {
-        return reader.read(gml, new GeometryFactory());
+        return org.apache.sedona.common.Constructors.geomFromGML(gml);
       } catch (Exception e) {
         throw new ParseException(e);
       }

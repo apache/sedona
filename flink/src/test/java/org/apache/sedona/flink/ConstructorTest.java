@@ -775,6 +775,22 @@ public class ConstructorTest extends TestBase {
   }
 
   @Test
+  public void testGeomFromGMLKeepsSridOnFactory() {
+    String gml =
+        "ST_GeomFromGML('<gml:LineString srsName=\"EPSG:4326\" xmlns:gml=\"http://www.opengis.net/gml\">"
+            + "<gml:coordinates>0,0 4,4</gml:coordinates></gml:LineString>')";
+    Geometry geom = (Geometry) first(tableEnv.sqlQuery("SELECT " + gml)).getField(0);
+    assertEquals(4326, geom.getSRID());
+    assertEquals(4326, geom.getFactory().getSRID());
+    Row derived =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_SRID(ST_Centroid(" + gml + ")), ST_SRID(ST_Envelope(" + gml + "))"));
+    assertEquals(4326, derived.getField(0));
+    assertEquals(4326, derived.getField(1));
+  }
+
+  @Test
   public void testGeomFromKML() {
     List<Row> data = new ArrayList<>();
     String kml =
