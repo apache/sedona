@@ -58,7 +58,15 @@ case class SpatialIndexExec(
    * once the index is built: the values are counted while they are put into it. The join checks
    * it, see BroadcastIndexJoinExec.
    */
-  def crsOfItsValues: TraitJoinQueryBase.CRSOfAColumn = crsSoFar.value
+  def crsOfItsValues: TraitJoinQueryBase.CRSOfAColumn =
+    if (isRasterPredicate) crsSoFar.value else TraitJoinQueryBase.noValues
+
+  // Resolve the lazy accumulator on the driver only for raster predicates. The task closure
+  // captures the registered accumulator so it never initializes the transient field on executors.
+  private def recordRasterCRS: TraitJoinQueryBase.CRSOfAValue => Unit = {
+    val counted = crsSoFar
+    value => counted.add(value)
+  }
 
   override protected def doExecute(): RDD[InternalRow] = {
     throw new UnsupportedOperationException(
@@ -68,8 +76,6 @@ case class SpatialIndexExec(
   override protected[sql] def doExecuteBroadcast[T](): Broadcast[T] = {
     val boundShape = BindReferences.bindReference(shape, child.output)
     val resultRaw = child.execute().asInstanceOf[RDD[UnsafeRow]].coalesce(1)
-    val counted = crsSoFar
-    val seen: TraitJoinQueryBase.CRSOfAValue => Unit = value => counted.add(value)
     val spatialRDD = distance match {
       case Some(distanceExpression) if geographyShape =>
         toExpandedGeographyEnvelopeRDD(
@@ -81,7 +87,7 @@ case class SpatialIndexExec(
           resultRaw,
           boundShape,
           BindReferences.bindReference(distanceExpression, child.output),
-          seen)
+          recordRasterCRS)
       case Some(distanceExpression) =>
         toExpandedEnvelopeRDD(
           resultRaw,
@@ -90,7 +96,7 @@ case class SpatialIndexExec(
           isGeography)
       case None =>
         if (isRasterPredicate) {
-          toWGS84EnvelopeRDD(resultRaw, boundShape, seen)
+          toWGS84EnvelopeRDD(resultRaw, boundShape, recordRasterCRS)
         } else if (geographyShape) {
           toGeographySpatialRDD(resultRaw, boundShape)
         } else {
