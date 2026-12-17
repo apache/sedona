@@ -19,9 +19,10 @@
 package org.apache.sedona.snowflake.snowsql.udtfs;
 
 import java.util.stream.Stream;
+import org.apache.commons.lang3.tuple.Pair;
+import org.apache.sedona.common.Functions;
 import org.apache.sedona.snowflake.snowsql.GeometrySerde;
 import org.apache.sedona.snowflake.snowsql.annotations.UDTFAnnotations;
-import org.locationtech.jts.algorithm.MinimumBoundingCircle;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.io.ParseException;
@@ -48,12 +49,9 @@ public class ST_MinimumBoundingRadius {
   public ST_MinimumBoundingRadius() {}
 
   public Stream<OutputRow> process(byte[] geom) throws ParseException {
-    Geometry geometry = GeometrySerde.deserialize(geom);
-    MinimumBoundingCircle minimumBoundingCircle = new MinimumBoundingCircle(geometry);
-    return Stream.of(
-        new OutputRow(
-            GeometrySerde.serialize(geometryFactory.createPoint(minimumBoundingCircle.getCentre())),
-            minimumBoundingCircle.getRadius()));
+    Pair<Geometry, Double> circle =
+        Functions.minimumBoundingRadius(GeometrySerde.deserialize(geom));
+    return Stream.of(new OutputRow(GeometrySerde.serialize(circle.getLeft()), circle.getRight()));
   }
 
   public static Class getOutputClass() {
