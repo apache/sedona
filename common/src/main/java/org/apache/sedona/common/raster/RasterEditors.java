@@ -575,7 +575,11 @@ public class RasterEditors {
           && RasterUtils.definitionOfLocalCRS(crs)
               .equals(RasterUtils.definitionOfLocalCRS(otherCRS));
     }
-    return CRS.equalsIgnoreMetadata(crs, otherCRS);
+    // A CRS parsed again from its WKT (for example, read back with an empty CRSSerializer cache)
+    // can differ from the original object for GeoTools, so also compare the WKT text.
+    return CRS.equalsIgnoreMetadata(crs, otherCRS)
+        || RasterUtils.definitionOfLocalCRS(crs)
+            .equals(RasterUtils.definitionOfLocalCRS(otherCRS));
   }
 
   private static boolean approximateEquals(double a, double b) {
