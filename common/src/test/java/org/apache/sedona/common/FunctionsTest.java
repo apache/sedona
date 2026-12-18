@@ -6923,6 +6923,41 @@ public class FunctionsTest extends TestBase {
     assertEquals("maxSegmentLength must be greater than 0", e.getMessage());
   }
 
+  @Test
+  public void segmentizeInterpolatesMeasures() throws ParseException {
+    WKTWriter writer = new WKTWriter(4);
+    Geometry line = Constructors.geomFromWKT("LINESTRING M (0 0 10, 10 0 110, 10 4 150)", 4326);
+    Geometry actual = Functions.segmentize(line, 5);
+    assertEquals("LINESTRING M(0 0 10, 5 0 60, 10 0 110, 10 4 150)", writer.write(actual));
+    assertEquals(4326, actual.getSRID());
+    assertEquals("LINESTRING M(0 0 10, 10 0 110, 10 4 150)", writer.write(line));
+
+    Geometry lineZM = Constructors.geomFromWKT("LINESTRING ZM (0 0 1 10, 10 0 2 110)", 0);
+    assertEquals(
+        "LINESTRING ZM(0 0 1 10, 2.5 0 1.25 35, 5 0 1.5 60, 7.5 0 1.75 85, 10 0 2 110)",
+        writer.write(Functions.segmentize(lineZM, 2.5)));
+
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON M ((0 0 1, 4 0 3, 4 4 5, 0 4 7, 0 0 1))", 0);
+    assertEquals(
+        "POLYGON M((0 0 1, 2 0 2, 4 0 3, 4 2 4, 4 4 5, 2 4 6, 0 4 7, 0 2 4, 0 0 1))",
+        writer.write(Functions.segmentize(polygon, 2)));
+
+    Geometry collection =
+        Constructors.geomFromWKT(
+            "GEOMETRYCOLLECTION M (POINT M (1 1 5), MULTILINESTRING M ((0 0 0, 4 0 8), (9 0 3, 9 2 3)))",
+            0);
+    assertEquals(
+        "GEOMETRYCOLLECTION M(POINT M(1 1 5), MULTILINESTRING M((0 0 0, 2 0 4, 4 0 8), (9 0 3, 9 2 3)))",
+        writer.write(Functions.segmentize(collection, 2)));
+
+    // the repeated point is left out, as before
+    Geometry repeated = Constructors.geomFromWKT("LINESTRING M (0 0 1, 0 0 5, 4 0 9)", 0);
+    assertEquals(
+        "LINESTRING M(0 0 1, 2 0 5, 4 0 9)", writer.write(Functions.segmentize(repeated, 2)));
+    assertEquals("LINESTRING M(0 0 1, 0 0 5, 4 0 9)", writer.write(repeated));
+  }
+
   /**
    * Computes the intersection over union (IoU) between two geometries. 1.0 indicates a perfect
    * match, while 0.0 indicates no overlap.
