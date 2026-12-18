@@ -22,6 +22,7 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.commons.io.FileUtils
 import org.apache.log4j.{AppenderSkeleton, Level, Logger}
 import org.apache.log4j.spi.LoggingEvent
+import org.apache.sedona.sql.datasources.shapefile.ShapefilePartitionReader
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.types.{DateType, DecimalType, LongType, StringType, StructField, StructType, TimestampType}
 import org.locationtech.jts.geom.{Geometry, MultiPolygon, Point, Polygon}
@@ -69,6 +70,30 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
   }
 
   describe("Shapefile read tests") {
+    it("identifies ESRI projection files without an authority code using proj4sedona") {
+      def srid(path: String): Int = {
+        val prj = new File(resourceFolder + "shapefiles/" + path)
+        ShapefilePartitionReader.proj4Srid(FileUtils.readFileToString(prj, "UTF-8"))
+      }
+      assert(srid("gis_osm_pois_free_1/gis_osm_pois_free_1.prj") == 4326)
+      assert(srid("datatypes/datatypes1.prj") == 4269)
+    }
+
+    it("leaves the SRID unknown when a custom CRS has an EPSG-like display name") {
+      val wkt =
+        """GEOGCS["EPSG:12345",DATUM["D_Custom",SPHEROID["Custom",6300000,300]],
+          |PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 0)
+    }
+
+    it("uses the CRS authority rather than a nested datum authority") {
+      val wkt =
+        """GEOGCS["NAD83(HARN)",DATUM["NAD83_High_Accuracy_Reference_Network",
+          |SPHEROID["GRS 1980",6378137,298.257222101],AUTHORITY["EPSG","6152"]],
+          |PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4152"]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 4152)
+    }
+
     it("read gis_osm_pois_free_1") {
       val shapefileDf = sparkSession.read
         .format("shapefile")

@@ -33,7 +33,12 @@ class TestCrsTransformation(TestBase):
     def test_spatial_range_query(self):
         spatial_rdd = PointRDD(self.sc, input_location, offset, splitter, True)
         spatial_rdd.flipCoordinates()
-        spatial_rdd.CRSTransform("epsg:4326", "epsg:3005")
+        # Supply EPSG:3005 (BC Albers) locally so this test needs no CRS server.
+        spatial_rdd.CRSTransform(
+            "epsg:4326",
+            "+proj=aea +lat_0=45 +lon_0=-126 +lat_1=50 +lat_2=58.5 "
+            "+x_0=1000000 +y_0=0 +datum=NAD83 +units=m",
+        )
 
         for i in range(loop_times):
             result_size = RangeQuery.SpatialRangeQuery(

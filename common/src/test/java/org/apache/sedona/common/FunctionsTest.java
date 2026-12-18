@@ -4687,6 +4687,15 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testBufferSpheroidalPolar() throws ParseException {
+    // PROJ reference latitudes 1 km poleward along the central meridians of EPSG:3574 and 3409.
+    Geometry north = Functions.buffer(geomFromWKT("POINT (-40 80)", 4326), 1000, true);
+    Geometry south = Functions.buffer(geomFromWKT("POINT (0 -80)", 4326), 1000, true);
+    assertEquals(80.0089899373, north.getEnvelopeInternal().getMaxY(), 1e-8);
+    assertEquals(-80.0090272145, south.getEnvelopeInternal().getMinY(), 1e-8);
+  }
+
+  @Test
   public void testBufferSpheroidal() throws ParseException {
     Geometry polygon1 =
         GEOMETRY_FACTORY.createPolygon(
@@ -6875,6 +6884,16 @@ public class FunctionsTest extends TestBase {
 
     assertFalse(Functions.hasM(emptyPoint));
     assertFalse(Functions.hasZ(emptyPoint));
+  }
+
+  @Test
+  public void subdividePreservesAreaWithFixedPrecision() throws ParseException {
+    GeometryFactory factory = new GeometryFactory(new PrecisionModel(1), 4326);
+    Geometry polygon = new WKTReader(factory).read("POLYGON ((0 0, 2 -1, 5 0, 5 1, 0 2, 0 0))");
+    // The cut at x = 2 meets the upper edge at y = 1.6. Rounding it to 2 adds a unit of area.
+    Geometry[] parts = Functions.subDivide(polygon, 5);
+    assertEquals(2, parts.length);
+    assertEquals(10.0, parts[0].getArea() + parts[1].getArea(), FP_TOLERANCE);
   }
 
   @Test

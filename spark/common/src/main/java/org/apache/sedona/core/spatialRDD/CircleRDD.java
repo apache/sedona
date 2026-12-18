@@ -70,6 +70,7 @@ public class CircleRDD extends SpatialRDD<Circle> {
               }
             });
     this.CRStransformation = spatialRDD.CRStransformation;
+    this.crsTransform = spatialRDD.crsTransform;
     this.sourceEpsgCode = spatialRDD.sourceEpsgCode;
     this.targetEpgsgCode = spatialRDD.targetEpgsgCode;
   }

@@ -19,7 +19,6 @@
 package org.apache.sedona.common;
 
 import static com.google.common.geometry.S2.DBL_EPSILON;
-import static org.apache.sedona.common.FunctionsGeoTools.bufferSpheroid;
 
 import com.google.common.geometry.S2CellId;
 import com.uber.h3core.exceptions.H3Exception;
@@ -332,7 +331,9 @@ public class Functions {
     if (useSpheroid) {
       // Spheroidal buffering logic
       try {
-        return bufferSpheroid(geometry, radius, bufferParameters);
+        String bufferCRS = bufferProjection(bestSRID(geometry));
+        return bufferSpheroid(
+            geometry, radius, bufferParameters, bufferCRS, FunctionsProj4::transform);
       } catch (RuntimeException e) {
         throw new RuntimeException("Error processing spheroidal buffer", e);
       }
@@ -340,6 +341,45 @@ public class Functions {
       // Existing planar buffer logic with params handling
       return BufferOp.bufferOp(geometry, radius, bufferParameters);
     }
+  }
+
+  // proj4sedona includes the UTM zones. Supply the other projections selected by bestSRID
+  // locally so buffering a WGS84 geometry never needs to fetch a projection definition.
+  private static String bufferProjection(int srid) {
+    switch (srid) {
+      case Spheroid.EPSG_WORLD_MERCATOR:
+        // Keep shifted longitudes beyond 180 degrees together until after buffering.
+        return "+proj=merc +datum=WGS84 +units=m +over";
+      case Spheroid.EPSG_NORTH_LAMBERT:
+        return "+proj=laea +lat_0=90 +lon_0=-40 +datum=WGS84 +units=m";
+      case Spheroid.EPSG_SOUTH_LAMBERT:
+        return "+proj=laea +lat_0=-90 +lon_0=0 +R=6371228 +units=m";
+      default:
+        return "EPSG:" + srid;
+    }
+  }
+
+  @FunctionalInterface
+  interface BufferTransform {
+    Geometry apply(Geometry geometry, String sourceCRS, String targetCRS);
+  }
+
+  static Geometry bufferSpheroid(
+      Geometry geometry,
+      double radius,
+      BufferParameters params,
+      String bufferCRS,
+      BufferTransform transform) {
+    String sourceCRS = "EPSG:" + (geometry.getSRID() == 0 ? 4326 : geometry.getSRID());
+    if (crossesDateLine(geometry)) {
+      geometry = shiftLongitude(geometry.copy());
+    }
+
+    Geometry projected = transform.apply(geometry, sourceCRS, bufferCRS);
+    Geometry buffered = BufferOp.bufferOp(projected, radius, params);
+    Geometry result = transform.apply(buffered, bufferCRS, sourceCRS);
+    normalizeLongitude(result);
+    return result;
   }
 
   private static BufferParameters parseBufferParams(String params) {

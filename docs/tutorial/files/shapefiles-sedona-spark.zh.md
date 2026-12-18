@@ -72,6 +72,8 @@ df.show()
 +-----------+-------+-----+
 ```
 
+如果 Shapefile 包含 `.prj` 文件，Sedona 会从中识别 EPSG 代码并设置几何对象的 SRID。未安装 GeoTools 时，Sedona 使用内置的 proj4sedona。如果缺少 `.prj` 文件或无法识别 EPSG 代码，SRID 为 0。此时请在调用 `ST_Transform` 时显式指定源坐标参考系。
+
 也可以一并读取每行的唯一 record number：
 
 ```python

@@ -28,6 +28,7 @@ import org.apache.sedona.core.formatMapper.shapefileParser.shapes.DbfFileReader
 import org.apache.sedona.core.formatMapper.shapefileParser.shapes.PrimitiveShape
 import org.apache.sedona.core.formatMapper.shapefileParser.shapes.ShapeFileReader
 import org.apache.sedona.core.formatMapper.shapefileParser.shapes.ShxFileReader
+import org.apache.sedona.sql.utils.GeoToolsCoverageAvailability
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.BoundReference
 import org.apache.spark.sql.catalyst.expressions.Cast
@@ -41,6 +42,8 @@ import org.apache.sedona.sql.datasources.shapefile.ShapefilePartitionReader.tryO
 import org.apache.sedona.sql.datasources.shapefile.ShapefileUtils.baseSchema
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.StructType
+import org.datasyslab.proj4sedona.core.Proj
+import org.datasyslab.proj4sedona.parser.WktParser
 import org.locationtech.jts.geom.GeometryFactory
 import org.locationtech.jts.geom.PrecisionModel
 import org.slf4j.Logger
@@ -50,6 +53,7 @@ import java.nio.charset.StandardCharsets
 import scala.collection.JavaConverters._
 import java.util.Locale
 import scala.util.Try
+import scala.util.control.NonFatal
 
 class ShapefilePartitionReader(
     configuration: Configuration,
@@ -186,9 +190,13 @@ class ShapefilePartitionReader(
     case Some(wkt) =>
       val srid =
         try {
-          FunctionsGeoTools.wktCRSToSRID(wkt)
+          if (GeoToolsCoverageAvailability.isGeoToolsAvailable) {
+            FunctionsGeoTools.wktCRSToSRID(wkt)
+          } else {
+            ShapefilePartitionReader.proj4Srid(wkt)
+          }
         } catch {
-          case e: Throwable =>
+          case NonFatal(e) =>
             val prjPath = partitionedFilesMap.get("prj").orNull
             logger.warn(s"Failed to parse SRID from .prj file $prjPath", e)
             0
@@ -270,6 +278,23 @@ class ShapefilePartitionReader(
 
 object ShapefilePartitionReader {
   val logger: Logger = LoggerFactory.getLogger(classOf[ShapefilePartitionReader])
+
+  private[sql] def proj4Srid(wkt: String): Int = {
+    // Only the top-level WKT1 AUTHORITY or WKT2 ID identifies the CRS. Nested IDs can
+    // identify its datum, ellipsoid or units instead.
+    val declared = WktParser.parseToAst(wkt.trim).asScala.collectFirst {
+      case node: java.util.List[_]
+          if node.size >= 3 && (node.get(0) == "AUTHORITY" || node.get(0) == "ID") &&
+            "EPSG".equalsIgnoreCase(node.get(1).toString) =>
+        BigDecimal(node.get(2).toString).toIntExact
+    }
+    declared.filter(_ > 0).getOrElse {
+      val definition = WktParser.parse(wkt.trim)
+      // An ESRI display name such as "EPSG:12345" alone cannot establish an authority.
+      if (Option(definition.getSrsCode).exists(_.contains(":"))) definition.setSrsCode(null)
+      Option(new Proj(definition).toEpsgCode).map(_.stripPrefix("EPSG:").toInt).getOrElse(0)
+    }
+  }
 
   private def openStream(
       partitionedFilesMap: Map[String, Path],
