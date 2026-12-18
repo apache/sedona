@@ -1977,6 +1977,7 @@ public class Functions {
   }
 
   public static Geometry difference(Geometry leftGeometry, Geometry rightGeometry) {
+    GeomUtils.checkSameSRID(leftGeometry, rightGeometry);
     boolean isIntersects = leftGeometry.intersects(rightGeometry);
     if (!isIntersects) {
       return leftGeometry;
@@ -1988,6 +1989,7 @@ public class Functions {
   }
 
   public static Geometry split(Geometry input, Geometry blade) {
+    GeomUtils.checkSameSRID(input, blade);
     // check input geometry
     return new GeometrySplitter(input.getFactory()).split(input, blade);
   }
@@ -2462,14 +2464,17 @@ public class Functions {
   }
 
   public static Geometry symDifference(Geometry leftGeom, Geometry rightGeom) {
+    GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.symDifference(rightGeom);
   }
 
   public static Geometry union(Geometry leftGeom, Geometry rightGeom) {
+    GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.union(rightGeom);
   }
 
   public static Geometry union(Geometry[] geoms) {
+    GeomUtils.checkSameSRID(geoms);
     GeometryFactory factory = (geoms.length > 0) ? geoms[0].getFactory() : new GeometryFactory();
     return factory.createGeometryCollection(geoms).union();
   }
@@ -2510,6 +2515,7 @@ public class Functions {
   }
 
   public static Geometry snap(Geometry input, Geometry reference, double tolerance) {
+    GeomUtils.checkSameSRID(input, reference);
     GeometrySnapper snapper = new GeometrySnapper(input);
     return snapper.snapTo(reference, tolerance);
   }

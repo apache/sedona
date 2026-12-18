@@ -101,7 +101,9 @@ class PreserveSRIDSuite extends TestBaseScala with TableDrivenPropertyChecks {
       ("ST_BuildArea(geom5)", 1000),
       ("ST_Normalize(geom5)", 1000),
       ("ST_LineFromMultiPoint(ST_Points(geom1))", 1000),
-      ("ST_Split(geom1, ST_MakeLine(ST_Point(0.5, -10), ST_Point(0.5, 10)))", 1000),
+      (
+        "ST_Split(geom1, ST_SetSRID(ST_MakeLine(ST_Point(0.5, -10), ST_Point(0.5, 10)), 1000))",
+        1000),
       ("ST_CollectionExtract(geom5, 2)", 1000),
       ("ST_GeometricMedian(ST_Points(geom5))", 1000),
       ("ST_LocateAlong(ST_AddMeasure(geom3, 0, 1), 0.25)", 1000),

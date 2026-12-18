@@ -26,6 +26,7 @@ import com.google.common.geometry.S2CellId;
 import com.google.common.math.DoubleMath;
 import com.uber.h3core.exceptions.H3Exception;
 import java.util.*;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Circle;
@@ -1499,6 +1500,56 @@ public class FunctionsTest extends TestBase {
     Geometry coverage = Functions.union(cells);
     assertTrue(
         "S2 cell coverage does not contain a high-latitude polygon.", coverage.covers(input));
+  }
+
+  @Test
+  public void overlaysRejectMixedSrids() throws ParseException {
+    Map<String, BinaryOperator<Geometry>> overlays = new LinkedHashMap<>();
+    overlays.put("ST_Union", Functions::union);
+    overlays.put("ST_Union of an array", (a, b) -> Functions.union(new Geometry[] {a, b}));
+    overlays.put("ST_Difference", Functions::difference);
+    overlays.put("ST_SymDifference", Functions::symDifference);
+    overlays.put("ST_Split", Functions::split);
+    overlays.put("ST_Snap", (a, b) -> Functions.snap(a, b, 1));
+
+    Geometry polygon = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 3857);
+    // a line across the polygon and a line away from it
+    String[] lines = {"LINESTRING (5 -5, 5 15)", "LINESTRING (20 20, 30 30)"};
+    for (Map.Entry<String, BinaryOperator<Geometry>> overlay : overlays.entrySet()) {
+      for (String wkt : lines) {
+        String clue = overlay.getKey() + " with " + wkt;
+        for (int srid : new int[] {4326, 0}) {
+          Geometry line = Constructors.geomFromWKT(wkt, srid);
+          IllegalArgumentException e =
+              assertThrows(
+                  clue,
+                  IllegalArgumentException.class,
+                  () -> overlay.getValue().apply(polygon, line));
+          assertEquals(
+              clue, "Operation on mixed SRID geometries (3857 != " + srid + ")", e.getMessage());
+          e =
+              assertThrows(
+                  clue,
+                  IllegalArgumentException.class,
+                  () -> overlay.getValue().apply(line, polygon));
+          assertEquals(
+              clue, "Operation on mixed SRID geometries (" + srid + " != 3857)", e.getMessage());
+        }
+        Geometry sameSrid = Constructors.geomFromWKT(wkt, 3857);
+        assertEquals(clue, 3857, overlay.getValue().apply(polygon, sameSrid).getSRID());
+        Geometry noSrid = Constructors.geomFromWKT(wkt, 0);
+        Geometry polygonNoSrid = Functions.setSRID(polygon, 0);
+        assertEquals(clue, 0, overlay.getValue().apply(polygonNoSrid, noSrid).getSRID());
+      }
+    }
+
+    // the array form compares every element with the first
+    Geometry third = Constructors.geomFromWKT("POINT (1 1)", 4326);
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> Functions.union(new Geometry[] {polygon, polygon, third}));
+    assertEquals("Operation on mixed SRID geometries (3857 != 4326)", e.getMessage());
   }
 
   @Test
