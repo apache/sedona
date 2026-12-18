@@ -5171,6 +5171,19 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void boundingDiagonalKeepsMeasures() throws ParseException {
+    Geometry xym = Constructors.geomFromWKT("LINESTRING M (0 0 30, 5 5 10, 10 0 20)", 4326);
+    Geometry diagonal = Functions.boundingDiagonal(xym);
+    assertEquals("LINESTRING M(0 0 10, 10 5 30)", new WKTWriter(4).write(diagonal));
+    assertEquals(4326, diagonal.getSRID());
+
+    Geometry xyzm = Constructors.geomFromWKT("LINESTRING ZM (0 0 7 30, 5 5 9 10, 10 0 8 20)", 0);
+    assertEquals(
+        "LINESTRING ZM(0 0 7 10, 10 5 9 30)",
+        new WKTWriter(4).write(Functions.boundingDiagonal(xyzm)));
+  }
+
+  @Test
   public void boundingDiagonalSingleVertex() {
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(10, 5));
     String expected = "LINESTRING (10 5, 10 5)";
