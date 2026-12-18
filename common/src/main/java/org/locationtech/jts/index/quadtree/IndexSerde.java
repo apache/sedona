@@ -21,6 +21,8 @@ package org.locationtech.jts.index.quadtree;
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.sedona.common.geometrySerde.GeometrySerde;
@@ -32,6 +34,30 @@ import org.locationtech.jts.geom.Geometry;
  * recursively.
  */
 public class IndexSerde {
+  // Spark can load JTS in a parent loader, so package-private access is unavailable.
+  // Preserve the original node layout, which cannot be recovered from queryAll().
+  private static final VarHandle ROOT;
+  private static final VarHandle ITEMS;
+  private static final VarHandle SUBNODES;
+  private static final VarHandle LEVEL;
+
+  static {
+    try {
+      MethodHandles.Lookup lookup = MethodHandles.lookup();
+      ROOT =
+          MethodHandles.privateLookupIn(Quadtree.class, lookup)
+              .findVarHandle(Quadtree.class, "root", Root.class);
+      MethodHandles.Lookup nodeLookup = MethodHandles.privateLookupIn(NodeBase.class, lookup);
+      ITEMS = nodeLookup.findVarHandle(NodeBase.class, "items", List.class);
+      SUBNODES = nodeLookup.findVarHandle(NodeBase.class, "subnode", Node[].class);
+      LEVEL =
+          MethodHandles.privateLookupIn(Node.class, lookup)
+              .findVarHandle(Node.class, "level", int.class);
+    } catch (ReflectiveOperationException e) {
+      throw new ExceptionInInitializerError(e);
+    }
+  }
+
   GeometrySerde geometrySerde;
 
   public IndexSerde() {
@@ -44,15 +70,7 @@ public class IndexSerde {
     if (!notEmpty) {
       return index;
     }
-    int itemSize = input.readInt();
-    List items = new ArrayList();
-    for (int i = 0; i < itemSize; ++i) {
-      items.add(geometrySerde.read(kryo, input, Geometry.class));
-    }
-    index.getRoot().items = items;
-    for (int i = 0; i < 4; ++i) {
-      index.getRoot().subnode[i] = readQuadTreeNode(kryo, input);
-    }
+    readNodeContents(kryo, input, (Root) ROOT.get(index));
     return index;
   }
 
@@ -62,16 +80,18 @@ public class IndexSerde {
       output.writeByte(0);
     } else {
       output.writeByte(1);
-      // write root
-      List items = tree.getRoot().getItems();
-      output.writeInt(items.size());
-      for (Object item : items) {
-        geometrySerde.write(kryo, output, item);
-      }
-      Node[] subNodes = tree.getRoot().subnode;
-      for (int i = 0; i < 4; ++i) {
-        writeQuadTreeNode(kryo, output, subNodes[i]);
-      }
+      writeNodeContents(kryo, output, (Root) ROOT.get(tree));
+    }
+  }
+
+  private void writeNodeContents(Kryo kryo, Output output, NodeBase node) {
+    List<?> items = node.getItems();
+    output.writeInt(items.size());
+    for (Object item : items) {
+      geometrySerde.write(kryo, output, item);
+    }
+    for (Node child : (Node[]) SUBNODES.get(node)) {
+      writeQuadTreeNode(kryo, output, child);
     }
   }
 
@@ -83,16 +103,8 @@ public class IndexSerde {
       output.writeByte(1);
       // write node information, envelope and level
       geometrySerde.write(kryo, output, node.getEnvelope());
-      output.writeInt(node.getLevel());
-      List items = node.getItems();
-      output.writeInt(items.size());
-      for (Object obj : items) {
-        geometrySerde.write(kryo, output, obj);
-      }
-      Node[] subNodes = node.subnode;
-      for (int i = 0; i < 4; ++i) {
-        writeQuadTreeNode(kryo, output, subNodes[i]);
-      }
+      output.writeInt((int) LEVEL.get(node));
+      writeNodeContents(kryo, output, node);
     }
   }
 
@@ -104,16 +116,22 @@ public class IndexSerde {
     Envelope envelope = (Envelope) geometrySerde.read(kryo, input, Envelope.class);
     int level = input.readInt();
     Node node = new Node(envelope, level);
+    readNodeContents(kryo, input, node);
+    return node;
+  }
+
+  private void readNodeContents(Kryo kryo, Input input, NodeBase node) {
     int itemSize = input.readInt();
-    List items = new ArrayList();
+    // JTS visitItems() already locks the list. Keep a plain ArrayList to avoid locking
+    // again on every size() and get() during a query.
+    List<Object> items = new ArrayList<>(itemSize);
     for (int i = 0; i < itemSize; ++i) {
       items.add(geometrySerde.read(kryo, input, Geometry.class));
     }
-    node.items = items;
-    // read children
-    for (int i = 0; i < 4; ++i) {
-      node.subnode[i] = readQuadTreeNode(kryo, input);
+    ITEMS.set(node, items);
+    Node[] children = (Node[]) SUBNODES.get(node);
+    for (int i = 0; i < children.length; ++i) {
+      children[i] = readQuadTreeNode(kryo, input);
     }
-    return node;
   }
 }

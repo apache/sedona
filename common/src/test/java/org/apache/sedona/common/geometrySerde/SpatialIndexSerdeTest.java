@@ -19,9 +19,12 @@
 package org.apache.sedona.common.geometrySerde;
 
 import static org.hamcrest.core.Is.is;
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertNotSame;
 import static org.junit.Assert.assertThat;
 
 import com.esotericsoftware.kryo.Kryo;
+import com.esotericsoftware.kryo.Serializer;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
 import java.io.ByteArrayInputStream;
@@ -31,6 +34,10 @@ import java.io.ObjectInput;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutput;
 import java.io.ObjectOutputStream;
+import java.lang.reflect.Field;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.Test;
@@ -39,6 +46,7 @@ import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.index.SpatialIndex;
+import org.locationtech.jts.index.quadtree.NodeBase;
 import org.locationtech.jts.index.quadtree.Quadtree;
 import org.locationtech.jts.index.strtree.STRtree;
 import org.slf4j.Logger;
@@ -53,6 +61,92 @@ public class SpatialIndexSerdeTest {
   private final GeometryFactory geometryFactory = new GeometryFactory();
 
   private final SpatialIndexSerde spatialIndexSerde = new SpatialIndexSerde();
+
+  // Spark 4.1+ supplies JTS, while spark.jars loads Sedona (including the two IndexSerde
+  // classes in JTS packages) in a child loader. Package-private access fails across that boundary.
+  private <T extends SpatialIndex> T roundTripWithParentLoadedJts(T tree, Class<T> type)
+      throws Exception {
+    ClassLoader parent =
+        new ClassLoader(SpatialIndexSerde.class.getClassLoader()) {
+          @Override
+          protected Class<?> loadClass(String name, boolean resolve) throws ClassNotFoundException {
+            if (name.startsWith("org.apache.sedona.") || name.endsWith(".IndexSerde")) {
+              throw new ClassNotFoundException(name);
+            }
+            return super.loadClass(name, resolve);
+          }
+        };
+    URL classes = SpatialIndexSerde.class.getProtectionDomain().getCodeSource().getLocation();
+    try (URLClassLoader loader = new URLClassLoader(new URL[] {classes}, parent)) {
+      Serializer<?> serializer =
+          loader
+              .loadClass(SpatialIndexSerde.class.getName())
+              .asSubclass(Serializer.class)
+              .getDeclaredConstructor()
+              .newInstance();
+      assertNotSame(type.getClassLoader(), serializer.getClass().getClassLoader());
+      kryo.register(type, serializer);
+      Output output = new Output(256, -1);
+      kryo.writeObject(output, tree);
+      return kryo.readObject(new Input(output.toBytes()), type);
+    }
+  }
+
+  @Test
+  public void builtSTRtreeWithParentLoadedJts() throws Exception {
+    STRtree tree = new STRtree(2);
+    for (int i = 0; i < 5; i++) {
+      Point point = geometryFactory.createPoint(new Coordinate(i, i));
+      tree.insert(point.getEnvelopeInternal(), point);
+    }
+    tree.build();
+    STRtree copy = roundTripWithParentLoadedJts(tree, STRtree.class);
+    assertEquals(2, copy.getNodeCapacity());
+    assertEquals(5, copy.size());
+    Point expected = geometryFactory.createPoint(new Coordinate(3, 3));
+    assertEquals(List.of(expected), copy.query(expected.getEnvelopeInternal()));
+  }
+
+  @Test
+  public void unbuiltSTRtreeWithParentLoadedJtsRemainsMutable() throws Exception {
+    STRtree tree = new STRtree();
+    Point point = geometryFactory.createPoint(new Coordinate(1, 1));
+    tree.insert(point.getEnvelopeInternal(), point);
+    STRtree copy = roundTripWithParentLoadedJts(tree, STRtree.class);
+    tree.insert(point.getEnvelopeInternal(), point);
+    copy.insert(point.getEnvelopeInternal(), point);
+    assertEquals(2, tree.size());
+    assertEquals(2, copy.size());
+  }
+
+  @Test
+  public void quadtreeWithParentLoadedJts() throws Exception {
+    Quadtree tree = new Quadtree();
+    Point left = geometryFactory.createPoint(new Coordinate(-5, -5));
+    Point right = geometryFactory.createPoint(new Coordinate(5, 5));
+    tree.insert(left.getEnvelopeInternal(), left);
+    tree.insert(right.getEnvelopeInternal(), right);
+    Quadtree copy = roundTripWithParentLoadedJts(tree, Quadtree.class);
+    assertEquals(2, copy.size());
+    assertEquals(List.of(right), copy.query(right.getEnvelopeInternal()));
+
+    // A synchronized list adds a lock per size() and get() inside JTS's visitItems loop.
+    Field root = Quadtree.class.getDeclaredField("root");
+    root.setAccessible(true);
+    Field subnodes = NodeBase.class.getDeclaredField("subnode");
+    subnodes.setAccessible(true);
+    assertPlainItemLists((NodeBase) root.get(copy), subnodes);
+  }
+
+  private static void assertPlainItemLists(NodeBase node, Field subnodes)
+      throws IllegalAccessException {
+    assertEquals(ArrayList.class, node.getItems().getClass());
+    for (NodeBase child : (NodeBase[]) subnodes.get(node)) {
+      if (child != null) {
+        assertPlainItemLists(child, subnodes);
+      }
+    }
+  }
 
   @Test
   public void test() throws Exception {

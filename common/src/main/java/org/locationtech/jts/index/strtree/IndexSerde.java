@@ -21,6 +21,9 @@ package org.locationtech.jts.index.strtree;
 import com.esotericsoftware.kryo.Kryo;
 import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.VarHandle;
+import java.lang.reflect.Constructor;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.sedona.common.geometrySerde.GeometrySerde;
@@ -32,6 +35,26 @@ import org.locationtech.jts.geom.Geometry;
  * recursively.
  */
 public class IndexSerde {
+  // Spark can load JTS in a parent loader. Even in the same Java package, Sedona then
+  // cannot link directly to JTS's package-private methods or its STRtreeNode class.
+  private static final VarHandle ITEM_BOUNDABLES;
+  private static final Constructor<? extends AbstractNode> NODE_CONSTRUCTOR;
+  private static final Constructor<STRtree> TREE_CONSTRUCTOR;
+
+  static {
+    try {
+      ITEM_BOUNDABLES =
+          MethodHandles.privateLookupIn(AbstractSTRtree.class, MethodHandles.lookup())
+              .findVarHandle(AbstractSTRtree.class, "itemBoundables", ArrayList.class);
+      Class<? extends AbstractNode> nodeType = new STRtree().getRoot().getClass();
+      NODE_CONSTRUCTOR = nodeType.getDeclaredConstructor(int.class);
+      NODE_CONSTRUCTOR.setAccessible(true);
+      TREE_CONSTRUCTOR = STRtree.class.getConstructor(int.class, nodeType);
+    } catch (ReflectiveOperationException e) {
+      throw new ExceptionInInitializerError(e);
+    }
+  }
+
   GeometrySerde geometrySerde;
 
   public IndexSerde() {
@@ -45,8 +68,11 @@ public class IndexSerde {
       boolean built = (input.readByte() & 0x01) == 1;
       if (built) {
         // if built, root is not null, set itemBoundables to null
-        STRtree index = new STRtree(nodeCapacity, readSTRtreeNode(kryo, input));
-        return index;
+        try {
+          return TREE_CONSTRUCTOR.newInstance(nodeCapacity, readSTRtreeNode(kryo, input));
+        } catch (ReflectiveOperationException e) {
+          throw new IllegalStateException("Cannot restore JTS STRtree", e);
+        }
       } else {
         // if not built, just read itemBoundables
         ArrayList itemBoundables = new ArrayList();
@@ -68,12 +94,11 @@ public class IndexSerde {
       output.writeByte(0);
     } else {
       output.writeByte(1);
-      // write head
-      boolean isBuilt = tree.getItemBoundables() == null;
+      // Calling getRoot() on an unbuilt tree would build it and prevent further inserts.
+      ArrayList<?> itemBoundables = (ArrayList<?>) ITEM_BOUNDABLES.get(tree);
+      boolean isBuilt = itemBoundables == null;
       output.writeByte(isBuilt ? 1 : 0);
       if (!isBuilt) {
-        // if not built, itemBoundables will not be null, record it
-        ArrayList itemBoundables = tree.getItemBoundables();
         output.writeInt(itemBoundables.size());
         for (Object obj : itemBoundables) {
           if (!(obj instanceof ItemBoundable)) {
@@ -120,22 +145,15 @@ public class IndexSerde {
     }
   }
 
-  private STRtree.STRtreeNode readSTRtreeNode(Kryo kryo, Input input) {
+  private AbstractNode readSTRtreeNode(Kryo kryo, Input input) throws ReflectiveOperationException {
     int level = input.readInt();
-    STRtree.STRtreeNode node = new STRtree.STRtreeNode(level);
+    AbstractNode node = NODE_CONSTRUCTOR.newInstance(level);
     int childrenSize = input.readInt();
     boolean isLeaf = (input.readByte() & 0x01) == 1;
-    ArrayList children = new ArrayList();
-    if (isLeaf) {
-      for (int i = 0; i < childrenSize; ++i) {
-        children.add(readItemBoundable(kryo, input));
-      }
-    } else {
-      for (int i = 0; i < childrenSize; ++i) {
-        children.add(readSTRtreeNode(kryo, input));
-      }
+    for (int i = 0; i < childrenSize; ++i) {
+      node.addChildBoundable(
+          isLeaf ? readItemBoundable(kryo, input) : readSTRtreeNode(kryo, input));
     }
-    node.setChildBoundables(children);
     return node;
   }
 
