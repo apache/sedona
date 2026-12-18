@@ -34,8 +34,10 @@ import java.io.ObjectInput;
 import java.io.ObjectInputStream;
 import java.io.ObjectOutput;
 import java.io.ObjectOutputStream;
+import java.lang.reflect.Field;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.Test;
@@ -44,6 +46,7 @@ import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.index.SpatialIndex;
+import org.locationtech.jts.index.quadtree.NodeBase;
 import org.locationtech.jts.index.quadtree.Quadtree;
 import org.locationtech.jts.index.strtree.STRtree;
 import org.slf4j.Logger;
@@ -126,6 +129,23 @@ public class SpatialIndexSerdeTest {
     Quadtree copy = roundTripWithParentLoadedJts(tree, Quadtree.class);
     assertEquals(2, copy.size());
     assertEquals(List.of(right), copy.query(right.getEnvelopeInternal()));
+
+    // A synchronized list adds a lock per size() and get() inside JTS's visitItems loop.
+    Field root = Quadtree.class.getDeclaredField("root");
+    root.setAccessible(true);
+    Field subnodes = NodeBase.class.getDeclaredField("subnode");
+    subnodes.setAccessible(true);
+    assertPlainItemLists((NodeBase) root.get(copy), subnodes);
+  }
+
+  private static void assertPlainItemLists(NodeBase node, Field subnodes)
+      throws IllegalAccessException {
+    assertEquals(ArrayList.class, node.getItems().getClass());
+    for (NodeBase child : (NodeBase[]) subnodes.get(node)) {
+      if (child != null) {
+        assertPlainItemLists(child, subnodes);
+      }
+    }
   }
 
   @Test

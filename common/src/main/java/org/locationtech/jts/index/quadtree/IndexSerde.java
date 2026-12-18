@@ -23,6 +23,7 @@ import com.esotericsoftware.kryo.io.Input;
 import com.esotericsoftware.kryo.io.Output;
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
+import java.util.ArrayList;
 import java.util.List;
 import org.apache.sedona.common.geometrySerde.GeometrySerde;
 import org.locationtech.jts.geom.Envelope;
@@ -36,6 +37,7 @@ public class IndexSerde {
   // Spark can load JTS in a parent loader, so package-private access is unavailable.
   // Preserve the original node layout, which cannot be recovered from queryAll().
   private static final VarHandle ROOT;
+  private static final VarHandle ITEMS;
   private static final VarHandle SUBNODES;
   private static final VarHandle LEVEL;
 
@@ -45,9 +47,9 @@ public class IndexSerde {
       ROOT =
           MethodHandles.privateLookupIn(Quadtree.class, lookup)
               .findVarHandle(Quadtree.class, "root", Root.class);
-      SUBNODES =
-          MethodHandles.privateLookupIn(NodeBase.class, lookup)
-              .findVarHandle(NodeBase.class, "subnode", Node[].class);
+      MethodHandles.Lookup nodeLookup = MethodHandles.privateLookupIn(NodeBase.class, lookup);
+      ITEMS = nodeLookup.findVarHandle(NodeBase.class, "items", List.class);
+      SUBNODES = nodeLookup.findVarHandle(NodeBase.class, "subnode", Node[].class);
       LEVEL =
           MethodHandles.privateLookupIn(Node.class, lookup)
               .findVarHandle(Node.class, "level", int.class);
@@ -120,9 +122,13 @@ public class IndexSerde {
 
   private void readNodeContents(Kryo kryo, Input input, NodeBase node) {
     int itemSize = input.readInt();
+    // JTS visitItems() already locks the list. Keep a plain ArrayList to avoid locking
+    // again on every size() and get() during a query.
+    List<Object> items = new ArrayList<>(itemSize);
     for (int i = 0; i < itemSize; ++i) {
-      node.add(geometrySerde.read(kryo, input, Geometry.class));
+      items.add(geometrySerde.read(kryo, input, Geometry.class));
     }
+    ITEMS.set(node, items);
     Node[] children = (Node[]) SUBNODES.get(node);
     for (int i = 0; i < children.length; ++i) {
       children[i] = readQuadTreeNode(kryo, input);
