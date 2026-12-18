@@ -19,6 +19,7 @@
 package org.apache.spark.sql.sedona_sql.strategy.join
 
 import org.apache.sedona.common.raster.WGS84Envelopes
+import org.apache.sedona.common.utils.RasterUtils
 import org.geotools.coverage.grid.GridCoverage2D
 import org.locationtech.jts.geom.Geometry
 
@@ -27,6 +28,16 @@ import org.locationtech.jts.geom.Geometry
  * a geometry lies in.
  */
 object JoinedGeometryRaster {
+  import TraitJoinQueryBase.{CRSOfAValue, CRSOnTheGlobe, LocalCRS, NoCRS}
+
+  // Keep GridCoverage2D out of the method signatures on TraitJoinQueryBase. Java resolves
+  // those signatures when deserializing the vector join lambdas, even without GeoTools.
+  private[join] def crsOfARaster(raster: GridCoverage2D): CRSOfAValue = {
+    val crs = raster.getCoordinateReferenceSystem
+    if (!RasterUtils.hasCRS(crs)) NoCRS
+    else if (RasterUtils.isLocalCRS(crs)) LocalCRS(crs)
+    else CRSOnTheGlobe
+  }
 
   /**
    * Convert the given raster to an envelope in WGS84 CRS.
