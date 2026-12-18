@@ -34,6 +34,7 @@ import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.util.LineStringExtracter;
 import org.locationtech.jts.linearref.LinearGeometryBuilder;
 import org.locationtech.jts.operation.polygonize.Polygonizer;
 
@@ -181,9 +182,9 @@ public final class GeometrySplitter {
     LinearGeometryBuilder lineBuilder = new LinearGeometryBuilder(geometryFactory);
     lineBuilder.setIgnoreInvalidLines(true);
 
-    for (int lineIndex = 0; lineIndex < lines.getNumGeometries(); lineIndex++) {
-      splitLineStringAtCoordinates(
-          (LineString) lines.getGeometryN(lineIndex), pointCoords, lineBuilder);
+    List<LineString> lineStrings = LineStringExtracter.getLines(lines);
+    for (LineString line : lineStrings) {
+      splitLineStringAtCoordinates(line, pointCoords, lineBuilder);
     }
 
     MultiLineString result =
