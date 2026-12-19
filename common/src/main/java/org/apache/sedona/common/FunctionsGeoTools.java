@@ -178,7 +178,7 @@ public class FunctionsGeoTools {
         radius,
         params,
         "EPSG:" + Functions.bestSRID(geometry),
-        (geom, sourceCRS, targetCRS) -> {
+        (geom, sourceCRS, targetCRS, inverse) -> {
           try {
             return transform(geom, sourceCRS, targetCRS);
           } catch (FactoryException | TransformException e) {

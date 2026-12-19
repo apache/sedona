@@ -92,6 +92,28 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
           |SPHEROID["GRS 1980",6378137,298.257222101],AUTHORITY["EPSG","6152"]],
           |PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4152"]]""".stripMargin
       assert(ShapefilePartitionReader.proj4Srid(wkt) == 4152)
+      assert(ShapefilePartitionReader.proj4Srid(wkt.replace("AUTHORITY", "Authority")) == 4152)
+    }
+
+    it("recognizes a lowercase WKT2 id for three-dimensional WGS 84") {
+      val wkt =
+        """GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],
+          |CS[ellipsoidal,3],AXIS["Latitude",north,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Longitude",east,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Height",up,LENGTHUNIT["metre",1]],id["EPSG",4979]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 4979)
+    }
+
+    it("does not infer a degree-based CRS for geographic coordinates in radians") {
+      val wkt1 =
+        """GEOGCS["Custom_WGS_Radians",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],
+          |PRIMEM["Greenwich",0],UNIT["Radian",1]]""".stripMargin
+      val wkt2 =
+        """GEOGCRS["Custom WGS",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],
+          |CS[ellipsoidal,2],AXIS["Latitude",north,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Longitude",east,ANGLEUNIT["radian",1]]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt1) == 0)
+      assert(ShapefilePartitionReader.proj4Srid(wkt2) == 0)
     }
 
     it("read gis_osm_pois_free_1") {

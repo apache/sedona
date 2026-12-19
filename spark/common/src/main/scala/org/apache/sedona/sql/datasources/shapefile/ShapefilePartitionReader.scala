@@ -282,19 +282,40 @@ object ShapefilePartitionReader {
   private[sql] def proj4Srid(wkt: String): Int = {
     // Only the top-level WKT1 AUTHORITY or WKT2 ID identifies the CRS. Nested IDs can
     // identify its datum, ellipsoid or units instead.
-    val declared = WktParser.parseToAst(wkt.trim).asScala.collectFirst {
+    val root = WktParser.parseToAst(wkt.trim)
+    val declared = root.asScala.collectFirst {
       case node: java.util.List[_]
-          if node.size >= 3 && (node.get(0) == "AUTHORITY" || node.get(0) == "ID") &&
+          if node.size >= 3 && ("AUTHORITY".equalsIgnoreCase(node.get(0).toString) ||
+            "ID".equalsIgnoreCase(node.get(0).toString)) &&
             "EPSG".equalsIgnoreCase(node.get(1).toString) =>
         BigDecimal(node.get(2).toString).toIntExact
     }
     declared.filter(_ > 0).getOrElse {
       val definition = WktParser.parse(wkt.trim)
-      // An ESRI display name such as "EPSG:12345" alone cannot establish an authority.
-      if (Option(definition.getSrsCode).exists(_.contains(":"))) definition.setSrsCode(null)
-      Option(new Proj(definition).toEpsgCode).map(_.stripPrefix("EPSG:").toInt).getOrElse(0)
+      if (definition.getProjName == "longlat" && !usesDegrees(root)) {
+        0
+      } else {
+        // An ESRI display name such as "EPSG:12345" alone cannot establish an authority.
+        if (Option(definition.getSrsCode).exists(_.contains(":"))) definition.setSrsCode(null)
+        Option(new Proj(definition).toEpsgCode).map(_.stripPrefix("EPSG:").toInt).getOrElse(0)
+      }
     }
   }
+
+  // proj4sedona can infer a degree-based CRS from the datum alone. Check the conversion
+  // to radians on the CRS and on each WKT2 axis, ignoring units of the prime meridian.
+  private def usesDegrees(parent: java.util.List[_]): Boolean =
+    parent.asScala.forall {
+      case node: java.util.List[_] =>
+        node.get(0).toString.toUpperCase(Locale.ROOT) match {
+          case "UNIT" | "ANGLEUNIT" =>
+            node.size >= 3 && math.abs(
+              node.get(2).toString.toDouble / math.toRadians(1) - 1) <= 1e-9
+          case "AXIS" => usesDegrees(node)
+          case _ => true
+        }
+      case _ => true
+    }
 
   private def openStream(
       partitionedFilesMap: Map[String, Path],

@@ -35,6 +35,8 @@ For geometry inputs, the optional third parameter, `useSpheroid`, controls the m
 
 Spheroidal buffering uses proj4sedona and works offline for WGS 84 inputs. Other input SRIDs may require a network lookup if their definitions are unavailable locally. Results near the poles may differ from earlier releases that used GeoTools.
 
+For WGS 84 inputs within a single UTM zone, Sedona can use the faster traditional transverse Mercator calculation for buffers up to 10 km. Larger UTM buffers and those near the date line use the extended calculation.
+
 !!!note
     As of now, spheroidal buffering only supports lon/lat coordinate systems and will throw an `IllegalArgumentException` for input geometries in meter based coordinate systems.
 !!!note
