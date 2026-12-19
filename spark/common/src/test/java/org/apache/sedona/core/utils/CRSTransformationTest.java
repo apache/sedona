@@ -18,18 +18,25 @@
  */
 package org.apache.sedona.core.utils;
 
+import static org.junit.Assert.assertEquals;
+
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.Properties;
 import org.apache.log4j.Level;
 import org.apache.log4j.Logger;
 import org.apache.sedona.common.enums.FileDataSplitter;
 import org.apache.sedona.core.enums.GridType;
 import org.apache.sedona.core.enums.IndexType;
+import org.apache.sedona.core.spatialOperator.KNNQuery;
 import org.apache.sedona.core.spatialOperator.RangeQuery;
+import org.apache.sedona.core.spatialOperator.SpatialPredicate;
 import org.apache.sedona.core.spatialRDD.PointRDD;
 import org.apache.spark.SparkConf;
 import org.apache.spark.api.java.JavaSparkContext;
+import org.apache.spark.sql.RuntimeConfig;
+import org.apache.spark.sql.SparkSession;
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
@@ -154,6 +161,35 @@ public class CRSTransformationTest {
     sc.stop();
   }
 
+  @Test
+  public void testQueryShapesUseTheSameTransformAsTheRDD() throws Exception {
+    // Just beyond the eastern limit of Web Mercator, proj4sedona wraps the longitude and
+    // GeoTools keeps it above 180. A query using the other backend would miss the point.
+    GeometryFactory factory = new GeometryFactory();
+    Point query = factory.createPoint(new Coordinate(20037600, 0));
+    Point origin = factory.createPoint(new Coordinate(0, 0));
+    RuntimeConfig conf = SparkSession.builder().getOrCreate().conf();
+    String key = "spark.sedona.crs.geotools";
+    try {
+      for (String mode : Arrays.asList("raster", "all")) {
+        conf.set(key, mode);
+        PointRDD points = new PointRDD(sc.parallelize(Arrays.asList(origin, query)));
+        points.CRSTransform("EPSG:3857", "EPSG:4326");
+        conf.set(key, mode.equals("all") ? "raster" : "all");
+
+        Point nearest = KNNQuery.SpatialKnnQuery(points, query, 1, false).get(0);
+        assertEquals(mode.equals("all") ? 180.00082337 : -179.99917663, nearest.getX(), 1e-7);
+        assertEquals(4326, nearest.getSRID());
+        assertEquals(
+            1,
+            RangeQuery.SpatialRangeQuery(points, query, SpatialPredicate.INTERSECTS, false)
+                .count());
+      }
+    } finally {
+      conf.unset(key);
+    }
+  }
+
   /**
    * Test spatial range query.
    *
@@ -163,7 +199,10 @@ public class CRSTransformationTest {
   public void testSpatialRangeQuery() throws Exception {
     PointRDD spatialRDD = new PointRDD(sc, InputLocation, offset, splitter, true);
     spatialRDD.flipCoordinates();
-    spatialRDD.CRSTransform("epsg:4326", "epsg:3005");
+    // Supply EPSG:3005 (BC Albers) locally so this test needs no CRS server.
+    spatialRDD.CRSTransform(
+        "epsg:4326",
+        "+proj=aea +lat_0=45 +lon_0=-126 +lat_1=50 +lat_2=58.5 +x_0=1000000 +y_0=0 +datum=NAD83 +units=m");
     long resultSize = RangeQuery.SpatialRangeQuery(spatialRDD, queryEnvelope, false, false).count();
     assert resultSize == 3127;
     assert RangeQuery.SpatialRangeQuery(spatialRDD, queryEnvelope, false, false)

@@ -47,9 +47,8 @@ class PreserveSRIDGeographySuite extends TestBaseScala with TableDrivenPropertyC
   }
 
   describe("Preserve SRID (Geography)") {
-    // Fixture SRID is 4326 because Geography ST_Buffer round-trips through
-    // FunctionsGeoTools.bufferSpheroid, which resolves the SRID via the EPSG authority
-    // — only real EPSG codes are valid there.
+    // ST_Buffer projects the geography and transforms it back, so the fixture needs a
+    // resolvable EPSG code.
     val testCases = Table(
       "test case",
       // Direct Geography→Geography. Note: 1-arg ST_Envelope is geometry-only; the

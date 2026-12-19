@@ -24,8 +24,11 @@ import static org.junit.Assert.*;
 
 import com.google.common.geometry.S2CellId;
 import com.google.common.math.DoubleMath;
+import com.sun.net.httpserver.HttpServer;
 import com.uber.h3core.exceptions.H3Exception;
+import java.net.InetSocketAddress;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Circle;
@@ -33,6 +36,8 @@ import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.utils.*;
+import org.datasyslab.proj4sedona.Proj4;
+import org.datasyslab.proj4sedona.defs.Defs;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.referencing.CRS;
@@ -4736,6 +4741,64 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testSpheroidalBufferUsesLocalUtmWithUnavailableCrsProvider() throws Exception {
+    // A previous transform must not let a configured provider override the internal UTM zones.
+    Proj4.clearCache();
+    Defs.remove("EPSG:32631");
+    Defs.remove("EPSG:32756");
+    AtomicInteger requests = new AtomicInteger();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          requests.incrementAndGet();
+          exchange.sendResponseHeaders(503, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      FunctionsProj4.registerUrlCrsProvider(
+          "http://127.0.0.1:" + server.getAddress().getPort(), "/epsg/{code}.json", "projjson");
+      Geometry paris = geomFromWKT("POINT (2.3522 48.8566)", 4326);
+      Geometry sydney = geomFromWKT("POINT (151.2093 -33.8688)", 4326);
+      assertEquals(3857, FunctionsProj4.transform(paris, "EPSG:3857").getSRID());
+      for (Geometry point : Arrays.asList(paris, sydney)) {
+        Geometry buffer = Functions.buffer(point, 1000, true);
+        assertEquals(4326, buffer.getSRID());
+        assertTrue(buffer.contains(point));
+      }
+      assertEquals(0, requests.get());
+    } finally {
+      FunctionsProj4.resetUrlCrsProviderForTest();
+      server.stop(0);
+    }
+  }
+
+  @Test
+  public void testUtmBufferMatchesExtendedProjection() throws ParseException {
+    // Near the edge of zone 31, the traditional series is accurate for a local buffer
+    // but loses accuracy when a large buffer extends far beyond the zone.
+    String utm = "+proj=utm +zone=31 +datum=WGS84 +units=m";
+    Geometry point = geomFromWKT("POINT (5.99 69)", 4326);
+    Geometry projected = FunctionsProj4.transform(point, "EPSG:4326", utm);
+    for (double radius : new double[] {10000, 1000000}) {
+      Geometry expected = FunctionsProj4.transform(projected.buffer(radius), utm, "EPSG:4326");
+      Geometry actual = Functions.buffer(point, radius, true);
+      assertTrue(actual.equalsExact(expected, 1e-9));
+      assertEquals(4326, actual.getFactory().getSRID());
+    }
+  }
+
+  @Test
+  public void testBufferSpheroidalPolar() throws ParseException {
+    // PROJ reference latitudes 1 km poleward along the central meridians of EPSG:3574 and 3409.
+    Geometry north = Functions.buffer(geomFromWKT("POINT (-40 80)", 4326), 1000, true);
+    Geometry south = Functions.buffer(geomFromWKT("POINT (0 -80)", 4326), 1000, true);
+    assertEquals(80.0089899373, north.getEnvelopeInternal().getMaxY(), 1e-8);
+    assertEquals(-80.0090272145, south.getEnvelopeInternal().getMinY(), 1e-8);
+  }
+
+  @Test
   public void testBufferSpheroidal() throws ParseException {
     Geometry polygon1 =
         GEOMETRY_FACTORY.createPolygon(
@@ -6924,6 +6987,16 @@ public class FunctionsTest extends TestBase {
 
     assertFalse(Functions.hasM(emptyPoint));
     assertFalse(Functions.hasZ(emptyPoint));
+  }
+
+  @Test
+  public void subdividePreservesAreaWithFixedPrecision() throws ParseException {
+    GeometryFactory factory = new GeometryFactory(new PrecisionModel(1), 4326);
+    Geometry polygon = new WKTReader(factory).read("POLYGON ((0 0, 2 -1, 5 0, 5 1, 0 2, 0 0))");
+    // The cut at x = 2 meets the upper edge at y = 1.6. Rounding it to 2 adds a unit of area.
+    Geometry[] parts = Functions.subDivide(polygon, 5);
+    assertEquals(2, parts.length);
+    assertEquals(10.0, parts[0].getArea() + parts[1].getArea(), FP_TOLERANCE);
   }
 
   @Test

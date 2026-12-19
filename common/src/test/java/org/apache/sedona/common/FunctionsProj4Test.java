@@ -676,6 +676,46 @@ public class FunctionsProj4Test extends TestBase {
   // ==================== Edge Cases ====================
 
   @Test
+  public void testTransformPreservesMeasures() throws Exception {
+    for (Geometry input :
+        new Geometry[] {
+          WKT_READER.read("POINT M (10 20 345)"),
+          WKT_READER.read("POINT ZM (10 20 75 345)"),
+          WKT_READER.read("LINESTRING M (10 20 345, 12 21 678)"),
+          WKT_READER.read("LINESTRING ZM (10 20 75 345, 12 21 80 678)")
+        }) {
+      Geometry result = FunctionsProj4.transform(input, "EPSG:4326", "EPSG:3857");
+      assertEquals(1113194.907933, result.getCoordinate().x, FP_TOLERANCE);
+      assertEquals(10, input.getCoordinate().x, 0);
+      Coordinate[] original = input.getCoordinates();
+      Coordinate[] projected = result.getCoordinates();
+      assertEquals(original.length, projected.length);
+      for (int i = 0; i < projected.length; i++) {
+        assertEquals(original[i].getM(), projected[i].getM(), 0);
+        assertEquals(original[i].getZ(), projected[i].getZ(), 0);
+      }
+    }
+  }
+
+  @Test
+  public void testTransformPreservesEmptyCollectionMembers() throws Exception {
+    for (String wkt :
+        new String[] {
+          "MULTIPOINT (EMPTY, EMPTY)", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON EMPTY)"
+        }) {
+      Geometry input = WKT_READER.read(wkt);
+      Geometry result = FunctionsProj4.transform(input, "EPSG:4326", "EPSG:3857");
+      assertEquals(2, result.getNumGeometries());
+      assertTrue(result.isEmpty());
+      for (int i = 0; i < 2; i++) {
+        Geometry child = result.getGeometryN(i);
+        assertEquals(input.getGeometryN(i).getGeometryType(), child.getGeometryType());
+        assertEquals(3857, child.getFactory().getSRID());
+      }
+    }
+  }
+
+  @Test
   public void testTransformNullGeometry() {
     Geometry result = FunctionsProj4.transform(null, "EPSG:4326", "EPSG:3857");
     assertNull(result);

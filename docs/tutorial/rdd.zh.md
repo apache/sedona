@@ -84,12 +84,16 @@ Sedona 不会自动管理 SpatialRDD 中所有几何对象的坐标单位（基�
 === "Python"
 
 	```python
-	sourceCrsCode = "epsg:4326" // WGS84，最常见的基于度的 CRS
-	targetCrsCode = "epsg:3857" // 最常见的基于米的 CRS
-	objectRDD.CRSTransform(sourceCrsCode, targetCrsCode, False)
+	sourceCrsCode = "epsg:4326"  # WGS84，最常见的基于度的 CRS
+	targetCrsCode = "epsg:3857"  # 最常见的基于米的 CRS
+	objectRDD.CRSTransform(sourceCrsCode, targetCrsCode)
 	```
 
-`CRSTransform(sourceCrsCode, targetCrsCode, false)` 的第三个参数为 `false` 表示不容忍 Datum shift；如果希望宽松处理，请改为 `true`。
+默认情况下，`SpatialRDD.CRSTransform` 和 `ST_Transform` 一样使用内置的 proj4sedona。范围查询和 K 近邻查询会使用相同的转换处理查询几何对象。
+
+离线使用时，请选择 EPSG:4326 或 EPSG:3857 等内置坐标参考系，或直接传入 WKT 或 PROJ 定义。解析其他 EPSG 代码时，驱动程序和执行器可能需要访问网络。
+
+如需使用旧版 GeoTools 转换方式，请安装 GeoTools wrapper，并在调用 `CRSTransform` 前设置 `spark.sedona.crs.geotools=all`。Java 和 Scala 的可选参数 `lenient` 仅对 GeoTools 生效。设为 `true` 时，GeoTools 允许缺少基准面转换参数。
 
 !!!warning
 	CRS 转换应在创建每个 SpatialRDD 之后立即进行，否则会导致查询结果错误。例如：
@@ -112,7 +116,7 @@ Sedona 不会自动管理 SpatialRDD 中所有几何对象的坐标单位（基�
 
 	```python
 	objectRDD = WktReader.readToGeometryRDD(sedona.sparkContext, inputLocation, wktColumn, allowTopologyInvalidGeometries, skipSyntaxInvalidGeometries)
-	objectRDD.CRSTransform("epsg:4326", "epsg:3857", False)
+	objectRDD.CRSTransform("epsg:4326", "epsg:3857")
 	```
 
 详细的 CRS 信息可在 [EPSG.io](https://epsg.io/) 查询。
