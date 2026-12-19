@@ -486,6 +486,55 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitLineStringByPolygonalGeometryCollection() throws ParseException {
+    Geometry input = wktReader.read("LINESTRING (0 0, 4 0)");
+    Geometry polygon = wktReader.read("POLYGON ((1 -1, 1 1, 3 1, 3 -1, 1 -1))");
+    Geometry expected = wktReader.read("MULTILINESTRING ((0 0, 1 0), (1 0, 3 0), (3 0, 4 0))");
+    Geometry blade = GEOMETRY_FACTORY.createGeometryCollection(new Geometry[] {polygon});
+
+    assertEquals(expected.norm(), Functions.split(input, blade).norm());
+    assertEquals(Functions.split(input, polygon).norm(), Functions.split(input, blade).norm());
+  }
+
+  @Test
+  public void splitPolygonByPolygonalGeometryCollection() throws ParseException {
+    Geometry input = wktReader.read("POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))");
+    Geometry blade =
+        wktReader.read(
+            "MULTIPOLYGON (((1 -1, 2 -1, 2 5, 1 5, 1 -1)), ((3 -1, 5 -1, 5 5, 3 5, 3 -1)))");
+    Geometry collection =
+        GEOMETRY_FACTORY.createGeometryCollection(
+            new Geometry[] {blade.getGeometryN(0), blade.getGeometryN(1)});
+    Geometry expected =
+        wktReader.read(
+            "MULTIPOLYGON (((0 0, 1 0, 1 4, 0 4, 0 0)), ((1 0, 2 0, 2 4, 1 4, 1 0)), ((2 0, 3 0, 3 4, 2 4, 2 0)), ((3 0, 4 0, 4 4, 3 4, 3 0)))");
+
+    assertEquals(expected.norm(), Functions.split(input, collection).norm());
+    assertEquals(Functions.split(input, blade).norm(), Functions.split(input, collection).norm());
+  }
+
+  @Test
+  public void splitByPolygonalCollectionWithHolesAndEmptyMembers() throws ParseException {
+    Geometry polygon =
+        wktReader.read("POLYGON ((1 -2, 5 -2, 5 2, 1 2, 1 -2), (2 -1, 2 1, 4 1, 4 -1, 2 -1))");
+    Geometry multiPolygon = GEOMETRY_FACTORY.createMultiPolygon(new Polygon[] {(Polygon) polygon});
+    Geometry collection =
+        GEOMETRY_FACTORY.createGeometryCollection(
+            new Geometry[] {
+              GEOMETRY_FACTORY.createPolygon(),
+              GEOMETRY_FACTORY.createGeometryCollection(new Geometry[] {multiPolygon})
+            });
+    Geometry input = wktReader.read("LINESTRING (0 0, 6 0)");
+    Geometry expected =
+        wktReader.read(
+            "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0), (2 0, 4 0), (4 0, 5 0), (5 0, 6 0))");
+
+    assertEquals(expected.norm(), Functions.split(input, collection).norm());
+    assertEquals(
+        Functions.split(input, multiPolygon).norm(), Functions.split(input, collection).norm());
+  }
+
+  @Test
   public void splitLineStringFpPrecisionIssue() {
     LineString lineString =
         GEOMETRY_FACTORY.createLineString(
