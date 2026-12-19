@@ -57,7 +57,7 @@ public class RasterBandAccessors {
     int height = RasterAccessors.getHeight(raster);
     if (excludeNoDataValue && bandNoDataValue != null) {
       RasterUtils.ensureBand(raster, band);
-      Raster r = RasterUtils.getRaster(raster.getRenderedImage());
+      Raster r = RasterUtils.getRaster(raster);
       double[] pixels = r.getSamples(0, 0, width, height, band - 1, (double[]) null);
       long numberOfPixel = 0;
       for (double bandValue : pixels) {
@@ -383,7 +383,7 @@ public class RasterBandAccessors {
       }
     }
 
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     Double noDataValue = RasterBandAccessors.getBandNoDataValue(raster, band);
     // Only the part of the raster that holds the pixels of the geometry is gone through.
     Rasterization.Selection selection = Rasterization.selectInRasterCRS(zone, raster, allTouched);
@@ -392,16 +392,8 @@ public class RasterBandAccessors {
       int width = selection.mask.getWidth(), height = selection.mask.getHeight();
       double[] rasterizedPixelData =
           selection.mask.getSamples(0, 0, width, height, 0, (double[]) null);
-      // The mask is placed from the raster's first pixel: the image of a raster whose grid range
-      // does not start at zero, such as a GeoTools crop, does not start at (0, 0) either.
       double[] rasterPixelData =
-          rasterData.getSamples(
-              rasterData.getMinX() + selection.x,
-              rasterData.getMinY() + selection.y,
-              width,
-              height,
-              band - 1,
-              (double[]) null);
+          rasterData.getSamples(selection.x, selection.y, width, height, band - 1, (double[]) null);
 
       for (int k = 0; k < rasterPixelData.length; k++) {
         // Pixels with a value of 0 in the mask fall outside the geometry specified by 'roi'.
@@ -460,7 +452,7 @@ public class RasterBandAccessors {
   public static double[] getSummaryStatsAll(
       GridCoverage2D rasterGeom, int band, boolean excludeNoDataValue) {
     RasterUtils.ensureBand(rasterGeom, band);
-    Raster raster = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster raster = RasterUtils.getRaster(rasterGeom);
     int height = RasterAccessors.getHeight(rasterGeom),
         width = RasterAccessors.getWidth(rasterGeom);
     double[] pixels = raster.getSamples(0, 0, width, height, band - 1, (double[]) null);
@@ -534,7 +526,7 @@ public class RasterBandAccessors {
             (int) metadata[8]);
 
     // Get raster data type
-    Raster raster = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster raster = RasterUtils.getRaster(rasterGeom);
     int dataTypeCode = raster.getDataBuffer().getDataType();
     boolean isDataTypeIntegral = RasterUtils.isDataTypeIntegral(dataTypeCode);
 
@@ -599,7 +591,7 @@ public class RasterBandAccessors {
    */
   public static boolean bandIsNoData(GridCoverage2D raster, int band) {
     RasterUtils.ensureBand(raster, band);
-    Raster rasterData = RasterUtils.getRaster(raster.getRenderedImage());
+    Raster rasterData = RasterUtils.getRaster(raster);
     int width = rasterData.getWidth();
     int height = rasterData.getHeight();
     Double noDataValue = getBandNoDataValue(raster, band);
