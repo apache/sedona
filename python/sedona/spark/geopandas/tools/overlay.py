@@ -268,8 +268,12 @@ def _difference_rows(
     joined = source.sdf.join(grouped_masks, source.row_id_name, "left")
     source_geometry = scol_for(joined, source.geometry_name)
     mask_geometry = scol_for(joined, mask_name)
+    # The mask gets the source's SRID: ST_Difference takes no mixed SRIDs.
     difference = F.when(mask_geometry.isNull(), source_geometry).otherwise(
-        stf.ST_Difference(source_geometry, mask_geometry)
+        stf.ST_Difference(
+            source_geometry,
+            stf.ST_SetSRID(mask_geometry, stf.ST_SRID(source_geometry)),
+        )
     )
     difference = _make_valid_polygon_result(
         difference, stf.ST_SRID(source_geometry)
