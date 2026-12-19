@@ -20,12 +20,16 @@ package org.apache.spark.sql.execution.datasources.geoparquet
 
 import java.util.Locale
 
+import com.github.benmanes.caffeine.cache.Caffeine
+
+import scala.collection.JavaConverters._
 import scala.util.control.NonFatal
 
 import org.apache.spark.sql.sedona_sql.UDT.Box2DUDT
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.types.{DoubleType, FloatType, StructType}
 import org.datasyslab.proj4sedona.core.Proj
+import org.datasyslab.proj4sedona.defs.{BuiltInCRSProvider, CRSProvider, CRSResult, Defs}
 import org.datasyslab.proj4sedona.parser.CRSSerializer
 import org.json4s.jackson.JsonMethods.parse
 import org.json4s.jackson.compactJson
@@ -326,6 +330,40 @@ object GeoParquetMetaData {
     }
   }
 
+  // Keep successful lookups across writer tasks. A provider configuration change yields a new key.
+  private val projJsonCache = Caffeine
+    .newBuilder()
+    .maximumSize(512)
+    .build[(java.util.List[CRSProvider], Int), JObject]()
+
+  private lazy val builtInProjJson: Map[Int, JObject] = Seq(3857, 4269).map { srid =>
+    val stream = getClass.getResourceAsStream(s"/geoparquet/crs/$srid.json")
+    try {
+      srid -> parse(stream).asInstanceOf[JObject]
+    } finally {
+      stream.close()
+    }
+  }.toMap
+
+  private def registeredProjJson(providers: java.util.List[CRSProvider], srid: Int): JObject = {
+    val resolved = providers.asScala.iterator
+      .map(provider => (provider, provider.resolve("epsg", srid.toString)))
+      .find(_._2 != null)
+
+    resolved match {
+      case Some((_, result)) if result.getFormat == CRSResult.Format.PROJJSON =>
+        parse(result.getDefinition) match {
+          case crs: JObject if extractSridFromCrs(Some(crs)) == srid => crs
+          case JObject(fields) =>
+            val id = JObject("authority" -> JString("EPSG"), "code" -> JInt(srid))
+            JObject(JField("id", id) :: fields.filterNot(_._1 == "id"))
+          case _ => null
+        }
+      case Some((_: BuiltInCRSProvider, _)) => builtInProjJson.getOrElse(srid, null)
+      case _ => null
+    }
+  }
+
   /**
    * Convert an SRID to a PROJJSON JValue using proj4sedona.
    *
@@ -341,12 +379,11 @@ object GeoParquetMetaData {
   def sridToProjJson(srid: Int): Option[JValue] = {
     if (srid == 0 || srid == DEFAULT_SRID) return None
     try {
-      val proj = new Proj("EPSG:" + srid)
-      val projjsonStr = CRSSerializer.toProjJson(proj)
-      if (projjsonStr != null && projjsonStr.nonEmpty) {
-        Some(parse(projjsonStr))
-      } else {
-        None
+      Defs.globals()
+      val key = (Defs.getProviders, srid)
+      Option(projJsonCache.get(key, entry => registeredProjJson(entry._1, entry._2))).orElse {
+        val projection = new Proj(s"EPSG:$srid")
+        Some(parse(CRSSerializer.toProjJson(projection)))
       }
     } catch {
       case NonFatal(_) => None

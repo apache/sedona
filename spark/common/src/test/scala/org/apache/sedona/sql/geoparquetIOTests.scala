@@ -1638,6 +1638,33 @@ class geoparquetIOTests extends TestBaseScala with BeforeAndAfterAll {
   }
 
   describe("GeoParquetMetaData.sridToProjJson") {
+    it("should write EPSG conversion methods and the ellipsoidal height axis to the footer") {
+      val methods = Map(3857 -> 1024, 3395 -> 9804, 2154 -> 9802, 2263 -> 9802, 31370 -> 9802)
+      val srids = methods.keys.toSeq.sorted :+ 4979
+      val path = geoparquetoutputlocation + "/epsg-crs-metadata"
+      val columns = srids.map(srid => s"ST_SetSRID(ST_Point(1.0, 2.0), $srid) AS g$srid")
+      sparkSession
+        .sql(s"SELECT ${columns.mkString(", ")}")
+        .write
+        .format("geoparquet")
+        .mode("overwrite")
+        .save(path)
+
+      validateGeoParquetMetadata(path) { geo =>
+        implicit val formats: org.json4s.Formats = org.json4s.DefaultFormats
+        def crs(srid: Int) = geo \ "columns" \ s"g$srid" \ "crs"
+        methods.foreach { case (srid, method) =>
+          assert((crs(srid) \ "id" \ "code").extract[Int] == srid)
+          assert((crs(srid) \ "conversion" \ "method" \ "id" \ "code").extract[Int] == method)
+        }
+        assert((crs(3857) \ "base_crs" \ "id" \ "code").extract[Int] == 4326)
+        val axes = (crs(4979) \ "coordinate_system" \ "axis").children
+        assert(
+          axes.map(axis => (axis \ "direction").extract[String]) == List("north", "east", "up"))
+        assert((axes.last \ "unit").extract[String] == "metre")
+      }
+    }
+
     it("should preserve authoritative polar axis metadata") {
       implicit val formats: org.json4s.Formats = org.json4s.DefaultFormats
       val crs =
@@ -1649,9 +1676,18 @@ class geoparquetIOTests extends TestBaseScala with BeforeAndAfterAll {
       val axes = (crs \ "coordinate_system" \ "axis").children
       assert(axes.map(axis => (axis \ "abbreviation").extract[String]) == List("N", "E"))
       assert(axes.map(axis => (axis \ "direction").extract[String]) == List("south", "south"))
-      assert(
-        axes.map(axis => (axis \ "meridian" \ "longitude" \ "value").extract[Double]) ==
-          List(180.0, 90.0))
+      val longitudeDegrees = axes.map { axis =>
+        val longitude = axis \ "meridian" \ "longitude"
+        // PROJJSON permits a bare number for degrees or an explicit value and angular unit.
+        longitude \ "value" match {
+          case org.json4s.JNothing => longitude.extract[Double]
+          case value =>
+            val unit = longitude \ "unit"
+            val radiansPerUnit = (unit \ "conversion_factor").extract[Double]
+            math.toDegrees(value.extract[Double] * radiansPerUnit)
+        }
+      }
+      assert(longitudeDegrees == List(180.0, 90.0))
     }
 
     it("should generate and recover NAD27 projected CRS metadata") {
