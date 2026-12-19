@@ -467,21 +467,28 @@ public class Functions {
   }
 
   public static int bestSRID(Geometry geometry) throws IllegalArgumentException {
-    // Shift longitudes if geometry crosses dateline
-    if (crossesDateLine(geometry)) {
-      geometry = shiftLongitude(geometry.copy());
-    }
-
     // Check envelope
     Envelope envelope = geometry.getEnvelopeInternal();
     if (envelope.isNull()) return Spheroid.EPSG_WORLD_MERCATOR; // Fallback EPSG
+
+    // A geometry on both sides of the date line has an envelope that runs from about -180 to 180,
+    // whether one of its segments crosses the date line or its parts lie on either side of it.
+    // Use the envelope with longitudes from 0 to 360 when that one is narrower.
+    if (envelope.getWidth() > 180) {
+      Envelope shifted = shiftLongitude(geometry.copy()).getEnvelopeInternal();
+      if (shifted.getWidth() < envelope.getWidth()) {
+        envelope = shifted;
+      }
+    }
 
     // Calculate the center of the envelope
     double centerX = (envelope.getMinX() + envelope.getMaxX()) / 2.0; // centroid.getX();
     double centerY = (envelope.getMinY() + envelope.getMaxY()) / 2.0; // centroid.getY();
 
-    // Calculate angular width and height
-    Double xwidth = Spheroid.angularWidth(envelope);
+    // Calculate angular width and height. The geodesic between the west and east edges takes the
+    // shorter way round, so it cannot measure an envelope wider than half the globe.
+    Double xwidth =
+        envelope.getWidth() > 180 ? envelope.getWidth() : Spheroid.angularWidth(envelope);
     Double ywidth = Spheroid.angularHeight(envelope);
     if (xwidth.isNaN() | ywidth.isNaN()) {
       throw new IllegalArgumentException(
