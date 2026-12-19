@@ -125,6 +125,18 @@ The character encoding of string attributes are inferred from the `.cpg` file. I
     )
     ```
 
+The type of each attribute column comes from its field definition in the `.dbf` file:
+
+| DBF field | Spark type |
+|-----------|------------|
+| `C` | `string` |
+| `N` or `F` without decimals | `bigint` |
+| `N` or `F` with decimals | `double` |
+| `L` | `boolean` |
+| `D` | `date` |
+
+Sedona 1.9 and earlier read `N` and `F` fields with decimals as `decimal`, and returned null for a number that did not fit the width and decimals of its field. ArcGIS often writes areas and lengths this way.
+
 Let’s see how to load many Shapefiles into a Sedona DataFrame.
 
 ## Load many Shapefiles with Sedona
