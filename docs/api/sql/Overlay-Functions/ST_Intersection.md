@@ -19,7 +19,7 @@
 
 # ST_Intersection
 
-Introduction: Return the intersection geometry of A and B
+Introduction: Return the intersection geometry of A and B. A and B must have the same SRID: different SRIDs raise an error.
 
 ![ST_Intersection](../../../image/ST_Intersection/ST_Intersection.svg "ST_Intersection")
 
@@ -28,6 +28,9 @@ Format: `ST_Intersection (A: Geometry, B: Geometry)`
 Return type: `Geometry`
 
 Since: `v1.0.0`
+
+!!!warning
+    Sedona 2.0.0 and earlier accepted Geometry inputs with different SRIDs. They are now refused, also when one of them has no SRID (SRID 0). Give both inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
 
 !!!note
     If you encounter a `TopologyException` with the message "found non-noded intersection", try enabling the OverlayNG algorithm by setting the following Spark configuration:

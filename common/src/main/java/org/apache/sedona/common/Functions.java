@@ -1443,6 +1443,14 @@ public class Functions {
   }
 
   public static Geometry intersection(Geometry leftGeometry, Geometry rightGeometry) {
+    if (leftGeometry.getSRID() != rightGeometry.getSRID()) {
+      throw new IllegalArgumentException(
+          "Operation on mixed SRID geometries ("
+              + leftGeometry.getSRID()
+              + " != "
+              + rightGeometry.getSRID()
+              + ")");
+    }
     boolean isIntersects = leftGeometry.intersects(rightGeometry);
     if (!isIntersects) {
       return leftGeometry.getFactory().createPolygon();
