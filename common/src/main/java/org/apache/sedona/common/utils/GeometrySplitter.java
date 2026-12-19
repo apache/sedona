@@ -34,6 +34,7 @@ import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.linearref.LinearGeometryBuilder;
 import org.locationtech.jts.operation.polygonize.Polygonizer;
 
@@ -136,7 +137,7 @@ public final class GeometrySplitter {
     MultiLineString result = null;
 
     if (GeomUtils.geometryIsPolygonal(blade)) {
-      blade = blade.getBoundary();
+      blade = getPolygonalBoundary(blade);
     }
 
     if (GeomUtils.geometryIsPuntal(blade)) {
@@ -162,7 +163,7 @@ public final class GeometrySplitter {
     MultiPolygon result = null;
 
     if (GeomUtils.geometryIsPolygonal(blade)) {
-      blade = blade.getBoundary();
+      blade = getPolygonalBoundary(blade);
     }
 
     if (GeomUtils.geometryIsLineal(blade)) {
@@ -170,6 +171,15 @@ public final class GeometrySplitter {
     }
 
     return result;
+  }
+
+  private Geometry getPolygonalBoundary(Geometry blade) {
+    if (blade instanceof GeometryCollection && !(blade instanceof MultiPolygon)) {
+      // JTS does not support getBoundary() on a generic GeometryCollection.
+      List<Polygon> polygons = PolygonExtracter.getPolygons(blade);
+      blade = geometryFactory.createMultiPolygon(polygons.toArray(new Polygon[0]));
+    }
+    return blade.getBoundary();
   }
 
   private MultiLineString splitLinesByPoints(Geometry lines, Geometry points) {
