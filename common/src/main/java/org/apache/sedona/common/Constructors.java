@@ -27,12 +27,12 @@ import org.apache.sedona.common.enums.GeometryType;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.utils.FormatUtils;
+import org.apache.sedona.common.utils.GMLGeometryReader;
 import org.apache.sedona.common.utils.GeoHashDecoder;
 import org.datasyslab.jts.io.WKBReader;
 import org.datasyslab.jts.io.WKTReader;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.ParseException;
-import org.locationtech.jts.io.gml2.GMLReader;
 import org.locationtech.jts.io.kml.KMLReader;
 import org.xml.sax.SAXException;
 
@@ -374,8 +374,8 @@ public class Constructors {
 
   public static Geometry geomFromGML(String gml)
       throws IOException, ParserConfigurationException, SAXException {
-    Geometry geom = new GMLReader().read(gml, GEOMETRY_FACTORY);
-    // GMLReader sets the srsName's SRID on the geometry only; derived geometries take the factory's
+    Geometry geom = GMLGeometryReader.read(gml, GEOMETRY_FACTORY);
+    // the srsName's SRID is set on the geometry only; derived geometries take the factory's
     if (geom.getFactory().getSRID() != geom.getSRID()) {
       return Functions.setSRID(geom, geom.getSRID());
     }
