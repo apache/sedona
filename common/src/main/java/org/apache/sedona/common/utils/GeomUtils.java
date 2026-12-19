@@ -500,6 +500,68 @@ public class GeomUtils {
     return new Coordinate[] {coordinates[0], coordinates[coordinates.length - 1]};
   }
 
+  /**
+   * Gives the vertices that JTS's Densifier added an M value, interpolated along the segment they
+   * were added to. The Densifier interpolates Z for them but leaves M at 0. {@code densified} is
+   * changed in place; {@code original} is not.
+   */
+  public static void interpolateAddedMeasures(Geometry original, Geometry densified) {
+    List<CoordinateSequence> sources = lineSequences(original);
+    List<CoordinateSequence> targets = lineSequences(densified);
+    if (sources.size() != targets.size()) {
+      return;
+    }
+    for (int i = 0; i < sources.size(); i++) {
+      interpolateAddedMeasures(sources.get(i), targets.get(i));
+    }
+  }
+
+  private static void interpolateAddedMeasures(
+      CoordinateSequence source, CoordinateSequence target) {
+    if (!target.hasM() || source.size() == 0) {
+      return;
+    }
+    // The measures are set only once target is known to be source with vertices added on its
+    // segments. It is not when the Densifier had to repair a polygon.
+    Map<Integer, Double> measures = new HashMap<>();
+    Coordinate start = source.getCoordinate(0);
+    int t = 0;
+    if (!target.getCoordinate(t).equals2D(start)) {
+      return;
+    }
+    for (int i = 1; i < source.size(); i++) {
+      Coordinate end = source.getCoordinate(i);
+      if (end.equals2D(start)) {
+        continue; // the Densifier leaves repeated points out
+      }
+      for (t++; t < target.size() && !target.getCoordinate(t).equals2D(end); t++) {
+        double fraction = start.distance(target.getCoordinate(t)) / start.distance(end);
+        measures.put(t, start.getM() + fraction * (end.getM() - start.getM()));
+      }
+      if (t == target.size()) {
+        return;
+      }
+      start = end;
+    }
+    if (t != target.size() - 1) {
+      return;
+    }
+    int measureIndex = target.getDimension() - target.getMeasures();
+    measures.forEach((index, measure) -> target.setOrdinate(index, measureIndex, measure));
+  }
+
+  private static List<CoordinateSequence> lineSequences(Geometry geometry) {
+    List<CoordinateSequence> sequences = new ArrayList<>();
+    geometry.apply(
+        (GeometryComponentFilter)
+            component -> {
+              if (component instanceof LineString) {
+                sequences.add(((LineString) component).getCoordinateSequence());
+              }
+            });
+    return sequences;
+  }
+
   public static double calcAngle(
       Coordinate start1, Coordinate end1, Coordinate start2, Coordinate end2) {
     double angle1 = normalizeAngle(Angle.angle(start1, end1));
