@@ -4068,6 +4068,45 @@ public class RasterEditorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testResampleRefRasterSameCRSFromOtherFormatsAfterSerdeWithEmptyCache()
+      throws FactoryException, TransformException, IOException, ClassNotFoundException {
+    // GIVEN a raster in a CRS without an EPSG code
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+
+    for (String format : new String[] {"wkt1", "wkt2", "projjson", "proj"}) {
+      // WHEN the reference raster gets the CRS of the raster in this format, and the reference,
+      // the raster or both are read back with an empty CRS cache, as in a new JVM
+      GridCoverage2D refRaster =
+          RasterEditors.setCrs(
+              RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+              RasterAccessors.crs(raster, format));
+      GridCoverage2D[][] pairs = {
+        {raster, readWithEmptyCache(refRaster)},
+        {readWithEmptyCache(raster), refRaster},
+        {readWithEmptyCache(raster), readWithEmptyCache(refRaster)}
+      };
+
+      // THEN the raster takes the grid of the reference in each pair
+      for (int i = 0; i < pairs.length; i++) {
+        GridCoverage2D result =
+            RasterEditors.resample(pairs[i][0], pairs[i][1], false, "nearestneighbor");
+        assertEquals(format + " pair " + i, 20, RasterAccessors.getWidth(result));
+      }
+    }
+  }
+
+  /** Serializes a raster and reads it back with an empty CRS cache, as a new JVM does. */
+  private static GridCoverage2D readWithEmptyCache(GridCoverage2D raster)
+      throws IOException, ClassNotFoundException {
+    byte[] bytes = Serde.serialize(raster);
+    CRSSerializer.invalidateCache();
+    return Serde.deserialize(bytes);
+  }
+
+  @Test
   public void testResampleRefRasterSameCRSAfterSerdeWithEmptyCache()
       throws FactoryException, TransformException, IOException, ClassNotFoundException {
     // GIVEN a reference raster in the same CRS, read back with an empty CRS cache, as in a new JVM
@@ -4076,12 +4115,10 @@ public class RasterEditorsTest extends RasterTestBase {
     GridCoverage2D raster =
         RasterEditors.setCrs(
             RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
-    byte[] refBytes =
-        Serde.serialize(
+    GridCoverage2D refRaster =
+        readWithEmptyCache(
             RasterEditors.setCrs(
                 RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj));
-    CRSSerializer.invalidateCache();
-    GridCoverage2D refRaster = Serde.deserialize(refBytes);
 
     // WHEN the raster is resampled onto the reference
     GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
