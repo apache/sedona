@@ -532,7 +532,9 @@ public class GeomUtils {
     for (int i = 1; i < source.size(); i++) {
       Coordinate end = source.getCoordinate(i);
       if (end.equals2D(start)) {
-        continue; // the Densifier leaves repeated points out
+        // the Densifier leaves a repeated point out, and the next segment starts at its measure
+        start = end;
+        continue;
       }
       for (t++; t < target.size() && !target.getCoordinate(t).equals2D(end); t++) {
         double fraction = start.distance(target.getCoordinate(t)) / start.distance(end);

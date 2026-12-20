@@ -6951,11 +6951,15 @@ public class FunctionsTest extends TestBase {
         "GEOMETRYCOLLECTION M(POINT M(1 1 5), MULTILINESTRING M((0 0 0, 2 0 4, 4 0 8), (9 0 3, 9 2 3)))",
         writer.write(Functions.segmentize(collection, 2)));
 
-    // the repeated point is left out, as before
+    // a repeated point is left out, as before, and the next segment starts at its measure
     Geometry repeated = Constructors.geomFromWKT("LINESTRING M (0 0 1, 0 0 5, 4 0 9)", 0);
     assertEquals(
-        "LINESTRING M(0 0 1, 2 0 5, 4 0 9)", writer.write(Functions.segmentize(repeated, 2)));
+        "LINESTRING M(0 0 1, 2 0 7, 4 0 9)", writer.write(Functions.segmentize(repeated, 2)));
     assertEquals("LINESTRING M(0 0 1, 0 0 5, 4 0 9)", writer.write(repeated));
+
+    Geometry stop = Constructors.geomFromWKT("LINESTRING M (0 0 0, 0 0 100, 4 0 104)", 0);
+    assertEquals(
+        "LINESTRING M(0 0 0, 2 0 102, 4 0 104)", writer.write(Functions.segmentize(stop, 2)));
   }
 
   /**
