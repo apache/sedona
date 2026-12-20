@@ -331,9 +331,24 @@ public class Functions {
     if (useSpheroid) {
       // Spheroidal buffering logic
       try {
-        String bufferCRS = bufferProjection(geometry, radius, bufferParameters);
+        String bufferCRS = bufferProjection(geometry);
+        // Long offsets and sharp joins can amplify even very small projection errors.
+        // Keep full precision for the entire geometry in those cases and near the date line.
+        Envelope bounds = geometry.getEnvelopeInternal();
+        boolean fullPrecision =
+            Math.abs(radius) > 10000
+                || bufferParameters.getJoinStyle() != BufferParameters.JOIN_ROUND
+                || bounds.getMinX() < -179
+                || bounds.getMaxX() > 179
+                || bounds.getMinY() < -70
+                || bounds.getMaxY() > 70;
         return bufferSpheroid(
-            geometry, radius, bufferParameters, bufferCRS, FunctionsProj4::transformForBuffer);
+            geometry,
+            radius,
+            bufferParameters,
+            bufferCRS,
+            (g, source, target, inverse) ->
+                FunctionsProj4.transformForBuffer(g, source, target, inverse, fullPrecision));
       } catch (RuntimeException e) {
         throw new RuntimeException("Error processing spheroidal buffer", e);
       }
@@ -345,8 +360,7 @@ public class Functions {
 
   // Pass local definitions for every projection picked by bestSRID. A URL provider registered
   // by ST_Transform can otherwise take precedence over even the bundled UTM definitions.
-  private static String bufferProjection(
-      Geometry geometry, double radius, BufferParameters params) {
+  private static String bufferProjection(Geometry geometry) {
     int srid = bestSRID(geometry);
     switch (srid) {
       case Spheroid.EPSG_WORLD_MERCATOR:
@@ -358,27 +372,10 @@ public class Functions {
         return "+proj=laea +lat_0=-90 +lon_0=0 +R=6371228 +units=m";
       default:
         // WGS 84 UTM uses EPSG:32601–32660 in the north and EPSG:32701–32760 in the south.
-        int zone = srid % 100;
-        Envelope bounds = geometry.getEnvelopeInternal();
-        double center = 6 * zone - 183;
-        // Traditional transverse Mercator is accurate within the UTM zone for small
-        // buffers. Use the extended algorithm for large radii, polar or out-of-zone
-        // vertices, buffers near the date line and non-round joins.
-        boolean local =
-            Math.abs(radius) <= 10000
-                && params.getJoinStyle() == BufferParameters.JOIN_ROUND
-                && bounds.getMinX() >= center - 3
-                && bounds.getMaxX() <= center + 3
-                && bounds.getMinX() >= -179
-                && bounds.getMaxX() <= 179
-                && bounds.getMinY() >= -70
-                && bounds.getMaxY() <= 70
-                && (geometry.getSRID() == 0 || geometry.getSRID() == 4326);
         return "+proj=utm +zone="
-            + zone
+            + (srid % 100)
             + (srid >= Spheroid.EPSG_SOUTH_UTM_START ? " +south" : "")
-            + " +datum=WGS84 +units=m"
-            + (local ? " +approx" : "");
+            + " +datum=WGS84 +units=m";
     }
   }
 

@@ -39,6 +39,7 @@ import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.utils.*;
 import org.datasyslab.proj4sedona.Proj4;
 import org.datasyslab.proj4sedona.defs.Defs;
+import org.datasyslab.proj4sedona.transform.Converter;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.referencing.CRS;
@@ -4831,11 +4832,22 @@ public class FunctionsTest extends TestBase {
     // but loses accuracy when a large buffer extends far beyond the zone.
     String utm = "+proj=utm +zone=31 +datum=WGS84 +units=m";
     Geometry point = geomFromWKT("POINT (5.99 69)", 4326);
-    Geometry projected = FunctionsProj4.transform(point, "EPSG:4326", utm);
+    // Use the non-mutating converter as an independent extended-precision reference.
+    Converter reference = Proj4.cachedConverter("EPSG:4326", utm);
+    double[] xy =
+        reference.forward(new double[] {point.getCoordinate().x, point.getCoordinate().y});
+    Point projected = GEOMETRY_FACTORY.createPoint(new Coordinate(xy[0], xy[1]));
     for (double radius : new double[] {10000, 1000000}) {
-      Geometry expected = FunctionsProj4.transform(projected.buffer(radius), utm, "EPSG:4326");
+      Coordinate[] expected = projected.buffer(radius).getCoordinates();
       Geometry actual = Functions.buffer(point, radius, true);
-      assertTrue(actual.equalsExact(expected, 1e-9));
+      Coordinate[] vertices = actual.getCoordinates();
+      assertEquals(expected.length, vertices.length);
+      double tolerance = radius > 10000 ? 0 : 1e-9;
+      for (int i = 0; i < vertices.length; i++) {
+        double[] lonLat = reference.inverse(new double[] {expected[i].x, expected[i].y});
+        assertEquals(lonLat[0], vertices[i].x, tolerance);
+        assertEquals(lonLat[1], vertices[i].y, tolerance);
+      }
       assertEquals(4326, actual.getFactory().getSRID());
     }
   }
