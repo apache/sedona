@@ -18,10 +18,13 @@
  */
 package org.apache.sedona.common;
 
+import java.util.HashSet;
 import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.datasyslab.jts.geom.util.GeometryCopier;
 import org.datasyslab.proj4sedona.Proj4;
+import org.datasyslab.proj4sedona.common.ProjMath;
 import org.datasyslab.proj4sedona.constants.Values;
 import org.datasyslab.proj4sedona.core.Point;
 import org.datasyslab.proj4sedona.defs.BuiltInCRSProvider;
@@ -29,6 +32,7 @@ import org.datasyslab.proj4sedona.defs.CRSResult;
 import org.datasyslab.proj4sedona.defs.Defs;
 import org.datasyslab.proj4sedona.defs.UrlCRSProvider;
 import org.datasyslab.proj4sedona.parser.CRSSerializer;
+import org.datasyslab.proj4sedona.projection.ProjectionParams;
 import org.datasyslab.proj4sedona.transform.CheckSanity;
 import org.datasyslab.proj4sedona.transform.Converter;
 import org.locationtech.jts.geom.CoordinateSequence;
@@ -285,17 +289,21 @@ public class FunctionsProj4 {
   }
 
   private static void projectInPlace(Geometry geometry, Converter converter, boolean buffer) {
-    // The built-in WGS 84 to Web Mercator path and the local WGS 84 UTM buffer projections
-    // need only degrees/radians conversion. Check the resolved definitions so a custom CRS
-    // or a datum/grid shift always goes through the full converter.
-    String from = converter.getFrom().getParams().projStr;
-    String to = converter.getTo().getParams().projStr;
+    // Check the resolved definitions, since providers can override even well-known EPSG codes.
+    // Buffer projections already choose their algorithm based on the entire buffer extent.
+    ProjectionParams from = converter.getFrom().getParams();
+    ProjectionParams to = converter.getTo().getParams();
+    boolean utm =
+        !buffer
+            && WGS84.equals(from.projStr)
+            && "utm".equals(to.projName)
+            && Wgs84Utm.DEFINITIONS.contains(to.projStr);
     boolean forward =
-        WGS84.equals(from)
-            && (WEB_MERCATOR.equals(to)
-                || (buffer && "utm".equals(converter.getTo().getParams().projName)));
+        WGS84.equals(from.projStr)
+            && (WEB_MERCATOR.equals(to.projStr) || (buffer && "utm".equals(to.projName)));
     boolean inverse =
-        buffer && WGS84.equals(to) && "utm".equals(converter.getFrom().getParams().projName);
+        WGS84.equals(to.projStr)
+            && (WEB_MERCATOR.equals(from.projStr) || (buffer && "utm".equals(from.projName)));
     geometry.apply(
         new CoordinateSequenceFilter() {
           private final Point point = new Point(0, 0);
@@ -307,7 +315,9 @@ public class FunctionsProj4 {
             point.y = sequence.getY(i);
             point.z = Double.isNaN(z) ? 0 : z;
             Point result;
-            if (forward) {
+            if (utm) {
+              result = Wgs84Utm.forward(point, converter);
+            } else if (forward) {
               CheckSanity.check(point);
               point.x *= Values.D2R;
               point.y *= Values.D2R;
@@ -350,6 +360,71 @@ public class FunctionsProj4 {
             return true;
           }
         });
+  }
+
+  private static final class Wgs84Utm {
+    private static final double EDGE_DEGREES = 0.01;
+    private static final double[] MERIDIAN = ProjMath.pjEnfn(Values.SRS_WGS84_ESQUARED);
+    private static final Set<String> DEFINITIONS = new HashSet<>();
+
+    static {
+      for (int zone = 1; zone <= 60; zone++) {
+        DEFINITIONS.add(BUILTIN.resolve("epsg", Integer.toString(32600 + zone)).getDefinition());
+        DEFINITIONS.add(BUILTIN.resolve("epsg", Integer.toString(32700 + zone)).getDefinition());
+      }
+    }
+
+    // Check each vertex so a line can span multiple zones. Outside the nominal zone
+    // (including non-finite inputs), leave validation and projection to the full converter.
+    static Point forward(Point point, Converter converter) {
+      ProjectionParams zone = converter.getTo().getParams();
+      double longitudeMargin = 3 - Math.abs(point.x - (6 * zone.zone - 183));
+      double latitudeMargin =
+          Boolean.TRUE.equals(zone.utmSouth)
+              ? Math.min(-point.y, 80 + point.y)
+              : Math.min(point.y, 84 - point.y);
+      double margin = Math.min(longitudeMargin, latitudeMargin);
+      if (margin >= EDGE_DEGREES) {
+        return forwardInPlace(point, zone);
+      }
+      Point extended = converter.forward(point);
+      if (extended != null && margin > 0) {
+        // Reduce the series error (up to 16 micrometres) to zero over the last 0.01 degree.
+        // A hard switch can reverse the order of adjacent points at the boundary.
+        double weight = margin / EDGE_DEGREES;
+        forwardInPlace(point, zone);
+        extended.x += weight * (point.x - extended.x);
+        extended.y += weight * (point.y - extended.y);
+      }
+      return extended;
+    }
+
+    // In-place form of proj4sedona's ExtendedTransverseMercator.forwardApprox for WGS 84
+    // UTM. Reuse sin/cos for the tangent and the meridional arc, and avoid a Point per vertex.
+    private static Point forwardInPlace(Point point, ProjectionParams zone) {
+      double phi = point.y * Values.D2R;
+      double sin = Math.sin(phi);
+      double cos = Math.cos(phi);
+      double tan = sin / cos;
+      double t = tan * tan;
+      double c = zone.ep2 * cos * cos;
+      double a = cos * (point.x * Values.D2R - zone.getLong0());
+      double a2 = a * a;
+      double scale = zone.a * zone.k0;
+      double n = scale / Math.sqrt(1 - zone.es * sin * sin);
+      double m = scale * ProjMath.pjMlfn(phi, sin, cos, MERIDIAN);
+
+      double x3 = 1 - t + c;
+      double x5 = 5 + t * (t - 18) + c * (14 - 58 * t);
+      double x7 = 61 + t * (-479 + t * (179 - t));
+      double y4 = 5 - t + c * (9 + 4 * c);
+      double y6 = 61 + t * (t - 58) + c * (270 - 330 * t);
+      double y8 = 1385 + t * (-3111 + t * (543 - t));
+      point.x = zone.x0 + n * a * (1 + a2 / 6 * (x3 + a2 / 20 * (x5 + a2 / 42 * x7)));
+      point.y =
+          zone.y0 + m + n * tan * a2 / 2 * (1 + a2 / 12 * (y4 + a2 / 30 * (y6 + a2 / 56 * y8)));
+      return point;
+    }
   }
 
   // Avoid a Matcher and a substring for every input row.

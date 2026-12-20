@@ -18,7 +18,7 @@
  */
 package org.apache.sedona.benchmark
 
-import org.apache.sedona.common.{Functions, FunctionsGeoTools}
+import org.apache.sedona.common.{Functions, FunctionsGeoTools, FunctionsProj4}
 import org.apache.sedona.core.spatialRDD.SpatialRDD
 import org.apache.spark.rdd.RDD
 import org.apache.spark.sql.SparkSession
@@ -28,10 +28,11 @@ import org.locationtech.jts.operation.buffer.BufferParameters
 import java.lang.management.ManagementFactory
 
 /**
- * Compare WGS 84 to Web Mercator reprojection and 100 m spheroidal buffers on cached points and
- * lines. Reports median elapsed time and median task-thread allocations per input geometry. After
- * packaging Sedona, set GT to the GeoTools wrapper jar and run from the repository root with a
- * matching Spark installation on HotSpot.
+ * Compare reprojection between WGS 84 and Web Mercator, WGS 84 to UTM zone 18N, and 100 m
+ * spheroidal buffers on cached points and lines. Reports median elapsed time and median
+ * task-thread allocations per input geometry. Use a clean Maven package build so a previous
+ * shaded jar cannot supply stale classes. Set GT to the GeoTools wrapper jar and run from the
+ * repository root with a matching Spark installation on HotSpot.
  * {{{
  * jar cf /tmp/crs-bench.jar -C spark/common/target/test-classes org/apache/sedona/benchmark
  * spark-submit --master 'local[2]' --driver-memory 1500m \
@@ -51,8 +52,22 @@ object VectorCrsBenchmark {
           (1, 240000, 14000),
           (128, 16384, 1600),
           (1024, 2048, 256))) {
-        compare(spark, vertices, transforms, buffer = false)
-        compare(spark, vertices, buffers, buffer = true)
+        for ((source, target) <- Seq(4326 -> 3857, 3857 -> 4326, 4326 -> 32618)) {
+          val operation = s"EPSG:$source -> EPSG:$target"
+          compare(spark, vertices, transforms, source, operation) { (input, _) =>
+            val spatial = new SpatialRDD[Geometry]()
+            spatial.rawSpatialRDD = input.toJavaRDD()
+            spatial.CRSTransform(s"EPSG:$source", s"EPSG:$target")
+            spatial.rawSpatialRDD.rdd
+          }
+        }
+        compare(spark, vertices, buffers, 4326, "buffer") { (input, mode) =>
+          if (mode == "all") {
+            input.map(g => FunctionsGeoTools.bufferSpheroid(g, 100, new BufferParameters()))
+          } else {
+            input.map(g => Functions.buffer(g, 100, true))
+          }
+        }
       }
     } finally {
       spark.stop()
@@ -80,30 +95,31 @@ object VectorCrsBenchmark {
         var checksum = 0.0
         while (results.hasNext) {
           val g = results.next()
-          checksum += g.getCoordinate.x + g.getNumPoints
+          val coordinate = g.getCoordinate
+          checksum += coordinate.x + coordinate.y + g.getNumPoints
         }
         Iterator.single((checksum, bean.getThreadAllocatedBytes(thread) - before))
       }
       .reduce((a, b) => (a._1 + b._1, a._2 + b._2))
   }
 
-  private def compare(spark: SparkSession, vertices: Int, count: Int, buffer: Boolean): Unit = {
+  private def compare(
+      spark: SparkSession,
+      vertices: Int,
+      count: Int,
+      source: Int,
+      operation: String)(build: (RDD[Geometry], String) => RDD[Geometry]): Unit = {
+    // Materialize projected inputs before timing so the inverse benchmark starts in meters.
+    val wgs84 = spark.sparkContext.parallelize(0 until count, 4).map(geometry(_, vertices))
     val input =
-      spark.sparkContext.parallelize(0 until count, 4).map(geometry(_, vertices)).cache()
+      if (source == 4326) wgs84
+      else wgs84.map(g => FunctionsProj4.transform(g, s"EPSG:$source"))
+    input.cache()
     try {
       require(input.count() == count)
       val outputs = Seq("all", "none").map { mode =>
         spark.conf.set("spark.sedona.crs.geotools", mode)
-        if (!buffer) {
-          val spatial = new SpatialRDD[Geometry]()
-          spatial.rawSpatialRDD = input.toJavaRDD()
-          spatial.CRSTransform("EPSG:4326", "EPSG:3857")
-          spatial.rawSpatialRDD.rdd
-        } else if (mode == "all") {
-          input.map(g => FunctionsGeoTools.bufferSpheroid(g, 100, new BufferParameters()))
-        } else {
-          input.map(g => Functions.buffer(g, 100, true))
-        }
+        build(input, mode)
       }
 
       val times = Array.ofDim[Double](2, Runs)
@@ -126,7 +142,6 @@ object VectorCrsBenchmark {
           math.abs(sums(0) - sums(1)) <= math.abs(sums(0)) * 1e-8,
           s"Output checksums differ: ${sums(0)} and ${sums(1)}")
       }
-      val operation = if (buffer) "buffer" else "transform"
       for ((name, i) <- Seq("GeoTools", "proj4sedona").zipWithIndex) {
         val ms = times(i).sorted.apply(Runs / 2)
         val allocated = bytes(i).sorted.apply(Runs / 2)
