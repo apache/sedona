@@ -561,7 +561,7 @@ public class RasterEditors {
 
   /** Whether two CRSs without an EPSG code are the same CRS, or both are no CRS. */
   private static boolean sameCRSWithoutSRID(
-      CoordinateReferenceSystem crs, CoordinateReferenceSystem otherCRS) {
+      CoordinateReferenceSystem crs, CoordinateReferenceSystem otherCRS) throws FactoryException {
     if (!RasterUtils.hasCRS(crs) || !RasterUtils.hasCRS(otherCRS)) {
       return RasterUtils.hasCRS(crs) == RasterUtils.hasCRS(otherCRS);
     }
@@ -575,10 +575,17 @@ public class RasterEditors {
           && RasterUtils.definitionOfLocalCRS(crs)
               .equals(RasterUtils.definitionOfLocalCRS(otherCRS));
     }
-    // A CRS parsed again from its WKT (for example, read back with an empty CRSSerializer cache)
-    // can differ from the original object for GeoTools, so also compare the WKT text.
-    return CRS.equalsIgnoreMetadata(crs, otherCRS)
-        || RasterUtils.definitionOfLocalCRS(crs).equals(RasterUtils.definitionOfLocalCRS(otherCRS));
+    if (CRS.equalsIgnoreMetadata(crs, otherCRS)) {
+      return true;
+    }
+    // A CRS read back with an empty CRSSerializer cache is parsed again from its WKT, and GeoTools
+    // can find it different from the original object. So also compare the WKT texts, and then the
+    // CRSs parsed from them. The texts can differ in the name only, for example when a copy of the
+    // CRS is set from RS_CRS(raster, 'proj'), because the copy is named by the new PROJ string.
+    String wkt = RasterUtils.definitionOfLocalCRS(crs);
+    String otherWkt = RasterUtils.definitionOfLocalCRS(otherCRS);
+    return wkt.equals(otherWkt)
+        || CRS.equalsIgnoreMetadata(CRS.parseWKT(wkt), CRS.parseWKT(otherWkt));
   }
 
   private static boolean approximateEquals(double a, double b) {
