@@ -20,6 +20,7 @@ package org.apache.sedona.sql
 
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.commons.io.FileUtils
+import org.apache.hadoop.fs.{FSDataInputStream, LocalFileSystem, Path}
 import org.apache.log4j.{AppenderSkeleton, Level, Logger}
 import org.apache.log4j.spi.LoggingEvent
 import org.apache.sedona.sql.datasources.shapefile.ShapefilePartitionReader
@@ -32,6 +33,7 @@ import org.scalatest.BeforeAndAfterAll
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.{ArrayList => JList}
 import scala.collection.mutable
 
@@ -70,6 +72,24 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
   }
 
   describe("Shapefile read tests") {
+    it("skips the projection file when the geometry column is pruned") {
+      val df = sparkSession.read
+        .format("shapefile")
+        .option("fs.file.impl", classOf[CountingPrjFileSystem].getName)
+        .option("fs.file.impl.disable.cache", "true")
+        .load(resourceFolder + "shapefiles/datatypes/datatypes1.shp")
+
+      CountingPrjFileSystem.opens.set(0)
+      assert(df.select("aInt").collect().length == 5)
+      assert(CountingPrjFileSystem.opens.get() == 0)
+      assert(df.count() == 5)
+      assert(CountingPrjFileSystem.opens.get() == 0)
+
+      val rows = df.select("geometry").collect()
+      assert(rows.head.getJtsGeometry("geometry").getSRID == 4269)
+      assert(CountingPrjFileSystem.opens.get() == 1)
+    }
+
     it("identifies ESRI projection files without an authority code using proj4sedona") {
       def srid(path: String): Int = {
         val prj = new File(resourceFolder + "shapefiles/" + path)
@@ -1084,4 +1104,15 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       }
     }
   }
+}
+
+private class CountingPrjFileSystem extends LocalFileSystem {
+  override def open(path: Path, bufferSize: Int): FSDataInputStream = {
+    if (path.getName.endsWith(".prj")) CountingPrjFileSystem.opens.incrementAndGet()
+    super.open(path, bufferSize)
+  }
+}
+
+private object CountingPrjFileSystem {
+  val opens = new AtomicInteger()
 }

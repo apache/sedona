@@ -93,7 +93,7 @@ class ShapefilePartitionReader(
       }
   }
 
-  private val prj = tryOpenStream(partitionedFilesMap, "prj", configuration).map { stream =>
+  private lazy val prj = tryOpenStream(partitionedFilesMap, "prj", configuration).map { stream =>
     try {
       IOUtils.toString(stream, StandardCharsets.UTF_8)
     } finally {
@@ -186,7 +186,7 @@ class ShapefilePartitionReader(
     }
     .getOrElse(Seq.empty)
 
-  private val geometryFactory = prj match {
+  private lazy val geometryFactory = prj match {
     case Some(wkt) =>
       val srid =
         try {
