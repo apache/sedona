@@ -1502,6 +1502,14 @@ public class Functions {
   }
 
   public static Geometry intersection(Geometry leftGeometry, Geometry rightGeometry) {
+    if (leftGeometry.getSRID() != rightGeometry.getSRID()) {
+      throw new IllegalArgumentException(
+          "Operation on mixed SRID geometries ("
+              + leftGeometry.getSRID()
+              + " != "
+              + rightGeometry.getSRID()
+              + ")");
+    }
     boolean isIntersects = leftGeometry.intersects(rightGeometry);
     if (!isIntersects) {
       return leftGeometry.getFactory().createPolygon();
@@ -2036,6 +2044,7 @@ public class Functions {
   }
 
   public static Geometry difference(Geometry leftGeometry, Geometry rightGeometry) {
+    GeomUtils.checkSameSRID(leftGeometry, rightGeometry);
     boolean isIntersects = leftGeometry.intersects(rightGeometry);
     if (!isIntersects) {
       return leftGeometry;
@@ -2047,6 +2056,7 @@ public class Functions {
   }
 
   public static Geometry split(Geometry input, Geometry blade) {
+    GeomUtils.checkSameSRID(input, blade);
     // check input geometry
     return new GeometrySplitter(input.getFactory()).split(input, blade);
   }
@@ -2521,14 +2531,17 @@ public class Functions {
   }
 
   public static Geometry symDifference(Geometry leftGeom, Geometry rightGeom) {
+    GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.symDifference(rightGeom);
   }
 
   public static Geometry union(Geometry leftGeom, Geometry rightGeom) {
+    GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.union(rightGeom);
   }
 
   public static Geometry union(Geometry[] geoms) {
+    GeomUtils.checkSameSRID(geoms);
     GeometryFactory factory = (geoms.length > 0) ? geoms[0].getFactory() : new GeometryFactory();
     return factory.createGeometryCollection(geoms).union();
   }
@@ -2569,6 +2582,7 @@ public class Functions {
   }
 
   public static Geometry snap(Geometry input, Geometry reference, double tolerance) {
+    GeomUtils.checkSameSRID(input, reference);
     GeometrySnapper snapper = new GeometrySnapper(input);
     return snapper.snapTo(reference, tolerance);
   }
@@ -3013,7 +3027,9 @@ public class Functions {
       return factory.createLineString();
     } else {
       Double startX = null, startY = null, startZ = null, endX = null, endY = null, endZ = null;
+      Double startM = null, endM = null;
       boolean is3d = !Double.isNaN(geometry.getCoordinate().z);
+      boolean hasM = hasM(geometry);
       for (Coordinate currCoordinate : geometry.getCoordinates()) {
         startX = startX == null ? currCoordinate.getX() : Math.min(startX, currCoordinate.getX());
         startY = startY == null ? currCoordinate.getY() : Math.min(startY, currCoordinate.getY());
@@ -3025,10 +3041,20 @@ public class Functions {
           startZ = startZ == null ? currCoordinate.getZ() : Math.min(startZ, currCoordinate.getZ());
           endZ = endZ == null ? currCoordinate.getZ() : Math.max(endZ, currCoordinate.getZ());
         }
+        if (hasM) {
+          startM = startM == null ? currCoordinate.getM() : Math.min(startM, currCoordinate.getM());
+          endM = endM == null ? currCoordinate.getM() : Math.max(endM, currCoordinate.getM());
+        }
       }
       Coordinate startCoordinate;
       Coordinate endCoordinate;
-      if (is3d) {
+      if (is3d && hasM) {
+        startCoordinate = new CoordinateXYZM(startX, startY, startZ, startM);
+        endCoordinate = new CoordinateXYZM(endX, endY, endZ, endM);
+      } else if (hasM) {
+        startCoordinate = new CoordinateXYM(startX, startY, startM);
+        endCoordinate = new CoordinateXYM(endX, endY, endM);
+      } else if (is3d) {
         startCoordinate = new Coordinate(startX, startY, startZ);
         endCoordinate = new Coordinate(endX, endY, endZ);
       } else {

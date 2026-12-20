@@ -2268,7 +2268,10 @@ public class Rasterization {
 
     // Clip polygon to rasterExtent, for the fill. The outline is burned by now, so the clipped
     // parts are filled without allTouched.
-    Geometry clippedGeom = Functions.intersection(JTS.toGeometry((BoundingBox) geomExtent), valid);
+    // The extent has no SRID of its own, and ST_Intersection takes no mixed SRIDs.
+    Geometry extentGeom = JTS.toGeometry((BoundingBox) geomExtent);
+    extentGeom.setSRID(valid.getSRID());
+    Geometry clippedGeom = Functions.intersection(extentGeom, valid);
 
     if (allTouched) {
       // Where the polygon continues beyond the window, the clip closes it with edges along the
