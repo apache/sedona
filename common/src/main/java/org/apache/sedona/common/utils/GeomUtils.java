@@ -95,6 +95,27 @@ public class GeomUtils {
     return Arrays.equals(split1, split2);
   }
 
+  /**
+   * Fails when the geometries do not all have the same SRID, with the message PostGIS and
+   * ST_SharedPaths use. SRID 0 only matches SRID 0. Null entries are skipped.
+   */
+  public static void checkSameSRID(Geometry... geometries) {
+    Geometry first = null;
+    for (Geometry geometry : geometries) {
+      if (geometry == null) {
+        continue;
+      }
+      if (first == null) {
+        first = geometry;
+      } else if (first.getSRID() != geometry.getSRID()) {
+        throw new IllegalArgumentException(
+            String.format(
+                "Operation on mixed SRID geometries (%d != %d)",
+                first.getSRID(), geometry.getSRID()));
+      }
+    }
+  }
+
   /** Swaps the XY coordinates of a geometry. */
   public static void flipCoordinates(Geometry g) {
     g.apply(

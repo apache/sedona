@@ -530,6 +530,15 @@ def _not_implemented_error(method_name: str, additional_info: str = "") -> str:
     return base_message + workaround
 
 
+def _right_with_left_srid() -> PySparkColumn:
+    """The right geometry of a row-wise operation, given the left one's SRID.
+
+    GeoPandas evaluates the coordinates as they are, whatever the two CRSs, and
+    Sedona's overlay functions take no mixed SRIDs.
+    """
+    return stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
+
+
 def _geometry_literal(value):
     """Construct scalar geometry with Spark's public native WKB contract."""
     if USES_NATIVE_SPATIAL_TYPES:
@@ -1936,7 +1945,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Difference(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_Difference(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -1948,7 +1957,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_SymDifference(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_SymDifference(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -1960,7 +1969,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Union(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_Union(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -3579,7 +3588,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Snap(F.col("L"), F.col("R"), tolerance)
+        spark_expr = stf.ST_Snap(F.col("L"), _right_with_left_srid(), tolerance)
         result = self._row_wise_operation(
             spark_expr,
             other_series,

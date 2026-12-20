@@ -31,6 +31,9 @@ Input geometry:
 
 ![ST_Snap Base example](../../../../image/st_snap/st-snap-base-example.png "ST_Snap Base example")
 
+!!!warning
+    The inputs must have the same SRID. Different SRIDs raise an error, also when one of them has no SRID (SRID 0). Sedona 2.0.0 and earlier accepted them. Give the inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+
 SQL Example:
 
 ```sql
