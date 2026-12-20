@@ -470,6 +470,50 @@ public class ConstructorsTest {
   }
 
   @Test
+  public void geomFromGMLTakesOneSRID() throws Exception {
+    String in3857 =
+        "<gml:Point srsName=\"EPSG:3857\"><gml:coordinates>500000,200000</gml:coordinates></gml:Point>";
+    String in4326 =
+        "<gml:Point srsName=\"EPSG:4326\"><gml:coordinates>1,2</gml:coordinates></gml:Point>";
+
+    // only the members name an SRID, and they agree
+    Geometry geom =
+        Constructors.geomFromGML(
+            "<gml:MultiGeometry><gml:geometryMember>"
+                + in3857
+                + "</gml:geometryMember>"
+                + "<gml:geometryMember>"
+                + in3857
+                + "</gml:geometryMember></gml:MultiGeometry>");
+    assertEquals(3857, geom.getSRID());
+    assertEquals(3857, geom.getGeometryN(1).getSRID());
+    geom =
+        Constructors.geomFromGML(
+            "<gml:MultiPoint><gml:pointMember>" + in3857 + "</gml:pointMember></gml:MultiPoint>");
+    assertEquals(3857, geom.getSRID());
+
+    // a member names another SRID than the collection, or than another member
+    String[] mixed = {
+      "<gml:MultiGeometry srsName=\"EPSG:4326\"><gml:geometryMember>"
+          + in3857
+          + "</gml:geometryMember></gml:MultiGeometry>",
+      "<gml:MultiGeometry><gml:geometryMember>"
+          + in4326
+          + "</gml:geometryMember>"
+          + "<gml:geometryMember>"
+          + in3857
+          + "</gml:geometryMember></gml:MultiGeometry>",
+      "<gml:MultiPoint srsName=\"EPSG:4326\"><gml:pointMember>"
+          + in3857
+          + "</gml:pointMember></gml:MultiPoint>"
+    };
+    for (String gml : mixed) {
+      SAXException e = assertThrows(SAXException.class, () -> Constructors.geomFromGML(gml));
+      assertEquals("GML geometry has mixed SRIDs: 4326 and 3857", e.getMessage());
+    }
+  }
+
+  @Test
   public void geomFromGMLNamesUnsupportedElement() {
     // GML 3
     String gml = "<gml:Point><gml:pos>1 2</gml:pos></gml:Point>";

@@ -37,6 +37,10 @@ import org.xml.sax.SAXException;
  * Reads a GML 2 geometry the way JTS's GMLReader does, and also a {@code MultiGeometry}. JTS has no
  * parse strategy for that element's {@code geometryMember} and fails on it with a
  * NullPointerException, as it does on any element it does not know.
+ *
+ * <p>The geometry takes the SRID that its srsName attributes name, on whichever element they are.
+ * Sedona keeps one SRID for a geometry and its members, so attributes that name different SRIDs are
+ * rejected.
  */
 public class GMLGeometryReader {
 
@@ -55,9 +59,8 @@ public class GMLGeometryReader {
   }
 
   private static class Handler extends GMLHandler {
-    private boolean atRoot = true;
-    // the srsName of a MultiGeometry at the root; JTS reads it for every geometry but this one
-    private Integer collectionSrid = null;
+    // the SRID named by the srsName attributes read so far
+    private Integer srid = null;
 
     Handler(GeometryFactory factory) {
       super(factory, null);
@@ -73,32 +76,42 @@ public class GMLGeometryReader {
       } else if (GeometryStrategies.findStrategy(uri, name) == null) {
         throw new SAXException("Unsupported GML element: " + qName);
       }
-      if (atRoot && name.equalsIgnoreCase(GMLConstants.GML_MULTI_GEOMETRY)) {
-        collectionSrid = srid(attributes);
+      Integer named = srid(attributes);
+      if (named != null) {
+        if (srid != null && !srid.equals(named)) {
+          throw new SAXException("GML geometry has mixed SRIDs: " + srid + " and " + named);
+        }
+        srid = named;
       }
-      atRoot = false;
       super.startElement(uri, name, qName, attributes);
     }
 
     @Override
     public Geometry getGeometry() {
       Geometry geometry = super.getGeometry();
-      if (collectionSrid != null) {
-        geometry.setSRID(collectionSrid);
+      if (srid != null) {
+        // JTS sets it on the element that names it only, and never on a MultiGeometry
+        geometry.setSRID(srid);
       }
       return geometry;
     }
 
-    /** The SRID an srsName such as {@code EPSG:4326} ends with, or null. */
+    /** The SRID an srsName names, read as JTS reads it: a number, or the digits it ends with. */
     private static Integer srid(Attributes attributes) {
       String srsName = attributes.getValue(GMLConstants.GML_ATTR_SRSNAME);
-      if (srsName != null) {
-        Matcher digits = TRAILING_DIGITS.matcher(srsName.trim());
+      if (srsName == null) {
+        return null;
+      }
+      srsName = srsName.trim();
+      try {
+        return Integer.parseInt(srsName);
+      } catch (NumberFormatException e) {
+        Matcher digits = TRAILING_DIGITS.matcher(srsName);
         if (digits.find()) {
           try {
             return Integer.parseInt(digits.group(1));
-          } catch (NumberFormatException e) {
-            // too long for an SRID
+          } catch (NumberFormatException tooLong) {
+            // not an SRID
           }
         }
       }
