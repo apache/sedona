@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6101,7 +6100,7 @@ at scale. It returns one row per file.</p>
 <code>cornerCoordinates</code>) is requested, the 1-D coordinate variable arrays (latitude and
 longitude values) are additionally read — never the data arrays themselves.</p>
 <p>Supported file extensions are <code>.nc</code>, <code>.nc4</code>, and <code>.netcdf</code>. Both classic NetCDF
-(CDF-&frac12;/5) and NetCDF-4 (HDF5-based) files are supported.</p>
+(CDF-1/2/5) and NetCDF-4 (HDF5-based) files are supported.</p>
 <h2 id="reading-metadata-from-cloud-storage">Reading metadata from cloud storage<a class="headerlink" href="#reading-metadata-from-cloud-storage" title="Permanent link">&para;</a></h2>
 <p>Files on object stores such as S3 are read with ranged requests: only the byte ranges
 needed for the header (plus coordinate arrays, if the extent is requested) are
