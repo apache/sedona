@@ -69,7 +69,7 @@ SELECT ST_Transform(
 ) AS transformed_polygon
 ```
 
-将 WGS 84（EPSG:4326）投影到内置的 UTM 分区（EPSG:32601–32660 或 EPSG:32701–32760）时，`ST_Transform` 和 `SpatialRDD.CRSTransform` 的默认后端对目标分区内的顶点采用传统的横轴墨卡托级数。适用范围为中央经线两侧各 3°，北半球分区从赤道到北纬 84°，南半球分区从赤道到南纬 80°。结果与扩展算法可能相差百分之几毫米。为保持结果连续，Sedona 在分区内距边界 0.01° 的范围内线性过渡到扩展算法，对边界上及分区外的顶点使用扩展算法。
+在 WGS 84（EPSG:4326）与内置的 UTM 分区（EPSG:32601–32660 或 EPSG:32701–32760）之间双向转换时，`ST_Transform` 和 `SpatialRDD.CRSTransform` 的默认后端对相应分区内的顶点采用传统的横轴墨卡托级数。适用范围为中央经线两侧各 3°，北半球分区从赤道到北纬 84°，南半球分区从赤道到南纬 80°。结果与扩展算法可能相差百分之几毫米。为保持结果连续，Sedona 在分区内距边界 0.01° 的范围内线性过渡到扩展算法，对边界上及分区外的顶点使用扩展算法。
 
 你可以在 [spatialreference.org](https://spatialreference.org/projjson_index.json) 或 [EPSG.io](https://epsg.io/) 上浏览可用的 CRS 代码。
 

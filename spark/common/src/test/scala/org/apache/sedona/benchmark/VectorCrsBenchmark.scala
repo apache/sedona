@@ -28,11 +28,11 @@ import org.locationtech.jts.operation.buffer.BufferParameters
 import java.lang.management.ManagementFactory
 
 /**
- * Compare reprojection between WGS 84 and Web Mercator, WGS 84 to UTM zone 18N, and 100 m
- * spheroidal buffers on cached points and lines. Reports median elapsed time and median
- * task-thread allocations per input geometry. Use a clean Maven package build so a previous
- * shaded jar cannot supply stale classes. Set GT to the GeoTools wrapper jar and run from the
- * repository root with a matching Spark installation on HotSpot.
+ * Compare both directions between WGS 84 and Web Mercator or UTM zone 18N, plus 100 m spheroidal
+ * buffers on cached points and lines. Reports median elapsed time and median task-thread
+ * allocations per input geometry. Use a clean Maven package build so a previous shaded jar cannot
+ * supply stale classes. Set GT to the GeoTools wrapper jar and run from the repository root with
+ * a matching Spark installation on HotSpot.
  * {{{
  * jar cf /tmp/crs-bench.jar -C spark/common/target/test-classes org/apache/sedona/benchmark
  * spark-submit --master 'local[2]' --driver-memory 1500m \
@@ -52,7 +52,7 @@ object VectorCrsBenchmark {
           (1, 240000, 14000),
           (128, 16384, 1600),
           (1024, 2048, 256))) {
-        for ((source, target) <- Seq(4326 -> 3857, 3857 -> 4326, 4326 -> 32618)) {
+        for ((source, target) <- Seq(4326 -> 3857, 3857 -> 4326, 4326 -> 32618, 32618 -> 4326)) {
           val operation = s"EPSG:$source -> EPSG:$target"
           compare(spark, vertices, transforms, source, operation) { (input, _) =>
             val spatial = new SpatialRDD[Geometry]()
