@@ -248,7 +248,10 @@ def _make_valid_polygon_result(geometry, srid):
 def _intersection_geometry(pairs, left: _OverlayFrame, right: _OverlayFrame):
     left_geometry = scol_for(pairs, left.geometry_name)
     right_geometry = scol_for(pairs, right.geometry_name)
-    intersection = stf.ST_Intersection(left_geometry, right_geometry)
+    # ST_Intersection takes no mixed SRIDs; the result is given the left SRID below.
+    intersection = stf.ST_Intersection(
+        left_geometry, stf.ST_SetSRID(right_geometry, stf.ST_SRID(left_geometry))
+    )
     return _make_valid_polygon_result(intersection, stf.ST_SRID(left_geometry))
 
 
