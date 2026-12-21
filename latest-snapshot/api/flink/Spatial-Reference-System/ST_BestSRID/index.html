@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5694,9 +5693,9 @@
 <p>Introduction: Returns the estimated most appropriate Spatial Reference Identifier (SRID) for a given geometry, based on its spatial extent and location. It evaluates the geometry's bounding envelope and selects an SRID that optimally represents the geometry on the Earth's surface. The function prioritizes Universal Transverse Mercator (UTM), Lambert Azimuthal Equal Area (LAEA), or falls back to the Mercator projection. The function takes a WGS84 geometry and must be in <mark>lon/lat</mark> order.</p>
 <ul>
 <li>For geometries in the Arctic or Antarctic regions, the Lambert Azimuthal Equal Area projection is used.</li>
-<li>For geometries that fit within a single UTM zone and do not cross the International Date Line (IDL), a corresponding UTM SRID is chosen.</li>
+<li>For geometries that fit within a single UTM zone, a corresponding UTM SRID is chosen.</li>
 <li>In cases where none of the above conditions are met, the function defaults to the Mercator projection.</li>
-<li>For Geometries that cross the IDL, <code>ST_BestSRID</code> defaults the SRID to Mercator. Currently, <code>ST_BestSRID</code> does not handle geometries crossing the IDL.</li>
+<li>A geometry that lies on both sides of the International Date Line (IDL) is measured across the IDL, whether one of its segments crosses the IDL or its parts lie on either side of it. It gets the UTM zone at the IDL if it fits one.</li>
 </ul>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
@@ -5731,7 +5730,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="March 4, 2026 08:31:50 UTC">March 4, 2026 08:31:50</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 21, 2026 15:50:14 UTC">December 21, 2026 15:50:14</span>
   </span>
 
     
