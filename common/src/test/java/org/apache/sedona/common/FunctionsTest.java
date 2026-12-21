@@ -445,6 +445,28 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitAtStartPreservesMeasure() throws ParseException {
+    Geometry line = wktReader.read("LINESTRING M (0.7 0.1 40, 3 0 70)");
+    Geometry result = Functions.split(line, wktReader.read("POINT (0.7 0.1)"));
+
+    assertEquals(1, result.getNumGeometries());
+    assertEquals(40, result.getCoordinate().getM(), 0);
+  }
+
+  @Test
+  public void splitAtVertexPreservesLineZAndM() throws ParseException {
+    Geometry line = wktReader.read("LINESTRING ZM (0 1 1 10, 0.7 0.1 4 40, 3 0 7 70)");
+    Geometry result = Functions.split(line, wktReader.read("POINT ZM (0.7 0.1 99 999)"));
+
+    assertEquals(2, result.getNumGeometries());
+    Coordinate[] coords = result.getCoordinates();
+    for (int i = 1; i <= 2; i++) {
+      assertEquals(4, coords[i].getZ(), 0);
+      assertEquals(40, coords[i].getM(), 0);
+    }
+  }
+
+  @Test
   public void splitHorizontalLineStringByPointOutsideOfLine() {
     Point pastEnd = GEOMETRY_FACTORY.createPoint(new Coordinate(20.0, 0.0));
     Point beforeStart = GEOMETRY_FACTORY.createPoint(new Coordinate(-5.0, 0.0));
