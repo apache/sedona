@@ -306,6 +306,10 @@ public final class GeometrySplitter {
 
   private boolean coordIsOnLineSegment(
       Coordinate coord, Coordinate startCoord, Coordinate endCoord) {
+    // Recomputing a vertex from the slope can lose precision.
+    if (coord.equals2D(startCoord) || coord.equals2D(endCoord)) {
+      return true;
+    }
     boolean result = false;
     boolean segmentIsVertical = startCoord.x == endCoord.x;
     boolean coordIsWithinVerticalRange =

@@ -436,6 +436,15 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitLineStringAtExistingDecimalVertex() {
+    LineString line = GEOMETRY_FACTORY.createLineString(coordArray(0, 1, 0.7, 0.1, 3, 0));
+    Point vertex = line.getPointN(1);
+
+    assertEquals(
+        "MULTILINESTRING ((0 1, 0.7 0.1), (0.7 0.1, 3 0))", Functions.split(line, vertex).toText());
+  }
+
+  @Test
   public void splitHorizontalLineStringByPointOutsideOfLine() {
     Point pastEnd = GEOMETRY_FACTORY.createPoint(new Coordinate(20.0, 0.0));
     Point beforeStart = GEOMETRY_FACTORY.createPoint(new Coordinate(-5.0, 0.0));
