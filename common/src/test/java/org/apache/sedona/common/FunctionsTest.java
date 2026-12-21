@@ -709,6 +709,31 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitLinealGeometryCollectionContainingMultiLineStringByPoint()
+      throws ParseException {
+    Geometry input = wktReader.read("GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 2 0)))");
+    Geometry blade = wktReader.read("POINT (1 0)");
+
+    assertEquals(
+        "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0))", Functions.split(input, blade).toText());
+  }
+
+  @Test
+  public void splitNestedLinealGeometryCollectionByMultiPoint() throws ParseException {
+    Geometry input =
+        wktReader.read(
+            "GEOMETRYCOLLECTION (LINESTRING (0 0, 2 0), "
+                + "GEOMETRYCOLLECTION (MULTILINESTRING ((2 0, 4 0), (4 0, 6 0)), "
+                + "LINESTRING EMPTY))");
+    Geometry blade = wktReader.read("MULTIPOINT ((1 0), (3 0), (5 0))");
+
+    assertEquals(
+        "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0), (2 0, 3 0), "
+            + "(3 0, 4 0), (4 0, 5 0), (5 0, 6 0))",
+        Functions.split(input, blade).toText());
+  }
+
+  @Test
   public void splitHeterogeneousGeometryCollection() {
     Geometry[] geometry =
         new Geometry[] {
