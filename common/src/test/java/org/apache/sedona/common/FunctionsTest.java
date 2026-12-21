@@ -5054,6 +5054,60 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testBestSRIDPartsOnBothSidesOfDateLine() throws ParseException {
+    // a polygon cut at the date line, the way GeoJSON (RFC 7946) writes one that crosses it
+    Geometry polygon =
+        geomFromWKT(
+            "MULTIPOLYGON (((177 -19, 180 -19, 180 -16, 177 -16, 177 -19)), ((-180 -19, -178 -19, -178 -16, -180 -16, -180 -19)))",
+            4326);
+    assertEquals(32760, Functions.bestSRID(polygon));
+    assertEquals(
+        32660, Functions.bestSRID(geomFromWKT("MULTIPOINT ((179.5 17), (-179.5 17))", 4326)));
+    // most of it lies east of the date line, in zone 1
+    assertEquals(
+        32601,
+        Functions.bestSRID(
+            geomFromWKT("MULTILINESTRING ((179.5 10, 180 10), (-180 10, -176 10))", 4326)));
+    // too wide for a UTM zone
+    Geometry widePolygon =
+        geomFromWKT(
+            "MULTIPOLYGON (((170 0, 180 0, 180 10, 170 10, 170 0)), ((-180 0, -170 0, -170 10, -180 10, -180 0)))",
+            4326);
+    assertEquals(Spheroid.EPSG_WORLD_MERCATOR, Functions.bestSRID(widePolygon));
+  }
+
+  @Test
+  public void testBestSRIDRoundTheGlobe() throws ParseException {
+    assertEquals(
+        Spheroid.EPSG_WORLD_MERCATOR,
+        Functions.bestSRID(geomFromWKT("LINESTRING (-179 0, -90 0, 0 0, 90 0, 179 0)", 4326)));
+    assertEquals(
+        Spheroid.EPSG_WORLD_MERCATOR,
+        Functions.bestSRID(geomFromWKT("MULTIPOINT ((-178 40), (0 40), (178 40))", 4326)));
+  }
+
+  @Test
+  public void testBufferSpheroidalPartsOnBothSidesOfDateLine() throws ParseException {
+    Geometry drawnAcross =
+        geomFromWKT("POLYGON ((177 -19, -178 -19, -178 -16, 177 -16, 177 -19))", 4326);
+    Geometry cutAtDateLine =
+        geomFromWKT(
+            "MULTIPOLYGON (((177 -19, 180 -19, 180 -16, 177 -16, 177 -19)), ((-180 -19, -178 -19, -178 -16, -180 -16, -180 -19)))",
+            4326);
+
+    // compare with longitudes from 0 to 360, where both results are in one piece
+    Envelope expected =
+        Functions.shiftLongitude(Functions.buffer(drawnAcross, 1000, true)).getEnvelopeInternal();
+    Envelope actual =
+        Functions.shiftLongitude(Functions.buffer(cutAtDateLine, 1000, true)).getEnvelopeInternal();
+
+    assertEquals(expected.getMinX(), actual.getMinX(), 1e-5);
+    assertEquals(expected.getMaxX(), actual.getMaxX(), 1e-5);
+    assertEquals(expected.getMinY(), actual.getMinY(), 1e-5);
+    assertEquals(expected.getMaxY(), actual.getMaxY(), 1e-5);
+  }
+
+  @Test
   public void nRingsUnsupported() {
     LineString lineString =
         GEOMETRY_FACTORY.createLineString(coordArray3d(0, 1, 1, 1, 2, 1, 1, 2, 2));
