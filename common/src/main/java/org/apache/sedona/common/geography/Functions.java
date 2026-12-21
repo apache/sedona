@@ -274,11 +274,14 @@ public class Functions {
    * Return WKT from the geography's structural WKB/JTS representation. The text of a geography is
    * two-dimensional: a Z ordinate stays in the WKB but is not written. The X and Y ordinates are
    * written with every digit needed to read them back, as {@link
-   * org.apache.sedona.common.Functions#asWKT(Geometry)} writes them.
+   * org.apache.sedona.common.Functions#asWKT(Geometry)} writes them. The full sphere is written as
+   * {@code POLYGON ((0 -90, 0 -90))}, the form S2 libraries read back.
    */
   public static String asText(Geography g) {
     if (g == null) return null;
-    return new org.datasyslab.jts.io.WKTWriter(2).write(toJTS(g));
+    Geometry geometry = toJTS(g);
+    if (Constructors.isFullSphere(geometry)) return Constructors.FULL_SPHERE_WKT;
+    return new org.datasyslab.jts.io.WKTWriter(2).write(geometry);
   }
 
   /** Return the longitude (X coordinate) of a point geography, or null for non-point inputs. */
@@ -687,26 +690,19 @@ public class Functions {
   public static double area(Geography g) {
     if (g == null) return 0.0;
     Geography typed = (g instanceof WKBGeography) ? ((WKBGeography) g).getS2Geography() : g;
-    double steradians = sphericalArea(typed);
-    // Public Geography readers normalize polygon shells to at most one hemisphere, but callers can
-    // still supply a directed S2 Geography whose interior is the complementary large region.
-    // Preserve ST_Area's small-side contract for both representations.
-    if (steradians > 2.0 * Math.PI) {
-      steradians = 4.0 * Math.PI - steradians;
-    }
-    return steradians * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
+    return sphericalArea(typed) * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
   }
 
   /** Steradian area of {@code g} on the unit sphere; 0 for non-areal kinds. */
   private static double sphericalArea(Geography g) {
     if (g instanceof PolygonGeography) {
-      return ((PolygonGeography) g).polygon.getArea();
+      return polygonArea(((PolygonGeography) g).polygon);
     }
     if (g instanceof MultiPolygonGeography) {
       double sum = 0.0;
       for (Geography feature : ((MultiPolygonGeography) g).getFeatures()) {
         if (feature instanceof PolygonGeography) {
-          sum += ((PolygonGeography) feature).polygon.getArea();
+          sum += polygonArea(((PolygonGeography) feature).polygon);
         }
       }
       return sum;
@@ -720,6 +716,19 @@ public class Functions {
     }
     // Points and polylines have zero area
     return 0.0;
+  }
+
+  /**
+   * Public Geography readers normalize polygon shells to at most one hemisphere, but callers can
+   * still supply a directed S2 polygon whose interior is the complementary large region. Preserve
+   * ST_Area's small-side contract for both representations. The full sphere has no smaller side.
+   */
+  private static double polygonArea(S2Polygon polygon) {
+    double steradians = polygon.getArea();
+    if (steradians > 2.0 * Math.PI && !polygon.isFull()) {
+      steradians = 4.0 * Math.PI - steradians;
+    }
+    return steradians;
   }
 
   /**
@@ -884,6 +893,8 @@ public class Functions {
     List<S2Point> resultPoints = pointLayer.getPointVector();
     List<S2Polyline> resultPolylines = polylineLayer.getPolylines();
     S2Polygon resultPolygon = polygonLayer.getPolygon();
+    // JTS has no full polygon; only two full-sphere inputs intersect in the full sphere.
+    if (resultPolygon.isFull()) return Constructors.fullSphere(g1.getSRID());
     SourceCoordinateIndex sourceCoordinates =
         resultPoints.isEmpty() && resultPolylines.isEmpty() && resultPolygon.isEmpty()
             ? null
@@ -1184,6 +1195,8 @@ public class Functions {
     Geometry jts = toJTS(g);
     if (jts == null) return null;
     int srid = g.getSRID();
+    // The full sphere has no boundary to move, and its planar JTS form is a point-sized ring.
+    if (Constructors.isFullSphere(jts)) return Constructors.fullSphere(srid);
     // Geography is always lon/lat; default to WGS84 when the source has no SRID set.
     jts.setSRID(srid != 0 ? srid : 4326);
     Geometry buffered =

@@ -19,7 +19,7 @@
 
 # ST_AsText
 
-Introduction: Return the Well-Known Text (WKT) representation of a geography.
+Introduction: Return the Well-Known Text (WKT) representation of a geography. The full sphere is written as `POLYGON ((0 -90, 0 -90))`.
 
 Format:
 
