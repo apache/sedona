@@ -37,8 +37,11 @@ Since: `v1.0.0` (`Geometry`), `v1.9.1` (`Geography`)
 
 For a `Geography` input, a single unique point produces a `Point`, while collinear points produce
 a `LineString`. Empty inputs preserve their input type. Polygon holes do not change the hull.
-If the spherical convex hull is the full sphere, the function throws an
-`UnsupportedOperationException` because the full sphere cannot be represented by OGC WKB.
+When no open hemisphere holds every input vertex, the hull is the full sphere. That includes
+points spread around one great circle, such as three points 120 degrees apart on the equator. The
+full sphere is stored as S2's loop with one vertex at the south pole: its WKB is a polygon with one
+ring of two `(0, -90)` points, and `ST_AsText` writes it as `POLYGON ((0 -90, 0 -90))`.
+`ST_GeogFromWKT` reads that text back, and `ST_Area` returns the whole surface of the Earth.
 
 SQL Example
 
