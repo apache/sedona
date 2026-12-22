@@ -34,7 +34,7 @@ Return type: `Geometry` or `Geography`, matching the input type
 Since: `v1.5.0` (Geometry), `v1.9.1` (Geography)
 
 !!!warning
-    Sedona 2.0.0 and earlier accepted Geometry inputs with different SRIDs. They are now refused, also when one of them has no SRID (SRID 0). Give both inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+    Sedona 1.x accepted Geometry inputs with different SRIDs. They are now refused, also when one of them has no SRID (SRID 0). Give both inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
 
 !!!note
     This note applies only to Geometry inputs. If you encounter a `TopologyException` with the message "found non-noded intersection", try enabling the OverlayNG algorithm by adding the following JVM flag:
