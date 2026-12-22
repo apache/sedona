@@ -1397,6 +1397,7 @@ public class Functions {
   }
 
   public static Geometry closestPoint(Geometry left, Geometry right) {
+    GeomUtils.checkSameSRID(left, right);
     DistanceOp distanceOp = new DistanceOp(left, right);
     try {
       Coordinate[] closestPoints = distanceOp.nearestPoints();
@@ -1407,6 +1408,7 @@ public class Functions {
   }
 
   public static Geometry shortestLine(Geometry left, Geometry right) {
+    GeomUtils.checkSameSRID(left, right);
     if (left.isEmpty() || right.isEmpty()) {
       return null;
     }
@@ -1854,6 +1856,7 @@ public class Functions {
   }
 
   public static Double lineLocatePoint(Geometry geom, Geometry point) {
+    GeomUtils.checkSameSRID(geom, point);
     if (geom.isEmpty() || point.isEmpty()) return null;
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
@@ -2013,6 +2016,7 @@ public class Functions {
   }
 
   public static Geometry longestLine(Geometry geom1, Geometry geom2) {
+    GeomUtils.checkSameSRID(geom1, geom2);
     if (geom1.isEmpty() || geom2.isEmpty()) {
       return null;
     }

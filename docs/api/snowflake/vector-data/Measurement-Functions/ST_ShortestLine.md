@@ -27,6 +27,9 @@ Format: `ST_ShortestLine(geom1: Geometry, geom2: Geometry)`
 
 Return type: `Geometry`
 
+!!!warning
+    The inputs must have the same SRID. Different SRIDs raise an error, also when one of them has no SRID (SRID 0). Sedona 2.0.0 and earlier accepted them. Give the inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+
 SQL Example:
 
 ![ST_ShortestLine Point to Point](../../../../image/ST_ShortestLine/ST_ShortestLine_point_point.svg "ST_ShortestLine Point to Point")

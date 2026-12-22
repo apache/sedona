@@ -534,7 +534,7 @@ def _right_with_left_srid() -> PySparkColumn:
     """The right geometry of a row-wise operation, given the left one's SRID.
 
     GeoPandas evaluates the coordinates as they are, whatever the two CRSs, and
-    Sedona's overlay functions take no mixed SRIDs.
+    the Sedona functions this is used with take no mixed SRIDs.
     """
     return stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
 
@@ -3477,9 +3477,9 @@ class GeoSeries(GeoFrame, pspd.Series):
         align = False if extended else align
 
         if normalized:
-            spark_expr = stf.ST_LineLocatePoint(F.col("L"), F.col("R"))
+            spark_expr = stf.ST_LineLocatePoint(F.col("L"), _right_with_left_srid())
         else:
-            locate = stf.ST_LineLocatePoint(F.col("L"), F.col("R"))
+            locate = stf.ST_LineLocatePoint(F.col("L"), _right_with_left_srid())
             length = stf.ST_Length(F.col("L"))
             spark_expr = F.when(locate.isNull(), F.lit(None)).otherwise(
                 F.when(length == 0, F.lit(0.0)).otherwise(locate * length)
@@ -3515,7 +3515,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_ShortestLine(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_ShortestLine(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
