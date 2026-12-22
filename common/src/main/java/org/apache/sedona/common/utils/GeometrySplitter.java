@@ -297,7 +297,12 @@ public final class GeometrySplitter {
       Coordinate pointCoord = coordIterator.next();
       Coordinate lastCoord = lineBuilder.getLastCoordinate();
 
-      if (coordIsOnLineSegment(pointCoord, lastCoord, endCoord)) {
+      // Match vertices before checking the slope and keep the line's Z and M.
+      if (pointCoord.equals2D(lastCoord)) {
+        splitOnCoord(lineBuilder, lastCoord);
+      } else if (pointCoord.equals2D(endCoord)) {
+        splitOnCoord(lineBuilder, endCoord);
+      } else if (coordIsOnLineSegment(pointCoord, lastCoord, endCoord)) {
         splitOnCoord(lineBuilder, pointCoord);
       }
     }
