@@ -20,6 +20,8 @@ package org.apache.sedona.common.raster;
 
 import static org.junit.Assert.*;
 
+import com.google.gson.Gson;
+import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.geotools.api.referencing.FactoryException;
@@ -678,5 +680,118 @@ public class CrsRoundTripComplianceTest extends RasterTestBase {
     }
     assertNotNull("WKT1 should contain AUTHORITY[\"EPSG\",\"xxxx\"]", lastCode);
     return lastCode;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Local CRS tests
+  // ---------------------------------------------------------------------------
+
+  private static final String SITE_GRID =
+      "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], "
+          + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+
+  @Test
+  public void testLocalCrsIsAnEngineeringCrs() throws FactoryException {
+    GridCoverage2D raster = rasterIn(SITE_GRID);
+    Map<?, ?> json = new Gson().fromJson(RasterAccessors.crs(raster), Map.class);
+    assertEquals("EngineeringCRS", json.get("type"));
+    assertEquals("site grid", json.get("name"));
+    assertEquals("site datum", ((Map<?, ?>) json.get("datum")).get("name"));
+    assertEquals("Cartesian", ((Map<?, ?>) json.get("coordinate_system")).get("subtype"));
+    assertEquals(
+        "ENGCRS[\"site grid\",EDATUM[\"site datum\"],CS[Cartesian,2],"
+            + "AXIS[\"x\",east,ORDER[1],LENGTHUNIT[\"metre\",1.0]],"
+            + "AXIS[\"y\",north,ORDER[2],LENGTHUNIT[\"metre\",1.0]]]",
+        RasterAccessors.crs(raster, "wkt2"));
+  }
+
+  @Test
+  public void testLocalCrsHasNoProjString() throws FactoryException {
+    GridCoverage2D raster = rasterIn(SITE_GRID);
+    for (String format : new String[] {"proj", "proj4"}) {
+      IllegalArgumentException e =
+          assertThrows(IllegalArgumentException.class, () -> RasterAccessors.crs(raster, format));
+      assertTrue(e.getMessage(), e.getMessage().contains("local CRS"));
+    }
+    IllegalArgumentException e =
+        assertThrows(IllegalArgumentException.class, () -> RasterAccessors.crs(raster, "foo"));
+    assertTrue(e.getMessage(), e.getMessage().contains("Unsupported CRS format"));
+  }
+
+  @Test
+  public void testLocalCrsRoundTrip() throws FactoryException {
+    String[] definitions = {
+      SITE_GRID,
+      "LOCAL_CS[\"in feet\", LOCAL_DATUM[\"d\", 0], UNIT[\"foot\", 0.3048], "
+          + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]",
+      "LOCAL_CS[\"in US feet\", LOCAL_DATUM[\"d\", 0], UNIT[\"US survey foot\", 0.3048006096012192], "
+          + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]",
+      "LOCAL_CS[\"in rods\", LOCAL_DATUM[\"d\", 0], UNIT[\"rod\", 5.0292], "
+          + "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]",
+      "LOCAL_CS[\"A & B, [c]\", LOCAL_DATUM[\"d\", 0], UNIT[\"metre\", 1], "
+          + "AXIS[\"column\", COLUMN_POSITIVE], AXIS[\"row\", ROW_NEGATIVE]]",
+      "LOCAL_CS[\"turned\", LOCAL_DATUM[\"d\", 0], UNIT[\"metre\", 1], "
+          + "AXIS[\"a\", NORTH_EAST], AXIS[\"b\", OTHER]]",
+      "LOCAL_CS[\"with codes\", LOCAL_DATUM[\"d\", 0, AUTHORITY[\"EPSG\", \"9315\"]], "
+          + "UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH], "
+          + "AUTHORITY[\"EPSG\", \"5800\"]]"
+    };
+    for (String definition : definitions) {
+      GridCoverage2D raster = rasterIn(definition);
+      String wkt1 = RasterAccessors.crs(raster, "wkt1");
+      for (String format : new String[] {"projjson", "wkt2", "wkt1"}) {
+        GridCoverage2D copy = RasterEditors.setCrs(raster, RasterAccessors.crs(raster, format));
+        assertEquals(format, wkt1, RasterAccessors.crs(copy, "wkt1"));
+        assertTrue(format, RasterPredicates.rsIntersects(raster, copy));
+      }
+    }
+  }
+
+  @Test
+  public void testReadEngineeringCrsOfOtherWriters() throws FactoryException {
+    String expected = RasterAccessors.crs(rasterIn(SITE_GRID), "wkt1");
+    String[] definitions = {
+      // One unit after the axes, and the long keywords
+      "EngineeringCRS[\"site grid\", EngineeringDatum[\"site datum\"], CS[Cartesian, 2], "
+          + "AXIS[\"x\", east], AXIS[\"y\", north], LENGTHUNIT[\"metre\", 1]]",
+      // The unit by its name only
+      "{\"type\": \"EngineeringCRS\", \"name\": \"site grid\", "
+          + "\"datum\": {\"type\": \"EngineeringDatum\", \"name\": \"site datum\"}, "
+          + "\"coordinate_system\": {\"subtype\": \"Cartesian\", \"axis\": ["
+          + "{\"name\": \"x\", \"abbreviation\": \"x\", \"direction\": \"east\", \"unit\": \"metre\"}, "
+          + "{\"name\": \"y\", \"abbreviation\": \"y\", \"direction\": \"north\", \"unit\": \"metre\"}]}}"
+    };
+    for (String definition : definitions) {
+      assertEquals(expected, RasterAccessors.crs(rasterIn(definition), "wkt1"));
+    }
+    // A code is a number in most writers
+    String withCode =
+        "ENGCRS[\"site grid\",EDATUM[\"site datum\"],CS[Cartesian,2],AXIS[\"x\",east],"
+            + "AXIS[\"y\",north],LENGTHUNIT[\"metre\",1],ID[\"EPSG\",5800]]";
+    assertTrue(
+        RasterAccessors.crs(rasterIn(withCode), "wkt1").contains("AUTHORITY[\"EPSG\",\"5800\"]"));
+  }
+
+  @Test
+  public void testEngineeringCrsThatALocalCsCannotHold() {
+    String[] definitions = {
+      // Two units
+      "ENGCRS[\"g\",EDATUM[\"d\"],CS[Cartesian,2],AXIS[\"x\",east,LENGTHUNIT[\"metre\",1]],"
+          + "AXIS[\"y\",north,LENGTHUNIT[\"foot\",0.3048]]]",
+      // An angle
+      "ENGCRS[\"g\",EDATUM[\"d\"],CS[polar,2],AXIS[\"r\",east,LENGTHUNIT[\"metre\",1]],"
+          + "AXIS[\"t\",north,ANGLEUNIT[\"degree\",0.0174532925199433]]]",
+      // No axes
+      "ENGCRS[\"g\",EDATUM[\"d\"]]",
+      "{\"type\": \"EngineeringCRS\", \"name\": \"local grid\"}"
+    };
+    for (String definition : definitions) {
+      assertThrows(definition, IllegalArgumentException.class, () -> rasterIn(definition));
+    }
+  }
+
+  private static GridCoverage2D rasterIn(String crs) throws FactoryException {
+    return RasterEditors.setCrs(
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 10, 1, -1, 0, 0, 0), crs);
   }
 }
