@@ -3282,6 +3282,31 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void removeRepeatedPointsKeepsZMOfLastPoint() throws ParseException {
+    String[][] cases = {
+      {"LINESTRING ZM (0 0 0 0, 10 0 5 60, 10 0 8 90)", "LINESTRING ZM(0 0 0 0, 10 0 8 90)"},
+      {"LINESTRING Z (0 0 0, 10 0 5, 10 0 8)", "LINESTRING Z(0 0 0, 10 0 8)"},
+      {"LINESTRING M (0 0 0, 10 0 60, 10 0 90)", "LINESTRING M(0 0 0, 10 0 90)"},
+      // More than two repeated points at the end
+      {"LINESTRING Z (0 0 0, 10 0 5, 10 0 6, 10 0 8)", "LINESTRING Z(0 0 0, 10 0 8)"},
+      // All points are the same
+      {"LINESTRING Z (1 1 1, 1 1 2, 1 1 3)", "LINESTRING Z(1 1 1, 1 1 3)"},
+      // Repeated points before the end keep the values of the first one
+      {"LINESTRING Z (0 0 0, 5 5 1, 5 5 2, 10 0 8)", "LINESTRING Z(0 0 0, 5 5 1, 10 0 8)"},
+      {
+        "MULTILINESTRING Z ((0 0 0, 10 0 5, 10 0 8), (1 1 1, 2 2 2, 2 2 3))",
+        "MULTILINESTRING Z((0 0 0, 10 0 8), (1 1 1, 2 2 3))"
+      },
+    };
+    for (String[] testCase : cases) {
+      for (double tolerance : new double[] {0, 0.001}) {
+        Geometry geom = Constructors.geomFromWKT(testCase[0], 0);
+        assertEquals(testCase[1], Functions.asWKT(Functions.removeRepeatedPoints(geom, tolerance)));
+      }
+    }
+  }
+
+  @Test
   public void removeRepeatedPointsPolygon() throws ParseException {
     Geometry geom =
         Constructors.geomFromWKT(
