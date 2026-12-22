@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6355,14 +6354,16 @@
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><span class="n">sourceCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:4326"</span> <span class="o">//</span> <span class="n">WGS84</span><span class="err">，</span><span class="n">最常见的基于度的</span> <span class="n">CRS</span>
-<span class="n">targetCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:3857"</span> <span class="o">//</span> <span class="n">最常见的基于米的</span> <span class="n">CRS</span>
-<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="n">sourceCrsCode</span><span class="p">,</span> <span class="n">targetCrsCode</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">sourceCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:4326"</span>  <span class="c1"># WGS84，最常见的基于度的 CRS</span>
+<span class="n">targetCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:3857"</span>  <span class="c1"># 最常见的基于米的 CRS</span>
+<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="n">sourceCrsCode</span><span class="p">,</span> <span class="n">targetCrsCode</span><span class="p">)</span>
 </code></pre></div>
 </div>
 </div>
 </div>
-<p><code>CRSTransform(sourceCrsCode, targetCrsCode, false)</code> 的第三个参数为 <code>false</code> 表示不容忍 Datum shift；如果希望宽松处理，请改为 <code>true</code>。</p>
+<p>默认情况下，<code>SpatialRDD.CRSTransform</code> 和 <code>ST_Transform</code> 一样使用内置的 proj4sedona。范围查询和 K 近邻查询会使用相同的转换处理查询几何对象。</p>
+<p>离线使用时，请选择 EPSG:4326 或 EPSG:3857 等内置坐标参考系，或直接传入 WKT 或 PROJ 定义。解析其他 EPSG 代码时，驱动程序和执行器可能需要访问网络。</p>
+<p>如需使用旧版 GeoTools 转换方式，请安装 GeoTools wrapper，并在调用 <code>CRSTransform</code> 前设置 <code>spark.sedona.crs.geotools=all</code>。Java 和 Scala 的可选参数 <code>lenient</code> 仅对 GeoTools 生效。设为 <code>true</code> 时，GeoTools 允许缺少基准面转换参数。</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>CRS 转换应在创建每个 SpatialRDD 之后立即进行，否则会导致查询结果错误。例如：</p>
@@ -6381,7 +6382,7 @@
 </div>
 <div class="tabbed-block">
 <div class="highlight"><pre><span></span><code><span class="n">objectRDD</span> <span class="o">=</span> <span class="n">WktReader</span><span class="o">.</span><span class="n">readToGeometryRDD</span><span class="p">(</span><span class="n">sedona</span><span class="o">.</span><span class="n">sparkContext</span><span class="p">,</span> <span class="n">inputLocation</span><span class="p">,</span> <span class="n">wktColumn</span><span class="p">,</span> <span class="n">allowTopologyInvalidGeometries</span><span class="p">,</span> <span class="n">skipSyntaxInvalidGeometries</span><span class="p">)</span>
-<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="s2">"epsg:4326"</span><span class="p">,</span> <span class="s2">"epsg:3857"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="s2">"epsg:4326"</span><span class="p">,</span> <span class="s2">"epsg:3857"</span><span class="p">)</span>
 </code></pre></div>
 </div>
 </div>
@@ -7080,7 +7081,7 @@ Polygon,LineString
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年5月8日 18:06:32 UTC">2026年5月8日 18:06:32</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年12月22日 08:33:19 UTC">2026年12月22日 08:33:19</span>
   </span>
 
     

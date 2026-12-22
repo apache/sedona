@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5693,7 +5692,7 @@
 <h1 id="st_buffer">ST_Buffer<a class="headerlink" href="#st_buffer" title="Permanent link">&para;</a></h1>
 <p>Introduction: Returns a geometry/geography that represents all points whose distance from this Geometry/geography is less than or equal to distance. The function supports both Planar/Euclidean and Spheroidal/Geodesic buffering (Since v1.6.0). Spheroidal buffer also supports geometries crossing the International Date Line (IDL).</p>
 <p>Mode of buffer calculation (Since: <code>v1.6.0</code>):</p>
-<p>The optional third parameter, <code>useSpheroid</code>, controls the mode of buffer calculation.</p>
+<p>For geometry inputs, the optional third parameter, <code>useSpheroid</code>, controls the mode of buffer calculation. Geography inputs always use spheroidal buffering.</p>
 <ul>
 <li>Planar Buffering (default): When <code>useSpheroid</code> is false, <code>ST_Buffer</code> performs standard planar buffering based on the provided parameters.</li>
 <li>Spheroidal Buffering:<ul>
@@ -5705,6 +5704,7 @@
 </ul>
 </li>
 </ul>
+<p>Spheroidal buffering uses proj4sedona and works offline for WGS 84 inputs. Other input SRIDs may require a network lookup if their definitions are unavailable locally. Results near the poles may differ from earlier releases that used GeoTools.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
 <p>As of now, spheroidal buffering only supports lon/lat coordinate systems and will throw an <code>IllegalArgumentException</code> for input geometries in meter based coordinate systems.</p>
@@ -5774,7 +5774,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="March 5, 2026 07:52:46 UTC">March 5, 2026 07:52:46</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 22, 2026 08:33:19 UTC">December 22, 2026 08:33:19</span>
   </span>
 
     

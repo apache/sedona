@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6355,14 +6354,16 @@
 </code></pre></div>
 </div>
 <div class="tabbed-block">
-<div class="highlight"><pre><span></span><code><span class="n">sourceCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:4326"</span> <span class="o">//</span> <span class="n">WGS84</span><span class="p">,</span> <span class="n">the</span> <span class="n">most</span> <span class="n">common</span> <span class="n">degree</span><span class="o">-</span><span class="n">based</span> <span class="n">CRS</span>
-<span class="n">targetCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:3857"</span> <span class="o">//</span> <span class="n">The</span> <span class="n">most</span> <span class="n">common</span> <span class="n">meter</span><span class="o">-</span><span class="n">based</span> <span class="n">CRS</span>
-<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="n">sourceCrsCode</span><span class="p">,</span> <span class="n">targetCrsCode</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+<div class="highlight"><pre><span></span><code><span class="n">sourceCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:4326"</span>  <span class="c1"># WGS84, the most common degree-based CRS</span>
+<span class="n">targetCrsCode</span> <span class="o">=</span> <span class="s2">"epsg:3857"</span>  <span class="c1"># The most common meter-based CRS</span>
+<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="n">sourceCrsCode</span><span class="p">,</span> <span class="n">targetCrsCode</span><span class="p">)</span>
 </code></pre></div>
 </div>
 </div>
 </div>
-<p><code>false</code> in CRSTransform(sourceCrsCode, targetCrsCode, false) means that it will not tolerate Datum shift. If you want it to be lenient, use <code>true</code> instead.</p>
+<p>By default, <code>SpatialRDD.CRSTransform</code> uses the built-in proj4sedona library, just like <code>ST_Transform</code>. Range and KNN queries apply the same transformation to the query geometry.</p>
+<p>For offline use, choose a bundled CRS such as EPSG:4326 or EPSG:3857, or pass a WKT or PROJ definition. Resolving other EPSG codes may require network access on the driver and executors.</p>
+<p>To use the legacy GeoTools backend, install the GeoTools wrapper and set <code>spark.sedona.crs.geotools=all</code> before calling <code>CRSTransform</code>. The optional <code>lenient</code> argument in Java and Scala only affects GeoTools. Set it to <code>true</code> to allow missing datum shift parameters.</p>
 <div class="admonition warning">
 <p class="admonition-title">Warning</p>
 <p>CRS transformation should be done right after creating each SpatialRDD, otherwise it will lead to wrong query results. For instance, use something like this:</p>
@@ -6381,7 +6382,7 @@
 </div>
 <div class="tabbed-block">
 <div class="highlight"><pre><span></span><code><span class="n">objectRDD</span> <span class="o">=</span> <span class="n">WktReader</span><span class="o">.</span><span class="n">readToGeometryRDD</span><span class="p">(</span><span class="n">sedona</span><span class="o">.</span><span class="n">sparkContext</span><span class="p">,</span> <span class="n">inputLocation</span><span class="p">,</span> <span class="n">wktColumn</span><span class="p">,</span> <span class="n">allowTopologyInvalidGeometries</span><span class="p">,</span> <span class="n">skipSyntaxInvalidGeometries</span><span class="p">)</span>
-<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="s2">"epsg:4326"</span><span class="p">,</span> <span class="s2">"epsg:3857"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span>
+<span class="n">objectRDD</span><span class="o">.</span><span class="n">CRSTransform</span><span class="p">(</span><span class="s2">"epsg:4326"</span><span class="p">,</span> <span class="s2">"epsg:3857"</span><span class="p">)</span>
 </code></pre></div>
 </div>
 </div>
@@ -7085,7 +7086,7 @@ Find the superheroes within 10 miles of each city</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 31, 2025 18:13:18 UTC">July 31, 2025 18:13:18</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 22, 2026 08:33:19 UTC">December 22, 2026 08:33:19</span>
   </span>
 
     
