@@ -7300,6 +7300,33 @@ public class FunctionsTest extends TestBase {
         "LINESTRING M(0 0 0, 2 0 102, 4 0 104)", writer.write(Functions.segmentize(stop, 2)));
   }
 
+  @Test
+  public void segmentizeKeepsALineOfOneRepeatedPoint() throws ParseException {
+    WKTWriter writer = new WKTWriter(4);
+    // such a line came back empty, and was left out of a multi line string or a collection
+    String[][] cases = {
+      {"LINESTRING (0 0, 0 0)", "LINESTRING (0 0, 0 0)"},
+      {"LINESTRING (0 0, 0 0, 0 0)", "LINESTRING (0 0, 0 0, 0 0)"},
+      {"LINESTRING M (0 0 1, 0 0 2)", "LINESTRING M(0 0 1, 0 0 2)"},
+      {"MULTILINESTRING ((0 0, 0 0), (1 1, 5 1))", "MULTILINESTRING ((0 0, 0 0), (1 1, 3 1, 5 1))"},
+      {
+        "GEOMETRYCOLLECTION (LINESTRING (0 0, 0 0), POINT (1 1))",
+        "GEOMETRYCOLLECTION (LINESTRING (0 0, 0 0), POINT (1 1))"
+      },
+      // with the member kept, the vertex added to the other line gets its measure
+      {
+        "MULTILINESTRING M ((0 0 1, 0 0 2), (1 1 0, 5 1 8))",
+        "MULTILINESTRING M((0 0 1, 0 0 2), (1 1 0, 3 1 4, 5 1 8))"
+      },
+    };
+    for (String[] c : cases) {
+      Geometry input = Constructors.geomFromWKT(c[0], 4326);
+      Geometry actual = Functions.segmentize(input, 2);
+      assertEquals(c[0], c[1], writer.write(actual));
+      assertEquals(c[0], 4326, actual.getSRID());
+    }
+  }
+
   /**
    * Computes the intersection over union (IoU) between two geometries. 1.0 indicates a perfect
    * match, while 0.0 indicates no overlap.

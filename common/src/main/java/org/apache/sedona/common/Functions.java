@@ -46,7 +46,6 @@ import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.construct.LargestEmptyCircle;
 import org.locationtech.jts.algorithm.construct.MaximumInscribedCircle;
 import org.locationtech.jts.algorithm.hull.ConcaveHull;
-import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
@@ -2568,7 +2567,7 @@ public class Functions {
     if (maxSegmentLength <= 0) {
       throw new IllegalArgumentException("maxSegmentLength must be greater than 0");
     }
-    Geometry densified = Densifier.densify(geometry, maxSegmentLength);
+    Geometry densified = GeomUtils.densify(geometry, maxSegmentLength);
     GeomUtils.interpolateAddedMeasures(geometry, densified);
     return densified;
   }
