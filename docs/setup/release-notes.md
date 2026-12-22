@@ -65,6 +65,7 @@ This is a major release. It adds Spark 4.2 with Spark's native spatial types, Ge
 * @kevinWangSheng made their first contribution in https://github.com/apache/sedona/pull/3631
 * @quatrecentdouze made their first contribution in https://github.com/apache/sedona/pull/3652
 * @Ayush21-AI made their first contribution in https://github.com/apache/sedona/pull/3654
+* @seunggabi made their first contribution in https://github.com/apache/sedona/pull/3710
 
 ### Highlights
 
@@ -126,6 +127,15 @@ This is a major release. It adds Spark 4.2 with Spark's native spatial types, Ge
   and Python forms, raise an error when the argument is passed. Pass a geography column to measure
   on the sphere. Called without a column name, the Scala and Python functions now consider
   geography columns as well.
+* **`ST_Envelope_Agg` and `ST_Envelope_Aggr`** now store the SRID in the aggregate state. Spark
+  Structured Streaming and Flink jobs using either name must rebuild state saved in the old
+  format. See [Other behaviour changes](migration-2.0.md#other-behaviour-changes).
+* **Mixed SRIDs** now raise an error in `ST_Intersection`, `ST_Union`, `ST_Difference`,
+  `ST_SymDifference`, `ST_Split` and `ST_Snap`. SRID 0 matches only SRID 0.
+  See [GH-3702](https://github.com/apache/sedona/issues/3702) and [GH-3711](https://github.com/apache/sedona/issues/3711).
+* **Spark RDD coordinate transformations** now use proj4sedona by default, as `ST_Transform`
+  does. To use GeoTools for both, install the wrapper and set `spark.sedona.crs.geotools=all`.
+  Spheroidal `ST_Buffer` always uses proj4sedona and can give different results near the poles.
 * **WKB output**: `ST_AsBinary`, `ST_AsEWKB`, and `ST_AsHEXEWKB` now retain M for measured
   geometries in Spark, Flink, and Snowflake, including geometries read from WKT. Earlier
   versions dropped M, so these inputs now produce XYM or XYZM instead of XY or XYZ.
@@ -283,9 +293,21 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/3588'>GH-3588</a>] - Write WKT and EWKT coordinates with every digit needed to read them back
 * [<a href='https://github.com/apache/sedona/issues/3472'>GH-3472</a>] - Fix NaN from `ST_Transform` for NAD27 EPSG codes
 * [<a href='https://github.com/apache/sedona/issues/3276'>GH-3276</a>] - Stop the straight skeleton from flooding stderr on rasterized outlines
+* [<a href='https://github.com/apache/sedona/issues/3682'>GH-3682</a>] - Prevent `ST_GeneratePoints` from hanging on polygons without an interior. It returns `NULL` for an empty polygon and raises an error when asked to generate points in a nonempty polygon with zero area
+* [<a href='https://github.com/apache/sedona/issues/3684'>GH-3684</a>], [<a href='https://github.com/apache/sedona/issues/3686'>GH-3686</a>] - Return `NULL` from `ST_3DDistance`, `ST_AsGML` and `ST_AsKML` for empty geometries
+* [<a href='https://github.com/apache/sedona/issues/3688'>GH-3688</a>] - Return an empty measured line from `ST_AddMeasure` for an empty line
+* [<a href='https://github.com/apache/sedona/issues/3692'>GH-3692</a>], [<a href='https://github.com/apache/sedona/issues/3696'>GH-3696</a>] - Preserve the input SRID in `ST_LabelPoint` and `ST_Envelope_Agg`. The aggregate returns SRID 0 for mixed SRIDs
+* [<a href='https://github.com/apache/sedona/issues/3698'>GH-3698</a>], [<a href='https://github.com/apache/sedona/issues/3725'>GH-3725</a>] - Read GML `MultiGeometry` elements in `ST_GeomFromGML` and preserve the SRID of geometries derived from `ST_GeomFromGML` and `ST_GeogToGeometry`
+* [<a href='https://github.com/apache/sedona/issues/3706'>GH-3706</a>], [<a href='https://github.com/apache/sedona/issues/3708'>GH-3708</a>] - Split lines at existing vertices in `ST_Split` and ignore points outside horizontal segments
+* [<a href='https://github.com/apache/sedona/issues/3718'>GH-3718</a>], [<a href='https://github.com/apache/sedona/issues/3721'>GH-3721</a>] - Handle line collections containing `MultiLineString` values and polygonal `GeometryCollection` blades in `ST_Split`
+* [<a href='https://github.com/apache/sedona/issues/3713'>GH-3713</a>], [<a href='https://github.com/apache/sedona/issues/3716'>GH-3716</a>] - Keep the M range in `ST_BoundingDiagonal` and interpolate M for vertices added by `ST_Segmentize`
+* [<a href='https://github.com/apache/sedona/issues/3727'>GH-3727</a>] - Measure the extent across the date line in `ST_BestSRID` even when a geometry is split at the date line
+* [<a href='https://github.com/apache/sedona/issues/3729'>GH-3729</a>], [<a href='https://github.com/apache/sedona/issues/3735'>GH-3735</a>] - Reject nonempty inputs without an M dimension in `ST_LocateAlong` while accepting measured coordinates with `NaN` values
 
 #### Spatial Joins
 
+* [<a href='https://github.com/apache/sedona/pull/3701'>PR-3701</a>], [<a href='https://github.com/apache/sedona/pull/3719'>PR-3719</a>] - Fix Spark vector joins that failed without the GeoTools wrapper, including geography joins with `ST_Buffer`
+* [<a href='https://github.com/apache/sedona/pull/3700'>PR-3700</a>] - Serialize spatial indexes when Spark loads JTS in a separate class loader
 * [<a href='https://github.com/apache/sedona/issues/3398'>GH-3398</a>] - Keep extra predicates on broadcast and nested KNN joins
 * [<a href='https://github.com/apache/sedona/issues/3449'>GH-3449</a>] - Give an empty query geometry no neighbors in planar KNN joins
 * [<a href='https://github.com/apache/sedona/issues/3534'>GH-3534</a>] - Fix KNN input binding for computed geometry operands
@@ -316,6 +338,8 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/3433'>GH-3433</a>] - Write GeoTIFF and COG outputs in little endian byte order
 * [<a href='https://github.com/apache/sedona/issues/3320'>GH-3320</a>] - Raise an error on unknown resample algorithm names
 * [<a href='https://github.com/apache/sedona/issues/3443'>GH-3443</a>] - Merge the JAI-EXT registry files when shading GeoTools
+* [<a href='https://github.com/apache/sedona/issues/3675'>GH-3675</a>] - Reject a reference raster in another CRS in `RS_Resample` even when both SRIDs are 0
+* [<a href='https://github.com/apache/sedona/issues/3694'>GH-3694</a>] - Preserve the raster's SRID on the point returned by `RS_RasterToWorldCoord`
 
 #### Data Sources
 
@@ -329,6 +353,8 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/3290'>GH-3290</a>] - Push down bbox and datetime for uncapped STAC client searches
 * [<a href='https://github.com/apache/sedona/issues/3612'>GH-3612</a>] - Read the X and Y bounds of a STAC collection extent that has an elevation
 * [<a href='https://github.com/apache/sedona/issues/3554'>GH-3554</a>] - Use signature matching to select `checkAndGlobPathIfNecessary`
+* [<a href='https://github.com/apache/sedona/issues/3690'>GH-3690</a>] - Fix serialization failures when filtering Parquet geography columns in Spark
+* [<a href='https://github.com/apache/sedona/pull/3719'>PR-3719</a>] - Read the SRID from a shapefile's `.prj` file without GeoTools when proj4sedona recognizes the EPSG code
 
 #### Python
 
@@ -358,10 +384,13 @@ the details and examples of these changes.
 
 * [<a href='https://github.com/apache/sedona/issues/3669'>GH-3669</a>] - Stop Flink functions from changing the column they read
 * [<a href='https://github.com/apache/sedona/issues/3453'>GH-3453</a>] - Return `NULL` from Snowflake `ST_Distance` and `ST_HausdorffDistance` for empty geometries
+* [<a href='https://github.com/apache/sedona/issues/3704'>GH-3704</a>] - Preserve the input SRID in Snowflake `ST_DumpPoints` and `ST_MinimumBoundingRadius`
 
 ### Improvements
 
 * [<a href='https://github.com/apache/sedona/issues/3609'>GH-3609</a>] - Upgrade GeoTools to 33.7 and geotools-wrapper to 2.0.0-33.7
+* [<a href='https://github.com/apache/sedona/pull/3719'>PR-3719</a>] - Upgrade proj4sedona to 0.1.10. Spark RDD range and KNN queries and geometry subdivision work without GeoTools
+* [<a href='https://github.com/apache/sedona/issues/3680'>GH-3680</a>] - Document `ST_GeogFromText` and `ST_GeogCollFromText` for Spark
 * [<a href='https://github.com/apache/sedona/issues/3539'>GH-3539</a>] - Bump Guava from 33.4.7-jre to 33.7.2-jre
 * [<a href='https://github.com/apache/sedona/issues/3298'>GH-3298</a>] - Bump GraphFrames from 0.11.0 to 0.12.2
 * [<a href='https://github.com/apache/sedona/issues/3545'>GH-3545</a>] - Store ISO WKB in GeoParquet files
