@@ -31,6 +31,7 @@ import org.locationtech.jts.io.Ordinate;
 import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKBReader;
 import org.locationtech.jts.io.WKBWriter;
+import org.xml.sax.SAXException;
 
 public class ConstructorsTest {
 
@@ -444,5 +445,79 @@ public class ConstructorsTest {
     assertEquals(4326, geom.getFactory().getSRID());
     assertEquals(4326, Functions.getCentroid(geom).getSRID());
     assertEquals(4326, Functions.envelope(geom).getSRID());
+  }
+
+  @Test
+  public void geomFromGMLReadsGeometryCollection() throws Exception {
+    String gml =
+        "<gml:MultiGeometry srsName=\"EPSG:4326\" xmlns:gml=\"http://www.opengis.net/gml\">"
+            + "<gml:geometryMember><gml:Point><gml:coordinates>1,2</gml:coordinates></gml:Point>"
+            + "</gml:geometryMember><gml:geometryMember><gml:LineString>"
+            + "<gml:coordinates>0,0 1,1</gml:coordinates></gml:LineString></gml:geometryMember>"
+            + "</gml:MultiGeometry>";
+    Geometry geom = Constructors.geomFromGML(gml);
+    assertEquals("GEOMETRYCOLLECTION (POINT (1 2), LINESTRING (0 0, 1 1))", Functions.asWKT(geom));
+    assertEquals(4326, geom.getSRID());
+    assertEquals(4326, geom.getGeometryN(0).getSRID());
+
+    // what ST_AsGML writes for a collection reads back
+    Geometry nested =
+        Constructors.geomFromWKT(
+            "GEOMETRYCOLLECTION (GEOMETRYCOLLECTION (POINT (1 2)), POLYGON ((0 0, 0 1, 1 1, 1 0, 0 0)))",
+            0);
+    Geometry readBack = Constructors.geomFromGML(Functions.asGML(nested));
+    assertEquals(Functions.asWKT(nested), Functions.asWKT(readBack));
+  }
+
+  @Test
+  public void geomFromGMLTakesOneSRID() throws Exception {
+    String in3857 =
+        "<gml:Point srsName=\"EPSG:3857\"><gml:coordinates>500000,200000</gml:coordinates></gml:Point>";
+    String in4326 =
+        "<gml:Point srsName=\"EPSG:4326\"><gml:coordinates>1,2</gml:coordinates></gml:Point>";
+
+    // only the members name an SRID, and they agree
+    Geometry geom =
+        Constructors.geomFromGML(
+            "<gml:MultiGeometry><gml:geometryMember>"
+                + in3857
+                + "</gml:geometryMember>"
+                + "<gml:geometryMember>"
+                + in3857
+                + "</gml:geometryMember></gml:MultiGeometry>");
+    assertEquals(3857, geom.getSRID());
+    assertEquals(3857, geom.getGeometryN(1).getSRID());
+    geom =
+        Constructors.geomFromGML(
+            "<gml:MultiPoint><gml:pointMember>" + in3857 + "</gml:pointMember></gml:MultiPoint>");
+    assertEquals(3857, geom.getSRID());
+
+    // a member names another SRID than the collection, or than another member
+    String[] mixed = {
+      "<gml:MultiGeometry srsName=\"EPSG:4326\"><gml:geometryMember>"
+          + in3857
+          + "</gml:geometryMember></gml:MultiGeometry>",
+      "<gml:MultiGeometry><gml:geometryMember>"
+          + in4326
+          + "</gml:geometryMember>"
+          + "<gml:geometryMember>"
+          + in3857
+          + "</gml:geometryMember></gml:MultiGeometry>",
+      "<gml:MultiPoint srsName=\"EPSG:4326\"><gml:pointMember>"
+          + in3857
+          + "</gml:pointMember></gml:MultiPoint>"
+    };
+    for (String gml : mixed) {
+      SAXException e = assertThrows(SAXException.class, () -> Constructors.geomFromGML(gml));
+      assertEquals("GML geometry has mixed SRIDs: 4326 and 3857", e.getMessage());
+    }
+  }
+
+  @Test
+  public void geomFromGMLNamesUnsupportedElement() {
+    // GML 3
+    String gml = "<gml:Point><gml:pos>1 2</gml:pos></gml:Point>";
+    SAXException e = assertThrows(SAXException.class, () -> Constructors.geomFromGML(gml));
+    assertEquals("Unsupported GML element: gml:pos", e.getMessage());
   }
 }
