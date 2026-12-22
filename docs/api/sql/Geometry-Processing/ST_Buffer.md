@@ -35,8 +35,6 @@ For geometry inputs, the optional third parameter, `useSpheroid`, controls the m
 
 Spheroidal buffering uses proj4sedona and works offline for WGS 84 inputs. Other input SRIDs may require a network lookup if their definitions are unavailable locally. Results near the poles may differ from earlier releases that used GeoTools.
 
-For local WGS 84 buffers up to 10 km with round joins, the traditional transverse Mercator series transitions to the extended calculation near each UTM zone boundary. Vertices on or outside the boundary use the extended calculation. Larger buffers, buffers with other join styles and those near the poles or date line use the extended UTM calculation throughout.
-
 !!!note
     As of now, spheroidal buffering only supports lon/lat coordinate systems and will throw an `IllegalArgumentException` for input geometries in meter based coordinate systems.
 !!!note

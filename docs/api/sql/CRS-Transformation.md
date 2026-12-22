@@ -69,7 +69,7 @@ SELECT ST_Transform(
 ) AS transformed_polygon
 ```
 
-When transforming in either direction between WGS 84 (EPSG:4326) and a built-in UTM zone (EPSG:32601–32660 or EPSG:32701–32760), the default backend for `ST_Transform` and `SpatialRDD.CRSTransform` uses the traditional transverse Mercator series within 3° of the central meridian, from the equator to 84°N or 80°S in the zone’s hemisphere. This can change coordinates by a few hundredths of a millimetre compared with the extended calculation. To keep the result continuous, Sedona transitions linearly to the extended calculation over the last 0.01° inside the zone and uses it for all vertices at or beyond the boundary.
+For built-in WGS 84 UTM zones (EPSG:32601–32660 and EPSG:32701–32760), the default proj4sedona backend uses the extended transverse Mercator calculation for every vertex in both directions.
 
 You can browse available CRS codes at [spatialreference.org](https://spatialreference.org/projjson_index.json) or [EPSG.io](https://epsg.io/).
 

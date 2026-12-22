@@ -38,6 +38,7 @@ import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.subDivide.GeometrySubDivider;
 import org.apache.sedona.common.utils.*;
 import org.datasyslab.jts.geom.util.GeometryCopier;
+import org.datasyslab.proj4sedona.defs.BuiltInCRSProvider;
 import org.locationtech.jts.algorithm.Angle;
 import org.locationtech.jts.algorithm.MinimumAreaRectangle;
 import org.locationtech.jts.algorithm.MinimumBoundingCircle;
@@ -331,24 +332,12 @@ public class Functions {
     if (useSpheroid) {
       // Spheroidal buffering logic
       try {
-        String bufferCRS = bufferProjection(geometry);
-        // Long offsets and sharp joins can amplify even very small projection errors.
-        // Keep full precision for the entire geometry in those cases and near the date line.
-        Envelope bounds = geometry.getEnvelopeInternal();
-        boolean fullPrecision =
-            Math.abs(radius) > 10000
-                || bufferParameters.getJoinStyle() != BufferParameters.JOIN_ROUND
-                || bounds.getMinX() < -179
-                || bounds.getMaxX() > 179
-                || bounds.getMinY() < -70
-                || bounds.getMaxY() > 70;
         return bufferSpheroid(
             geometry,
             radius,
             bufferParameters,
-            bufferCRS,
-            (g, source, target, inverse) ->
-                FunctionsProj4.transformForBuffer(g, source, target, inverse, fullPrecision));
+            bufferProjection(geometry),
+            FunctionsProj4::transformForBuffer);
       } catch (RuntimeException e) {
         throw new RuntimeException("Error processing spheroidal buffer", e);
       }
@@ -372,10 +361,7 @@ public class Functions {
         return "+proj=laea +lat_0=-90 +lon_0=0 +R=6371228 +units=m";
       default:
         // WGS 84 UTM uses EPSG:32601–32660 in the north and EPSG:32701–32760 in the south.
-        return "+proj=utm +zone="
-            + (srid % 100)
-            + (srid >= Spheroid.EPSG_SOUTH_UTM_START ? " +south" : "")
-            + " +datum=WGS84 +units=m";
+        return BuiltInCRSProvider.wgs84Utm(srid % 100, srid >= Spheroid.EPSG_SOUTH_UTM_START);
     }
   }
 

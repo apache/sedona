@@ -254,22 +254,18 @@ public class FunctionsProj4 {
       }
     }
     Geometry output = copyForProjection(geometry, targetSRID == null ? 0 : targetSRID);
-    projectInPlace(output, converter, false);
+    projectInPlace(output, converter);
     return output;
   }
 
   static Geometry transformForBuffer(
-      Geometry geometry,
-      String sourceCRS,
-      String targetCRS,
-      boolean inverse,
-      boolean fullPrecision) {
+      Geometry geometry, String sourceCRS, String targetCRS, boolean inverse) {
     // BufferOp inherits its input factory and produces a new geometry. Give the working
     // copy the final SRID up front so the inverse projection can reuse the buffer.
     if (!inverse) {
       geometry = copyForProjection(geometry, geometry.getSRID() == 0 ? 4326 : geometry.getSRID());
     }
-    projectInPlace(geometry, Proj4.cachedConverter(sourceCRS, targetCRS), fullPrecision);
+    projectInPlace(geometry, Proj4.cachedConverter(sourceCRS, targetCRS));
     return geometry;
   }
 
@@ -281,9 +277,7 @@ public class FunctionsProj4 {
     return output;
   }
 
-  private static void projectInPlace(
-      Geometry geometry, Converter converter, boolean fullPrecision) {
-    InPlaceConverter projection = new InPlaceConverter(converter);
+  private static void projectInPlace(Geometry geometry, Converter converter) {
     geometry.apply(
         new CoordinateSequenceFilter() {
           private final Point point = new Point(0, 0);
@@ -294,9 +288,7 @@ public class FunctionsProj4 {
             point.x = sequence.getX(i);
             point.y = sequence.getY(i);
             point.z = Double.isNaN(z) ? 0 : z;
-            Point result =
-                fullPrecision ? converter.forward(point) : projection.forwardInPlace(point);
-            if (result == null) {
+            if (converter.forwardInPlace(point) == null) {
               throw new IllegalArgumentException(
                   "Cannot transform coordinate ("
                       + sequence.getX(i)
@@ -308,11 +300,11 @@ public class FunctionsProj4 {
                       + converter.getTo().getParams().srsCode
                       + ": the point may lie outside every loaded datum grid or outside the valid area of the projection");
             }
-            sequence.setOrdinate(i, CoordinateSequence.X, result.x);
-            sequence.setOrdinate(i, CoordinateSequence.Y, result.y);
+            sequence.setOrdinate(i, CoordinateSequence.X, point.x);
+            sequence.setOrdinate(i, CoordinateSequence.Y, point.y);
             // M is never projected. In XYM, ordinate 2 is the measure, not a height.
             if (!Double.isNaN(z)) {
-              sequence.setOrdinate(i, CoordinateSequence.Z, result.z);
+              sequence.setOrdinate(i, CoordinateSequence.Z, point.z);
             }
           }
 

@@ -155,9 +155,8 @@ public class FunctionsProj4Test extends TestBase {
           Coordinate input = vertices[i];
           double[] expected = reference.forward(new double[] {input.x, input.y});
           Coordinate actual = projected[i];
-          // Allow 20 micrometres in-zone and require exact agreement elsewhere.
-          double error = Math.hypot(actual.x - expected[0], actual.y - expected[1]);
-          assertEquals(target + " " + input, 0, error, i < 4 ? 0.00002 : 0);
+          assertEquals(target + " easting " + input, expected[0], actual.x, 0);
+          assertEquals(target + " northing " + input, expected[1], actual.y, 0);
           assertEquals(input.getZ(), actual.getZ(), 0);
           assertEquals(input.getM(), actual.getM(), 0);
         }
@@ -167,8 +166,7 @@ public class FunctionsProj4Test extends TestBase {
 
   @Test
   public void testUtmContinuousAtZoneEdge() {
-    // Crossing a zone limit by a single representable step must not introduce a jump
-    // between the traditional and extended approximations of the same projection.
+    // A single representable step across a zone boundary must preserve continuity.
     Coordinate[] vertices = {
       new Coordinate(Math.nextDown(-72.0), 40),
       new Coordinate(-72, 40),
@@ -205,7 +203,7 @@ public class FunctionsProj4Test extends TestBase {
           {center + 1, sign * 88},
           {center - 1, -sign * 40}
         };
-        // Prepare the input with the extended projection, independently of the forward shortcut.
+        // Prepare projected coordinates independently of Sedona's geometry transformation.
         Converter reference = Proj4.cachedConverter("EPSG:4326", "EPSG:" + srid);
         Coordinate[] input = new Coordinate[positions.length];
         for (int i = 0; i < input.length; i++) {
@@ -220,11 +218,9 @@ public class FunctionsProj4Test extends TestBase {
         assertEquals(input.length, output.length);
         for (int i = 0; i < input.length; i++) {
           double[] expected = reference.inverse(new double[] {input[i].x, input[i].y});
-          // Include the sign of longitude at the date line. Outside the zone the result
-          // must be exactly the same as the extended inverse.
-          double tolerance = i < 3 ? 2e-10 : 0;
-          assertEquals(srid + " longitude " + i, expected[0], output[i].x, tolerance);
-          assertEquals(srid + " latitude " + i, expected[1], output[i].y, tolerance);
+          // Include the sign of longitude at the date line.
+          assertEquals(srid + " longitude " + i, expected[0], output[i].x, 0);
+          assertEquals(srid + " latitude " + i, expected[1], output[i].y, 0);
           assertEquals(input[i].getZ(), output[i].getZ(), 0);
           assertEquals(input[i].getM(), output[i].getM(), 0);
         }

@@ -4828,11 +4828,10 @@ public class FunctionsTest extends TestBase {
 
   @Test
   public void testUtmBufferMatchesExtendedProjection() throws ParseException {
-    // Near the edge of zone 31, the traditional series is accurate for a local buffer
-    // but loses accuracy when a large buffer extends far beyond the zone.
+    // Check both local and large buffers near the edge of zone 31.
     String utm = "+proj=utm +zone=31 +datum=WGS84 +units=m";
     Geometry point = geomFromWKT("POINT (5.99 69)", 4326);
-    // Use the non-mutating converter as an independent extended-precision reference.
+    // Compare each vertex with the non-mutating converter at both radii.
     Converter reference = Proj4.cachedConverter("EPSG:4326", utm);
     double[] xy =
         reference.forward(new double[] {point.getCoordinate().x, point.getCoordinate().y});
@@ -4842,11 +4841,10 @@ public class FunctionsTest extends TestBase {
       Geometry actual = Functions.buffer(point, radius, true);
       Coordinate[] vertices = actual.getCoordinates();
       assertEquals(expected.length, vertices.length);
-      double tolerance = radius > 10000 ? 0 : 1e-9;
       for (int i = 0; i < vertices.length; i++) {
         double[] lonLat = reference.inverse(new double[] {expected[i].x, expected[i].y});
-        assertEquals(lonLat[0], vertices[i].x, tolerance);
-        assertEquals(lonLat[1], vertices[i].y, tolerance);
+        assertEquals(lonLat[0], vertices[i].x, 0);
+        assertEquals(lonLat[1], vertices[i].y, 0);
       }
       assertEquals(4326, actual.getFactory().getSRID());
     }
