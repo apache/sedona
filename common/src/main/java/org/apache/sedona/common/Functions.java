@@ -1676,6 +1676,9 @@ public class Functions {
 
   public static Geometry lineInterpolatePoint(Geometry geom, double fraction) {
     if (geom.isEmpty()) return geom.getFactory().createPoint();
+    if (!(geom instanceof Lineal)) {
+      throw new IllegalArgumentException("Lineal geometry is required");
+    }
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
     Coordinate interPoint = indexedLine.extractPoint(length * fraction);
