@@ -26,6 +26,8 @@ import static org.junit.Assert.assertTrue;
 import java.awt.image.DataBuffer;
 import java.io.IOException;
 import java.util.Arrays;
+import org.apache.sedona.common.raster.serde.CRSSerializer;
+import org.apache.sedona.common.raster.serde.Serde;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.geometry.Bounds;
 import org.geotools.api.geometry.Position;
@@ -3931,9 +3933,233 @@ public class RasterEditorsTest extends RasterTestBase {
     GridCoverage2D refRaster =
         RasterConstructors.makeEmptyRaster(2, "d", 5, 5, 1, -1, 1.2, -1.2, 0, 0, 4326);
     assertThrows(
-        "Provided input raster and reference raster have different SRIDs",
+        "Provided input raster and reference raster have different CRSs",
         IllegalArgumentException.class,
         () -> RasterEditors.resample(raster, refRaster, false, null));
+  }
+
+  @Test
+  public void testResampleRefRasterSRIDZeroDiffCRS() throws FactoryException {
+    // GIVEN rasters whose SRID is 0: two in different PROJ CRSs, one without a CRS, one local
+    GridCoverage2D lcc =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D otherLcc =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            "+proj=lcc +lat_1=20 +lat_2=60 +lat_0=40 +lon_0=10 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D noCrs =
+        RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0);
+    GridCoverage2D local =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]");
+
+    // WHEN each pair in different CRSs is resampled THEN it is refused
+    GridCoverage2D[][] pairs = {{lcc, otherLcc}, {lcc, noCrs}, {lcc, local}, {noCrs, otherLcc}};
+    for (int i = 0; i < pairs.length; i++) {
+      GridCoverage2D[] pair = pairs[i];
+      assertThrows(
+          "pair " + i,
+          IllegalArgumentException.class,
+          () -> RasterEditors.resample(pair[0], pair[1], false, "nearestneighbor"));
+    }
+  }
+
+  @Test
+  public void testResampleRefRasterLocalCRSDiffName() throws FactoryException {
+    // GIVEN two rasters in local CRSs that differ only in name
+    String localCrs =
+        "LOCAL_CS[\"%s\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            String.format(localCrs, "site A"));
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            String.format(localCrs, "site B"));
+
+    // WHEN the raster is resampled onto the reference THEN it is refused
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterEditors.resample(raster, refRaster, false, "nearestneighbor"));
+  }
+
+  @Test
+  public void testResampleRefRasterSameLocalCRS() throws FactoryException, TransformException {
+    // GIVEN two rasters in the same local CRS
+    String localCrs =
+        "LOCAL_CS[\"site A\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), localCrs);
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), localCrs);
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSWithoutEpsgCode()
+      throws FactoryException, TransformException {
+    // GIVEN two rasters in the same CRS without an EPSG code
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj);
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSFromWkt1() throws FactoryException, TransformException {
+    // GIVEN a reference raster that gets the CRS of the raster as WKT1 text
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            RasterAccessors.crs(raster, "wkt1"));
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSFromOtherFormats()
+      throws FactoryException, TransformException {
+    // GIVEN a raster in a CRS without an EPSG code
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+
+    for (String format : new String[] {"wkt2", "projjson", "proj"}) {
+      // WHEN the reference raster gets the CRS of the raster in this format
+      GridCoverage2D refRaster =
+          RasterEditors.setCrs(
+              RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+              RasterAccessors.crs(raster, format));
+      GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+      // THEN the raster takes the grid of the reference
+      assertEquals(format, 20, RasterAccessors.getWidth(result));
+    }
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSFromOtherFormatsAfterSerdeWithEmptyCache()
+      throws FactoryException, TransformException, IOException, ClassNotFoundException {
+    // GIVEN a raster in a CRS without an EPSG code
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs");
+
+    for (String format : new String[] {"wkt1", "wkt2", "projjson", "proj"}) {
+      // WHEN the reference raster gets the CRS of the raster in this format, and the reference,
+      // the raster or both are read back with an empty CRS cache, as in a new JVM
+      GridCoverage2D refRaster =
+          RasterEditors.setCrs(
+              RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+              RasterAccessors.crs(raster, format));
+      GridCoverage2D[][] pairs = {
+        {raster, readWithEmptyCache(refRaster)},
+        {readWithEmptyCache(raster), refRaster},
+        {readWithEmptyCache(raster), readWithEmptyCache(refRaster)}
+      };
+
+      // THEN the raster takes the grid of the reference in each pair
+      for (int i = 0; i < pairs.length; i++) {
+        GridCoverage2D result =
+            RasterEditors.resample(pairs[i][0], pairs[i][1], false, "nearestneighbor");
+        assertEquals(format + " pair " + i, 20, RasterAccessors.getWidth(result));
+      }
+    }
+  }
+
+  /** Serializes a raster and reads it back with an empty CRS cache, as a new JVM does. */
+  private static GridCoverage2D readWithEmptyCache(GridCoverage2D raster)
+      throws IOException, ClassNotFoundException {
+    byte[] bytes = Serde.serialize(raster);
+    CRSSerializer.invalidateCache();
+    return Serde.deserialize(bytes);
+  }
+
+  @Test
+  public void testResampleRefRasterSameCRSAfterSerdeWithEmptyCache()
+      throws FactoryException, TransformException, IOException, ClassNotFoundException {
+    // GIVEN a reference raster in the same CRS, read back with an empty CRS cache, as in a new JVM
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=-96 +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0), proj);
+    GridCoverage2D refRaster =
+        readWithEmptyCache(
+            RasterEditors.setCrs(
+                RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0), proj));
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
+  }
+
+  @Test
+  public void testResampleRefRasterDiffCentralMeridian() throws FactoryException {
+    // GIVEN two rasters in CRSs without an EPSG code that differ only in the central meridian
+    String proj =
+        "+proj=lcc +lat_1=33 +lat_2=45 +lat_0=39 +lon_0=%s +x_0=0 +y_0=0 +datum=WGS84 +units=m +no_defs";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0),
+            String.format(proj, "-96"));
+    GridCoverage2D refRaster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0),
+            String.format(proj, "-90"));
+
+    // WHEN the raster is resampled onto the reference THEN it is refused
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterEditors.resample(raster, refRaster, false, "nearestneighbor"));
+  }
+
+  @Test
+  public void testResampleRefRasterBothWithoutCRS() throws FactoryException, TransformException {
+    // GIVEN two rasters without a CRS
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(1, "b", 10, 10, 0, 100, 10, -10, 0, 0, 0);
+    GridCoverage2D refRaster =
+        RasterConstructors.makeEmptyRaster(1, "b", 20, 20, 0, 100, 5, -5, 0, 0, 0);
+
+    // WHEN the raster is resampled onto the reference
+    GridCoverage2D result = RasterEditors.resample(raster, refRaster, false, "nearestneighbor");
+
+    // THEN it takes the grid of the reference
+    assertEquals(20, RasterAccessors.getWidth(result));
   }
 
   @Test
