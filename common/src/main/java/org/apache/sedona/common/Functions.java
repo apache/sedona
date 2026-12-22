@@ -2526,7 +2526,9 @@ public class Functions {
     if (maxSegmentLength <= 0) {
       throw new IllegalArgumentException("maxSegmentLength must be greater than 0");
     }
-    return Densifier.densify(geometry, maxSegmentLength);
+    Geometry densified = Densifier.densify(geometry, maxSegmentLength);
+    GeomUtils.interpolateAddedMeasures(geometry, densified);
+    return densified;
   }
 
   public static Geometry snap(Geometry input, Geometry reference, double tolerance) {
