@@ -6801,6 +6801,16 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void locateAlongWithNaNMeasure() throws ParseException {
+    // the input has M and one value is NaN: the point at measure 5 is found in either order
+    String[] wkts = {"MULTIPOINT M ((0 0 NaN), (1 1 5))", "MULTIPOINT M ((1 1 5), (0 0 NaN))"};
+    for (String wkt : wkts) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      assertEquals(wkt, "MULTIPOINT M((1 1 5))", Functions.asWKT(Functions.locateAlong(geom, 5)));
+    }
+  }
+
+  @Test
   public void maximumInscribedCircle() throws ParseException {
     Geometry geom =
         Constructors.geomFromEWKT(
