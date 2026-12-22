@@ -69,6 +69,8 @@ SELECT ST_Transform(
 ) AS transformed_polygon
 ```
 
+对于内置的 WGS 84 UTM 分区（EPSG:32601–32660 和 EPSG:32701–32760），默认的 proj4sedona 后端在正向和反向转换时均对每个顶点使用扩展横轴墨卡托算法。
+
 你可以在 [spatialreference.org](https://spatialreference.org/projjson_index.json) 或 [EPSG.io](https://epsg.io/) 上浏览可用的 CRS 代码。
 
 ### WKT1（OGC Well-Known Text）

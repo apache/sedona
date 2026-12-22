@@ -72,6 +72,8 @@ df.show()
 +-----------+-------+-----+
 ```
 
+When a Shapefile includes a `.prj` file, Sedona uses its EPSG code to set the geometry SRID. Without GeoTools, Sedona uses the built-in proj4sedona library to identify the CRS. If the file is missing or the CRS has no recognized EPSG code, the SRID is 0. In that case, specify the source CRS explicitly when calling `ST_Transform`.
+
 You can also see the unique record number for each row in the Shapefile as follows:
 
 ```python

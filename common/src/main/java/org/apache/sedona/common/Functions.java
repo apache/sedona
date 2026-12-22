@@ -19,7 +19,6 @@
 package org.apache.sedona.common;
 
 import static com.google.common.geometry.S2.DBL_EPSILON;
-import static org.apache.sedona.common.FunctionsGeoTools.bufferSpheroid;
 
 import com.google.common.geometry.S2CellId;
 import com.uber.h3core.exceptions.H3Exception;
@@ -39,6 +38,7 @@ import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.subDivide.GeometrySubDivider;
 import org.apache.sedona.common.utils.*;
 import org.datasyslab.jts.geom.util.GeometryCopier;
+import org.datasyslab.proj4sedona.defs.BuiltInCRSProvider;
 import org.locationtech.jts.algorithm.Angle;
 import org.locationtech.jts.algorithm.MinimumAreaRectangle;
 import org.locationtech.jts.algorithm.MinimumBoundingCircle;
@@ -332,7 +332,12 @@ public class Functions {
     if (useSpheroid) {
       // Spheroidal buffering logic
       try {
-        return bufferSpheroid(geometry, radius, bufferParameters);
+        return bufferSpheroid(
+            geometry,
+            radius,
+            bufferParameters,
+            bufferProjection(geometry),
+            FunctionsProj4::transformForBuffer);
       } catch (RuntimeException e) {
         throw new RuntimeException("Error processing spheroidal buffer", e);
       }
@@ -340,6 +345,47 @@ public class Functions {
       // Existing planar buffer logic with params handling
       return BufferOp.bufferOp(geometry, radius, bufferParameters);
     }
+  }
+
+  // Pass local definitions for every projection picked by bestSRID. A URL provider registered
+  // by ST_Transform can otherwise take precedence over even the bundled UTM definitions.
+  private static String bufferProjection(Geometry geometry) {
+    int srid = bestSRID(geometry);
+    switch (srid) {
+      case Spheroid.EPSG_WORLD_MERCATOR:
+        // Keep shifted longitudes beyond 180 degrees together until after buffering.
+        return "+proj=merc +datum=WGS84 +units=m +over";
+      case Spheroid.EPSG_NORTH_LAMBERT:
+        return "+proj=laea +lat_0=90 +lon_0=-40 +datum=WGS84 +units=m";
+      case Spheroid.EPSG_SOUTH_LAMBERT:
+        return "+proj=laea +lat_0=-90 +lon_0=0 +R=6371228 +units=m";
+      default:
+        // WGS 84 UTM uses EPSG:32601–32660 in the north and EPSG:32701–32760 in the south.
+        return BuiltInCRSProvider.wgs84Utm(srid % 100, srid >= Spheroid.EPSG_SOUTH_UTM_START);
+    }
+  }
+
+  @FunctionalInterface
+  interface BufferTransform {
+    Geometry apply(Geometry geometry, String sourceCRS, String targetCRS, boolean inverse);
+  }
+
+  static Geometry bufferSpheroid(
+      Geometry geometry,
+      double radius,
+      BufferParameters params,
+      String bufferCRS,
+      BufferTransform transform) {
+    String sourceCRS = "EPSG:" + (geometry.getSRID() == 0 ? 4326 : geometry.getSRID());
+    if (crossesDateLine(geometry)) {
+      geometry = shiftLongitude(geometry.copy());
+    }
+
+    Geometry projected = transform.apply(geometry, sourceCRS, bufferCRS, false);
+    Geometry buffered = BufferOp.bufferOp(projected, radius, params);
+    Geometry result = transform.apply(buffered, bufferCRS, sourceCRS, true);
+    normalizeLongitude(result);
+    return result;
   }
 
   private static BufferParameters parseBufferParams(String params) {
@@ -560,27 +606,23 @@ public class Functions {
    * @return True if the geometry crosses the Date Line, false otherwise.
    */
   public static boolean crossesDateLine(Geometry geometry) {
-    if (geometry == null || geometry.isEmpty()) {
+    if (geometry == null
+        || geometry.isEmpty()
+        || geometry.getEnvelopeInternal().getWidth() <= 180) {
       return false;
     }
 
     CoordinateSequenceFilter filter =
         new CoordinateSequenceFilter() {
-          private Coordinate previous = null;
+          private double previous;
           private boolean crossesDateLine = false;
 
           @Override
           public void filter(CoordinateSequence seq, int i) {
-            if (i == 0) {
-              previous = seq.getCoordinateCopy(i);
-              return;
-            }
-
-            Coordinate current = seq.getCoordinateCopy(i);
-            if (Math.abs(current.x - previous.x) > 180) {
+            double current = seq.getX(i);
+            if (i != 0 && Math.abs(current - previous) > 180) {
               crossesDateLine = true;
             }
-
             previous = current;
           }
 

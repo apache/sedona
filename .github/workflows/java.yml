@@ -171,16 +171,15 @@ jobs:
           else
               ./.github/workflows/scripts/mvn_with_download_retry.sh "${mvn_args[@]}"
           fi
-      - name: Test vector joins without GeoTools
+      - name: Test vector operations without GeoTools
         # PySpark 3.5 ships Scala 2.12, so it cannot run the Scala 2.13 build.
         if: startsWith(matrix.spark, '4.') || startsWith(matrix.scala, '2.12.')
         run: |
-          spark-sql --master 'local[2]' --jars spark-shaded/target/sedona-spark-shaded-*.jar \
+          jar cf vector-tests.jar -C spark/common/target/test-classes org/apache/sedona/standalone
+          spark-submit --master 'local[2]' --jars spark-shaded/target/sedona-spark-shaded-*.jar \
             --conf spark.sql.catalogImplementation=in-memory \
             --conf spark.sql.extensions=org.apache.sedona.sql.SedonaSqlExtensions \
-            -e 'WITH points AS (SELECT ST_Point(CAST(id AS DOUBLE), 0D) AS p FROM range(10))
-                SELECT assert_true(count(*) = 10)
-                FROM points a JOIN points b ON ST_Intersects(a.p, b.p)'
+            --class org.apache.sedona.standalone.VectorWithoutGeoTools vector-tests.jar
       - run: mkdir staging
       - run: cp spark-shaded/target/sedona-*.jar staging
       - run: |
