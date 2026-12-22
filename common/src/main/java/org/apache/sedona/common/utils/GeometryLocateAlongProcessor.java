@@ -20,7 +20,6 @@ package org.apache.sedona.common.utils;
 
 import java.util.*;
 import java.util.function.BiFunction;
-import org.apache.sedona.common.Functions;
 import org.locationtech.jts.geom.*;
 
 public class GeometryLocateAlongProcessor {
@@ -50,7 +49,7 @@ public class GeometryLocateAlongProcessor {
         processor.geometryFunctions.get(geometry.getClass());
     if (function != null) {
       // without M every measure is NaN, and the line case would return NaN points
-      if (!geometry.isEmpty() && !Functions.hasM(geometry)) {
+      if (!hasMeasures(geometry)) {
         throw new IllegalArgumentException("Input geometry does not have a measure dimension");
       }
       return function.apply(geometry, new double[] {measure, offset});
@@ -59,6 +58,28 @@ public class GeometryLocateAlongProcessor {
         String.format(
             "%s geometry type not supported, supported types are: (Multi)Point and (Multi)LineString.",
             geometry.getGeometryType()));
+  }
+
+  /**
+   * Whether every non-empty point or line of the geometry has an M dimension. It reads the
+   * dimension of the coordinate sequence and not the values, so a measure that is NaN does not make
+   * the geometry look as if it had no M.
+   */
+  private static boolean hasMeasures(Geometry geometry) {
+    for (int i = 0; i < geometry.getNumGeometries(); i++) {
+      Geometry part = geometry.getGeometryN(i);
+      if (part.isEmpty()) {
+        continue;
+      }
+      CoordinateSequence coordinates =
+          part instanceof Point
+              ? ((Point) part).getCoordinateSequence()
+              : ((LineString) part).getCoordinateSequence();
+      if (!coordinates.hasM()) {
+        return false;
+      }
+    }
+    return true;
   }
 
   private Geometry locateAlongPoint(Point point, double measure, double offset) {
