@@ -20,6 +20,7 @@ package org.apache.sedona.common.utils;
 
 import java.util.*;
 import java.util.function.BiFunction;
+import org.apache.sedona.common.Functions;
 import org.locationtech.jts.geom.*;
 
 public class GeometryLocateAlongProcessor {
@@ -48,6 +49,10 @@ public class GeometryLocateAlongProcessor {
     BiFunction<Geometry, double[], Geometry> function =
         processor.geometryFunctions.get(geometry.getClass());
     if (function != null) {
+      // without M every measure is NaN, and the line case would return NaN points
+      if (!geometry.isEmpty() && !Functions.hasM(geometry)) {
+        throw new IllegalArgumentException("Input geometry does not have a measure dimension");
+      }
       return function.apply(geometry, new double[] {measure, offset});
     }
     throw new IllegalArgumentException(
