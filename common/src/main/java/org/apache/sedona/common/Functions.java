@@ -52,6 +52,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.GeometryFixer;
+import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.gml2.GMLWriter;
 import org.locationtech.jts.io.kml.KMLWriter;
@@ -1850,6 +1851,12 @@ public class Functions {
   }
 
   public static Geometry triangulatePolygon(Geometry geom) {
+    // JTS's triangulator fails on an empty polygon (NegativeArraySizeException): leave those out
+    List<Polygon> polygons = new ArrayList<>();
+    PolygonExtracter.getPolygons(geom, polygons);
+    if (polygons.removeIf(Polygon::isEmpty)) {
+      geom = geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0]));
+    }
     return ConstrainedDelaunayTriangulator.triangulate(geom);
   }
 
