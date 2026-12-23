@@ -6406,6 +6406,33 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void hausdorffDistanceEmptyPointInCollection() throws Exception {
+    Geometry point = Constructors.geomFromWKT("POINT (0 0)", 0);
+    String[] wkts = {
+      "MULTIPOINT (EMPTY, (1 1))",
+      "GEOMETRYCOLLECTION (POINT EMPTY, POINT (1 1))",
+      "GEOMETRYCOLLECTION (GEOMETRYCOLLECTION (POINT EMPTY), POINT (1 1))"
+    };
+    Double expected = Math.sqrt(2);
+    for (String wkt : wkts) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      assertEquals(wkt, expected, Functions.hausdorffDistance(geom, point));
+      assertEquals(wkt, expected, Functions.hausdorffDistance(point, geom));
+      assertEquals(wkt, expected, Functions.hausdorffDistance(geom, point, 0.5));
+      assertEquals(wkt, expected, Functions.hausdorffDistance(point, geom, 0.5));
+    }
+
+    String[] emptyWkts = {
+      "MULTIPOINT (EMPTY, EMPTY)", "GEOMETRYCOLLECTION (GEOMETRYCOLLECTION (POINT EMPTY))"
+    };
+    for (String wkt : emptyWkts) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      assertNull(wkt, Functions.hausdorffDistance(geom, point));
+      assertNull(wkt, Functions.hausdorffDistance(point, geom, 0.5));
+    }
+  }
+
+  @Test
   public void transform() throws FactoryException, TransformException {
     // The source and target CRS are the same
     Point geomExpected = GEOMETRY_FACTORY.createPoint(new Coordinate(120, 60));

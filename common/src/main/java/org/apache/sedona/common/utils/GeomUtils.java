@@ -645,11 +645,23 @@ public class GeomUtils {
 
   public static Double getHausdorffDistance(Geometry g1, Geometry g2, double densityFrac) {
     if (g1.isEmpty() || g2.isEmpty()) return null;
-    DiscreteHausdorffDistance hausdorffDistanceObj = new DiscreteHausdorffDistance(g1, g2);
+    DiscreteHausdorffDistance hausdorffDistanceObj =
+        new DiscreteHausdorffDistance(removeEmptyParts(g1), removeEmptyParts(g2));
     if (densityFrac != -1) {
       hausdorffDistanceObj.setDensifyFraction(densityFrac);
     }
     return hausdorffDistanceObj.distance();
+  }
+
+  // DiscreteHausdorffDistance throws a NullPointerException on an empty point in a collection
+  private static Geometry removeEmptyParts(Geometry geom) {
+    if (!(geom instanceof GeometryCollection)) return geom;
+    List<Geometry> parts = new ArrayList<>();
+    for (int i = 0; i < geom.getNumGeometries(); i++) {
+      Geometry part = removeEmptyParts(geom.getGeometryN(i));
+      if (!part.isEmpty()) parts.add(part);
+    }
+    return geom.getFactory().buildGeometry(parts);
   }
 
   public static Geometry addMeasure(Geometry geom, double measure_start, double measure_end) {
