@@ -2608,16 +2608,17 @@ public class FunctionsTest extends TestBase {
       assertEquals(wkt, 4326, actual.getSRID());
     }
 
-    // an empty member is left out, and the others give the triangles they give without it
+    // empty polygons and other types are left out, the rest gives the triangles it gives on its own
     Geometry square = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 4326);
     Geometry expected = Functions.triangulatePolygon(square);
     assertEquals(2, expected.getNumGeometries());
     String triangles = Functions.asWKT(expected);
-    String[] withEmptyMember = {
+    String[] withOtherMembers = {
       "MULTIPOLYGON (EMPTY, ((0 0, 10 0, 10 10, 0 10, 0 0)))",
-      "GEOMETRYCOLLECTION (POLYGON EMPTY, POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))"
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POINT (1 1), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POINT (2 2))"
     };
-    for (String wkt : withEmptyMember) {
+    for (String wkt : withOtherMembers) {
       Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
       assertEquals(wkt, triangles, Functions.asWKT(actual));
       assertEquals(wkt, 4326, actual.getSRID());

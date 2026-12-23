@@ -1854,10 +1854,10 @@ public class Functions {
     // JTS's triangulator fails on an empty polygon (NegativeArraySizeException): leave those out
     List<Polygon> polygons = new ArrayList<>();
     PolygonExtracter.getPolygons(geom, polygons);
-    if (polygons.removeIf(Polygon::isEmpty)) {
-      geom = geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0]));
-    }
-    return ConstrainedDelaunayTriangulator.triangulate(geom);
+    polygons.removeIf(Polygon::isEmpty);
+    // pass on only the polygons, so JTS doesn't go through a mixed collection again
+    return ConstrainedDelaunayTriangulator.triangulate(
+        geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0])));
   }
 
   public static Double lineLocatePoint(Geometry geom, Geometry point) {
