@@ -3307,6 +3307,17 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void removeRepeatedPointsKeepsZMOfClosingPointInRing() throws ParseException {
+    Geometry geom =
+        Constructors.geomFromWKT(
+            "POLYGON ZM ((0 0 8 90, 10 0 1 10, 10 10 2 20, 0 0 5 60, 0 0 8 90))", 0);
+    Coordinate[] ring = Functions.removeRepeatedPoints(geom, 0).getCoordinates();
+    assertEquals(4, ring.length);
+    assertEquals(8, ring[3].getZ(), 0);
+    assertEquals(90, ring[3].getM(), 0);
+  }
+
+  @Test
   public void removeRepeatedPointsPolygon() throws ParseException {
     Geometry geom =
         Constructors.geomFromWKT(
