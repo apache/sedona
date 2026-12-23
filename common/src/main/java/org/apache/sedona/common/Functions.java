@@ -212,6 +212,7 @@ public class Functions {
   }
 
   public static Double azimuth(Geometry left, Geometry right) {
+    if (left.isEmpty() || right.isEmpty()) return null;
     Coordinate leftCoordinate = left.getCoordinate();
     Coordinate rightCoordinate = right.getCoordinate();
     double deltaX = rightCoordinate.x - leftCoordinate.x;
