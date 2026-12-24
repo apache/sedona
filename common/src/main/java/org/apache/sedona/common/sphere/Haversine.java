@@ -73,6 +73,8 @@ public class Haversine {
                 * cos(toRadians(lat2))
                 * sin(lngDistance / 2)
                 * sin(lngDistance / 2);
+    // Rounding can push the haversine above 1 for antipodal points.
+    a = Math.max(0.0, Math.min(1.0, a));
     double c = 2 * atan2(sqrt(a), sqrt(1 - a));
     return avg_earth_radius * c * 1.0;
   }

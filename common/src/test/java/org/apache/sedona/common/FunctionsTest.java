@@ -2769,10 +2769,20 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void haversineDistanceBetweenAntipodes() {
+    Point a = GEOMETRY_FACTORY.createPoint(new Coordinate(-90, 8));
+    Point b = GEOMETRY_FACTORY.createPoint(new Coordinate(90, -8));
+
+    assertEquals(Math.PI * Haversine.AVG_EARTH_RADIUS, Haversine.distance(a, b), 0.5);
+    assertEquals(Math.PI, Haversine.distance(a, b, 1.0), 1e-7);
+  }
+
+  @Test
   public void haversineDistance() {
     // Basic check
     Point p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(90, 0));
     Point p2 = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 0));
+    assertEquals(0.0, Haversine.distance(p1, p1), 0.0);
     assertEquals(1.00075559643809E7, Haversine.distance(p1, p2), 0.1);
 
     p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(-0.56, 51.3168));
