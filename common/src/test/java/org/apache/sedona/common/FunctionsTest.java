@@ -1841,6 +1841,40 @@ public class FunctionsTest extends TestBase {
     assert exacts.equals(expects);
   }
 
+  @Test
+  public void h3CellIDsLeavesOutEmptyGeometries() throws ParseException {
+    String[] empty = {
+      "POINT EMPTY", "POLYGON EMPTY", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON EMPTY)"
+    };
+    // {a geometry with an empty member, the same geometry without it}
+    String[][] withEmptyMember = {
+      {"MULTIPOINT (EMPTY, (1 2))", "POINT (1 2)"},
+      {
+        "GEOMETRYCOLLECTION (POINT EMPTY, LINESTRING (1 2, 1.01 2.01))",
+        "LINESTRING (1 2, 1.01 2.01)"
+      },
+      {
+        "MULTIPOLYGON (EMPTY, ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0)))",
+        "POLYGON ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0))"
+      }
+    };
+    for (boolean fullCover : new boolean[] {true, false}) {
+      for (String wkt : empty) {
+        assertEquals(wkt, 0, Functions.h3CellIDs(geomFromWKT(wkt, 4326), 8, fullCover).length);
+      }
+      for (String[] pair : withEmptyMember) {
+        Set<Long> expected =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[1], 4326), 8, fullCover)));
+        Set<Long> actual =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[0], 4326), 8, fullCover)));
+        assertFalse(pair[1], expected.isEmpty());
+        assertEquals(pair[0], expected, actual);
+      }
+    }
+  }
+
   /** Test H3CellDistance */
   @Test
   public void h3CellDistance() {

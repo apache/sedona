@@ -2154,6 +2154,10 @@ public class Functions {
     // LineString, Point)
     List<Geometry> geoms = GeomUtils.extractGeometryCollection(input);
     for (Geometry geom : geoms) {
+      if (geom.isEmpty()) {
+        // an empty point or polygon has no coordinate to look up a cell for
+        continue;
+      }
       if (geom instanceof Polygon) {
         cellIds.addAll(H3Utils.polygonToCells((Polygon) geom, level, fullCover));
       } else if (geom instanceof LineString) {
