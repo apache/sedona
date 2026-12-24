@@ -1221,5 +1221,52 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
         assert(ids(joined) === Seq(0), hint)
       }
     }
+
+    Seq(
+      (
+        "a line along a parallel",
+        "10, 10, 0.4999, 60.0010, 0.00002, -0.00002",
+        "LINESTRING (0 60, 1 60)"),
+      (
+        "a point north of a wide raster",
+        "100, 1, 0, 60.001, 0.01, -0.001",
+        "POINT (0.5 60.0019)"),
+      (
+        "a line in the southern hemisphere",
+        "10, 10, 0.4999, -60.0008, 0.00002, -0.00002",
+        "LINESTRING (0 -60, 1 -60)"),
+      ("a point near the pole", "100, 1, 0, 85.001, 0.1, -0.001", "POINT (5 85.0195)"),
+      (
+        "a point on the antimeridian",
+        "100, 1, 179.5, 60.001, 0.01, -0.001",
+        "POINT (-180 60.0019)")).foreach { case (name, grid, wkt) =>
+      it(s"great circles between points on a parallel: $name") {
+        val raster = s"RS_MakeEmptyRaster(1, 'B', $grid, 0, 0, 4326)"
+        import sparkSession.implicits._
+        Seq(50d)
+          .toDF("d")
+          .selectExpr(s"$raster AS rast", "d")
+          .createOrReplaceTempView("rasters_by_a_parallel")
+        Seq(50d)
+          .toDF("d")
+          .selectExpr(s"ST_GeomFromText('$wkt', 4326) AS geom", "d")
+          .createOrReplaceTempView("geometries_by_a_parallel")
+        assert(
+          sparkSession
+            .sql(s"SELECT RS_DWithin($raster, geom, 50) FROM geometries_by_a_parallel")
+            .head()
+            .getBoolean(0))
+        for {
+          hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(g) */")
+          distance <- Seq("0", "50", "r.d", "g.d")
+        } {
+          val joined = sparkSession.sql(
+            s"SELECT $hint * FROM rasters_by_a_parallel r " +
+              s"JOIN geometries_by_a_parallel g ON RS_DWithin(r.rast, g.geom, $distance)")
+          assert(isUsingOptimizedSpatialJoin(joined), s"$hint $distance")
+          assert(joined.count() === 1, s"$hint $distance")
+        }
+      }
+    }
   }
 }

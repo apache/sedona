@@ -35,7 +35,7 @@ import org.apache.spark.sql.sedona_sql.expressions.SerdeAware
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.util.AccumulatorV2
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem
-import org.locationtech.jts.geom.{Geometry, GeometryFactory}
+import org.locationtech.jts.geom.{Envelope, Geometry, GeometryFactory}
 import org.locationtech.jts.io.ByteOrderValues
 
 trait TraitJoinQueryBase {
@@ -256,10 +256,28 @@ trait TraitJoinQueryBase {
     val touchesPole = envelope.getMaxY >= 90.0 || envelope.getMinY <= -90.0
     val tooWide = envelope.getWidth > 180.0
     if (touchesPole || tooWide) {
-      baseShape.getFactory.toGeometry(new org.locationtech.jts.geom.Envelope(-180, 180, -90, 90))
+      baseShape.getFactory.toGeometry(new Envelope(-180, 180, -90, 90))
     } else {
-      JoinedGeometry.geometryToExpandedEnvelope(baseShape, distance, isGeography = true)
+      JoinedGeometry.geometryToExpandedEnvelope(
+        baseShape.getFactory.toGeometry(withGreatCircles(envelope)),
+        distance,
+        isGeography = true)
     }
+  }
+
+  private def withGreatCircles(envelope: Envelope): Envelope = {
+    val cosHalfWidth = math.cos(math.toRadians(envelope.getWidth / 2))
+    def furthest(latitude: Double): Double = {
+      val radians = math.toRadians(latitude)
+      math.toDegrees(math.atan2(math.sin(radians), math.cos(radians) * cosHalfWidth))
+    }
+    val south = envelope.getMinY
+    val north = envelope.getMaxY
+    new Envelope(
+      envelope.getMinX,
+      envelope.getMaxX,
+      if (south < 0) math.min(south, furthest(south)) else south,
+      if (north > 0) math.max(north, furthest(north)) else north)
   }
 
   /**
