@@ -127,6 +127,18 @@ df = (
     )
     ```
 
+各属性列的类型取决于 `.dbf` 文件中的字段定义：
+
+| DBF 字段 | Spark 类型 |
+|----------|------------|
+| `C` | `string` |
+| 不带小数位的 `N` 或 `F` | `bigint` |
+| 带小数位的 `N` 或 `F` | `double` |
+| `L` | `boolean` |
+| `D` | `date` |
+
+Sedona 1.9 及更早版本将带小数位的 `N` 和 `F` 字段读取为 `decimal`，如果数值超出字段声明的宽度和小数位数，则返回 null。ArcGIS 写出的面积和长度字段经常如此。
+
 下面看如何在 Sedona DataFrame 中加载多个 Shapefile。
 
 ## 使用 Sedona 加载多个 Shapefile
