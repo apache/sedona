@@ -6802,6 +6802,23 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void lineInterpolatePointNonLineal() throws ParseException {
+    String[] inputs = {
+      "POINT (1 1)", "MULTIPOINT ((1 1), (2 2))", "POLYGON ((0 0, 1 0, 1 1, 0 0))"
+    };
+    for (String wkt : inputs) {
+      Geometry geometry = Constructors.geomFromEWKT(wkt);
+      for (double fraction : new double[] {0, 0.5}) {
+        IllegalArgumentException e =
+            assertThrows(
+                IllegalArgumentException.class,
+                () -> Functions.lineInterpolatePoint(geometry, fraction));
+        assertEquals("Lineal geometry is required", e.getMessage());
+      }
+    }
+  }
+
+  @Test
   public void lineInterpolatePointEmpty() {
     LineString emptyLine = GEOMETRY_FACTORY.createLineString();
     Geometry actual = Functions.lineInterpolatePoint(emptyLine, 0.5);
