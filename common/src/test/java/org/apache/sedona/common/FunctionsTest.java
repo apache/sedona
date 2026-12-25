@@ -2629,6 +2629,37 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void triangulatePolygonSkipsEmptyPolygons() throws ParseException {
+    // JTS's triangulator fails on an empty polygon with a NegativeArraySizeException
+    String[] onlyEmpty = {
+      "POLYGON EMPTY",
+      "MULTIPOLYGON (EMPTY, EMPTY)",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POINT (1 1))"
+    };
+    for (String wkt : onlyEmpty) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, "GEOMETRYCOLLECTION EMPTY", Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+
+    // empty polygons and other types are left out, the rest gives the triangles it gives on its own
+    Geometry square = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 4326);
+    Geometry expected = Functions.triangulatePolygon(square);
+    assertEquals(2, expected.getNumGeometries());
+    String triangles = Functions.asWKT(expected);
+    String[] withOtherMembers = {
+      "MULTIPOLYGON (EMPTY, ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POINT (1 1), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POINT (2 2))"
+    };
+    for (String wkt : withOtherMembers) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, triangles, Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+  }
+
+  @Test
   public void geometricMedianTolerance() throws Exception {
     MultiPoint multiPoint =
         GEOMETRY_FACTORY.createMultiPointFromCoords(coordArray(0, 0, 10, 1, 5, 1, 20, 20));
