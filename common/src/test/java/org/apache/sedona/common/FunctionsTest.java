@@ -5576,6 +5576,23 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void azimuthEmptyGeometry() {
+    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(1, 1));
+    Geometry[] empties = {
+      GEOMETRY_FACTORY.createPoint(),
+      GEOMETRY_FACTORY.createMultiPoint(),
+      GEOMETRY_FACTORY.createLineString()
+    };
+    for (Geometry empty : empties) {
+      assertNull(Functions.azimuth(empty, point));
+      assertNull(Functions.azimuth(point, empty));
+      for (Geometry otherEmpty : empties) {
+        assertNull(Functions.azimuth(empty, otherEmpty));
+      }
+    }
+  }
+
+  @Test
   public void boundsEmptyGeometryReturnsNull() {
     Geometry emptyPoint = GEOMETRY_FACTORY.createPoint();
     assertNull(Functions.xMin(emptyPoint));
