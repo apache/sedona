@@ -19,7 +19,10 @@
 package org.apache.sedona.viz.sql
 
 import org.apache.sedona.viz.core.{ImageGenerator, ImageSerializableWrapper}
-import org.apache.sedona.viz.utils.ImageType
+import org.apache.sedona.viz.utils.{ImageType, Pixel}
+import org.apache.spark.sql.functions.{col, expr}
+import org.apache.spark.sql.sedona_viz.expressions.ST_Render
+import org.apache.spark.sql.types.ArrayType
 
 class standardVizOperatorTest extends VizTestBase {
 
@@ -161,6 +164,66 @@ class standardVizOperatorTest extends VizTestBase {
           |GROUP BY pid
         """.stripMargin)
       images.show(1)
+    }
+
+    it("ST_Render puts every pixel of every partition in the image") {
+      val (width, height) = (60, 40)
+      // One color for each pixel, spread over partitions so that the partial images are merged
+      val pixels = sparkSession
+        .range(0, width * height, 1, 4)
+        .select(
+          expr(s"""explode(ST_Pixelize(
+               |  ST_Point(id % $width + 0.5D, floor(id / $width) + 0.5D), $width, $height,
+               |  ST_PolygonFromEnvelope(0D, 0D, ${width}D, ${height}D)))""".stripMargin)
+            .as("pixel"),
+          expr("cast(id as int) - 16777216").as("color"))
+        .cache()
+      val expected = pixels.collect().map(row => (row.getAs[Pixel](0), row.getInt(1)))
+      assert(expected.map(_._2).distinct.length == width * height)
+
+      val image = pixels
+        .selectExpr("ST_Render(pixel, color)")
+        .first()
+        .getAs[ImageSerializableWrapper](0)
+        .getImage
+      assert((image.getWidth, image.getHeight) == (width, height))
+      expected.foreach { case (pixel, color) =>
+        assert(image.getRGB(pixel.getX.intValue, height - pixel.getY.intValue - 1) == color)
+      }
+
+      val tiles = pixels
+        .withColumn("tile", expr("ST_TileName(pixel, 1)"))
+        .groupBy(col("tile"))
+        .agg(expr("ST_Render(pixel, color, 1)"))
+        .collect()
+      assert(tiles.length == 4)
+      val tileColors = tiles.flatMap { row =>
+        val tile = row.getAs[ImageSerializableWrapper](1).getImage
+        assert((tile.getWidth, tile.getHeight) == (width / 2, height / 2))
+        for (x <- 0 until tile.getWidth; y <- 0 until tile.getHeight) yield tile.getRGB(x, y)
+      }
+      assert(tileColors.sorted.sameElements(expected.map(_._2).sorted))
+      pixels.unpersist()
+    }
+
+    it("ST_Render keeps the last color of a pixel") {
+      val image = sparkSession
+        .range(0, 100, 1, 1)
+        .selectExpr(
+          "explode(ST_Pixelize(ST_Point(0.5D, 0.5D), 4, 4, ST_PolygonFromEnvelope(0D, 0D, 4D, 4D))) AS pixel",
+          "cast(id as int) - 16777216 AS color")
+        .selectExpr("ST_Render(pixel, color)")
+        .first()
+        .getAs[ImageSerializableWrapper](0)
+        .getImage
+      val colors = for (x <- 0 until 4; y <- 0 until 4) yield image.getRGB(x, y)
+      assert(colors.filter(_ != 0) == Seq(99 - 16777216))
+    }
+
+    it("ST_Render has no array in its buffer") {
+      // Spark converts a whole array field each time an aggregate function reads or writes it, so
+      // an array of pixels would make the time quadratic in the number of pixels.
+      assert(!ST_Render().bufferSchema.exists(_.dataType.isInstanceOf[ArrayType]))
     }
   }
 }
