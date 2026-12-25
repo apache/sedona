@@ -847,6 +847,8 @@ public class RasterEditors {
     WritableRaster raster =
         rasterData.createCompatibleWritableRaster(
             RasterAccessors.getWidth(inputRaster), RasterAccessors.getHeight(inputRaster));
+    // Start from a copy, so that whatever is not interpolated keeps its value
+    raster.setRect(rasterData);
     int width = raster.getWidth();
     int height = raster.getHeight();
     int numBands = raster.getNumBands();
@@ -901,8 +903,6 @@ public class RasterEditors {
                 countNoDataValues--;
               }
               raster.setSample(x, y, bandIndex, interpolatedValue);
-            } else {
-              raster.setSample(x, y, bandIndex, value);
             }
           }
         }
@@ -912,15 +912,6 @@ public class RasterEditors {
           gridSampleDimensions[bandIndex] =
               RasterUtils.removeNoDataValue(inputRaster.getSampleDimension(bandIndex));
         }
-      } else {
-        raster.setSamples(
-            0,
-            0,
-            raster.getWidth(),
-            raster.getHeight(),
-            bandIndex,
-            rasterData.getSamples(
-                0, 0, raster.getWidth(), raster.getHeight(), bandIndex, (double[]) null));
       }
     }
 
