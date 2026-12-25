@@ -8254,7 +8254,8 @@ public class FunctionsTest extends TestBase {
         GEOMETRY_FACTORY.createPolygon(
             coordArray(-1e-15, 0.0, 0.0, 0.0, 0.0, 10.0, -1e-15, 10.0, -1e-15, 0.0));
     String[] sliverTiles = Functions.bingTileCellIDs(boundarySliver, 1);
-    assertTrue(sliverTiles.length > 0);
+    assertArrayEquals(new String[] {"0"}, sliverTiles);
+    assertTrue(Functions.bingTilePolygon(sliverTiles[0]).covers(boundarySliver));
   }
 
   @Test(expected = IllegalArgumentException.class)

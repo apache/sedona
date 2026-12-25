@@ -388,7 +388,7 @@ public final class BingTile {
 
     boolean pointOrRectangle = isPointOrRectangle(geometry, envelope);
 
-    BingTile leftUpperTile = fromLatLon(envelope.getMaxY(), envelope.getMinX(), zoomLevel);
+    BingTile leftUpperTile = getTileCoveringUpperLeftCorner(envelope, zoomLevel);
     BingTile rightLowerTile = getTileCoveringLowerRightCorner(envelope, leftUpperTile, zoomLevel);
 
     // XY coordinates start at (0,0) in the left upper corner and increase left to right and
@@ -481,22 +481,47 @@ public final class BingTile {
     }
   }
 
-  private static BingTile getTileCoveringLowerRightCorner(
-      Envelope envelope, BingTile leftUpperTile, int zoomLevel) {
-    BingTile tile = fromLatLon(envelope.getMinY(), envelope.getMaxX(), zoomLevel);
+  private static BingTile getTileCoveringUpperLeftCorner(Envelope envelope, int zoomLevel) {
+    BingTile tile = fromLatLon(envelope.getMaxY(), envelope.getMinX(), zoomLevel);
 
-    // If the tile covering the lower right corner of the envelope overlaps the envelope only
-    // at the border then return a tile shifted to the left and/or up, provided the shift keeps
-    // the tile within [leftUpperTile, tile].
+    // Floating-point rounding in fromLatLon can place the upper-left tile just east or south of
+    // an envelope that lies close to a tile boundary; shift left/up so the tile covers it.
     int deltaX = 0;
     int deltaY = 0;
 
     Coordinate upperLeftCorner =
         tileXYToLatitudeLongitude(tile.getX(), tile.getY(), tile.getZoomLevel());
-    if (upperLeftCorner.x == envelope.getMaxX() && tile.getX() > leftUpperTile.getX()) {
+    if (envelope.getMinX() < upperLeftCorner.x && tile.getX() > 0) {
       deltaX = -1;
     }
-    if (upperLeftCorner.y == envelope.getMinY() && tile.getY() > leftUpperTile.getY()) {
+    if (envelope.getMaxY() > upperLeftCorner.y && tile.getY() > 0) {
+      deltaY = -1;
+    }
+
+    if (deltaX == 0 && deltaY == 0) {
+      return tile;
+    } else {
+      return BingTile.fromCoordinates(
+          tile.getX() + deltaX, tile.getY() + deltaY, tile.getZoomLevel());
+    }
+  }
+
+  private static BingTile getTileCoveringLowerRightCorner(
+      Envelope envelope, BingTile leftUpperTile, int zoomLevel) {
+    BingTile tile = fromLatLon(envelope.getMinY(), envelope.getMaxX(), zoomLevel);
+
+    // If the tile covering the lower right corner of the envelope overlaps the envelope only
+    // at the border (or lies strictly east/south due to rounding) then return a tile shifted to
+    // the left and/or up, provided the shift keeps the tile within [leftUpperTile, tile].
+    int deltaX = 0;
+    int deltaY = 0;
+
+    Coordinate upperLeftCorner =
+        tileXYToLatitudeLongitude(tile.getX(), tile.getY(), tile.getZoomLevel());
+    if (envelope.getMaxX() <= upperLeftCorner.x && tile.getX() > leftUpperTile.getX()) {
+      deltaX = -1;
+    }
+    if (envelope.getMinY() >= upperLeftCorner.y && tile.getY() > leftUpperTile.getY()) {
       deltaY = -1;
     }
 
