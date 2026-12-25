@@ -52,6 +52,6 @@ public class ST_MaximumInscribedCircle {
     InscribedCircle inscribedCircle =
         Functions.maximumInscribedCircle(GeometrySerde.deserialize(geometry));
 
-    return Stream.of(new OutputRow(inscribedCircle));
+    return Stream.ofNullable(inscribedCircle).map(OutputRow::new);
   }
 }

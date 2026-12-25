@@ -57,9 +57,9 @@ private[apache] case class RS_SetPixelType(inputExpressions: Seq[Expression])
 
 private[apache] case class RS_Resample(inputExpressions: Seq[Expression])
     extends InferredExpression(
-      nullTolerantInferrableFunction4(RasterEditors.resample),
-      nullTolerantInferrableFunction5(RasterEditors.resample),
-      nullTolerantInferrableFunction7(RasterEditors.resample)) {
+      nullTolerantInferrableFunction4(RasterEditors.resample).requireNonNullExceptLast,
+      nullTolerantInferrableFunction5(RasterEditors.resample).requireNonNullExceptLast,
+      nullTolerantInferrableFunction7(RasterEditors.resample).requireNonNullExceptLast) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }

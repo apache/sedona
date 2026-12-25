@@ -25,34 +25,32 @@ import org.apache.sedona.sql.utils.GeometrySerializer
 import org.apache.sedona.viz.core.Serde.PixelSerializer
 import org.apache.sedona.viz.utils.{ColorizeOption, Pixel, RasterizationUtils}
 import org.apache.spark.internal.Logging
-import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.Expression
-import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
 import org.apache.spark.sql.catalyst.util.GenericArrayData
+import org.apache.spark.sql.sedona_sql.expressions.StrictExpression
 import org.apache.spark.sql.sedona_viz.UDT.PixelUDT
 import org.apache.spark.sql.types.{ArrayType, DataType}
 import org.locationtech.jts.geom._
 
 import scala.jdk.CollectionConverters._
 
-case class ST_Pixelize(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with Logging {
+case class ST_Pixelize(inputExpressions: Seq[Expression]) extends StrictExpression with Logging {
   assert(inputExpressions.length <= 5)
   override def toString: String = s" **${ST_Pixelize.getClass.getName}**  "
 
-  override def eval(input: InternalRow): Any = {
+  override protected lazy val requiredInputs: Seq[Expression] = inputExpressions.take(4)
+
+  override protected def nullSafeEval(values: Array[Any]): Any = {
     val inputGeometry =
-      GeometrySerializer.deserialize(inputExpressions(0).eval(input).asInstanceOf[Array[Byte]])
-    val resolutionX = inputExpressions(1).eval(input).asInstanceOf[Integer]
-    val resolutionY = inputExpressions(2).eval(input).asInstanceOf[Integer]
+      GeometrySerializer.deserialize(values(0).asInstanceOf[Array[Byte]])
+    val resolutionX = values(1).asInstanceOf[Integer]
+    val resolutionY = values(2).asInstanceOf[Integer]
     val boundary = GeometrySerializer
-      .deserialize(inputExpressions(3).eval(input).asInstanceOf[Array[Byte]])
+      .deserialize(values(3).asInstanceOf[Array[Byte]])
       .getEnvelopeInternal
     val pixels = Pixelizer.pixelize(inputGeometry, resolutionX, resolutionY, boundary)
 
-    return new GenericArrayData(
+    new GenericArrayData(
       pixels.asScala
         .map(f => {
           val out = new ByteArrayOutputStream()
@@ -67,8 +65,6 @@ case class ST_Pixelize(inputExpressions: Seq[Expression])
   }
   override def dataType: DataType = ArrayType(new PixelUDT)
   override def children: Seq[Expression] = inputExpressions
-
-  override def nullable: Boolean = false
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)

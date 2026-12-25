@@ -20,6 +20,7 @@ package org.apache.sedona.common.geometryObjects;
 
 import java.io.Serializable;
 import java.util.Objects;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 
@@ -45,10 +46,8 @@ public final class Box2D implements Serializable {
   }
 
   /** Returns the bbox of {@code geometry}, or {@code null} for null/empty geometry. */
+  @NullOnEmpty
   public static Box2D fromGeometry(Geometry geometry) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
     Envelope env = geometry.getEnvelopeInternal();
     return new Box2D(env.getMinX(), env.getMinY(), env.getMaxX(), env.getMaxY());
   }

@@ -23,6 +23,7 @@ import static org.locationtech.jts.geom.Coordinate.NULL_ORDINATE;
 import java.nio.ByteOrder;
 import java.util.*;
 import org.apache.sedona.common.Functions;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.datasyslab.jts.io.WKTWriter;
 import org.locationtech.jts.algorithm.Angle;
@@ -638,13 +639,13 @@ public class GeomUtils {
     geometry.geometryChanged();
   }
 
+  @NullOnEmpty
   public static Double getFrechetDistance(Geometry g1, Geometry g2) {
-    if (g1.isEmpty() || g2.isEmpty()) return null;
     return DiscreteFrechetDistance.distance(g1, g2);
   }
 
+  @NullOnEmpty
   public static Double getHausdorffDistance(Geometry g1, Geometry g2, double densityFrac) {
-    if (g1.isEmpty() || g2.isEmpty()) return null;
     DiscreteHausdorffDistance hausdorffDistanceObj = new DiscreteHausdorffDistance(g1, g2);
     if (densityFrac != -1) {
       hausdorffDistanceObj.setDensifyFraction(densityFrac);

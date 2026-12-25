@@ -21,6 +21,8 @@
 
 Introduction: Returns the interpolated measure value of a linear measured LineString at the point closest to the specified point.
 
+Returns `NULL` if the LineString or Point is empty.
+
 !!!Note
     Make sure that both geometries have the same SRID, otherwise the function will throw an IllegalArgumentException.
 

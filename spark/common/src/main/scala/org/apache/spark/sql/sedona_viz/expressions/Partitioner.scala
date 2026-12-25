@@ -20,22 +20,18 @@ package org.apache.spark.sql.sedona_viz.expressions
 
 import org.apache.sedona.viz.core.Serde.PixelSerializer
 import org.apache.sedona.viz.core.VisualizationPartitioner
-import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.Expression
-import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
 import org.apache.spark.sql.catalyst.util.ArrayData
+import org.apache.spark.sql.sedona_sql.expressions.StrictExpression
 import org.apache.spark.sql.types.{DataType, StringType}
 import org.apache.spark.unsafe.types.UTF8String
 
-case class ST_TileName(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback {
+case class ST_TileName(inputExpressions: Seq[Expression]) extends StrictExpression {
   assert(inputExpressions.length == 2)
-  override def nullable: Boolean = false
 
-  override def eval(input: InternalRow): Any = {
-    val inputArray = inputExpressions(0).eval(input).asInstanceOf[ArrayData]
-    val zoomLevel = inputExpressions(1).eval(input).asInstanceOf[Int]
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val inputArray = values(0).asInstanceOf[ArrayData]
+    val zoomLevel = values(1).asInstanceOf[Int]
     val partPerAxis = Math.pow(2, zoomLevel).intValue()
     val serializer = new PixelSerializer
     val pixel = serializer.readPixel(inputArray.toByteArray())

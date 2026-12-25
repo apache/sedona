@@ -20,6 +20,7 @@ package org.apache.sedona.flink.expressions;
 
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.functions.ScalarFunction;
+import org.apache.sedona.common.annotations.PassNull;
 import org.apache.sedona.flink.GeometryTypeSerializer;
 import org.locationtech.jts.geom.Geometry;
 
@@ -86,7 +87,7 @@ public class FunctionsProj4 {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("String") String sourceCRS,
+        @PassNull @DataTypeHint("String") String sourceCRS,
         @DataTypeHint("String") String targetCRS) {
       Geometry geom = (Geometry) o;
       return org.apache.sedona.common.FunctionsProj4.transform(geom, sourceCRS, targetCRS);
@@ -112,7 +113,7 @@ public class FunctionsProj4 {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("String") String sourceCRS,
+        @PassNull @DataTypeHint("String") String sourceCRS,
         @DataTypeHint("String") String targetCRS,
         @DataTypeHint("Boolean") Boolean lenient) {
       Geometry geom = (Geometry) o;

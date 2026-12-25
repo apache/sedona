@@ -24,6 +24,7 @@ import static java.lang.Math.sin;
 import static java.lang.Math.sqrt;
 import static java.lang.Math.toRadians;
 
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -46,12 +47,8 @@ public class Haversine {
    */
   public static final double EARTH_POLAR_RADIUS = 6357000.0;
 
+  @NullOnEmpty
   public static Double distance(Geometry geom1, Geometry geom2, double avg_earth_radius) {
-    // An empty geometry has no coordinate (or centroid) to measure from. Return null like the
-    // planar ST_Distance does, instead of dereferencing a null coordinate.
-    if (geom1.isEmpty() || geom2.isEmpty()) {
-      return null;
-    }
     Coordinate coordinate1 =
         geom1.getGeometryType().equals("Point")
             ? geom1.getCoordinate()

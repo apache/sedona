@@ -4297,7 +4297,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         **kwargs,
     ) -> "GeoSeries":
         if single_sided:
-            # Reverse the following logic in common/src/main/java/org/apache/sedona/common/Functions.java buffer() to avoid negating the distance.
+            # Reverse the logic in org.apache.sedona.common.Functions.buffer() to avoid negating the distance.
             #   if (bufferParameters.isSingleSided()
             #       && (params.toLowerCase().contains("left") && radius < 0
             #           || params.toLowerCase().contains("right") && radius > 0)) {

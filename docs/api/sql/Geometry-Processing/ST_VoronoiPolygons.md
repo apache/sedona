@@ -19,7 +19,7 @@
 
 # ST_VoronoiPolygons
 
-Introduction: Returns a two-dimensional Voronoi diagram from the vertices of the supplied geometry. The result is a GeometryCollection of Polygons that covers an envelope larger than the extent of the input vertices. Returns null if input geometry is null. Returns an empty geometry collection if the input geometry contains only one vertex. Returns an empty geometry collection if the extend_to envelope has zero area.
+Introduction: Returns a two-dimensional Voronoi diagram from the vertices of the supplied geometry. The result is a GeometryCollection of Polygons that covers an envelope larger than the extent of the input vertices. Returns null if input geometry is null. Returns an empty geometry collection if the input geometry contains only one vertex. An empty `extend_to` geometry or an extent with zero width or height returns `GEOMETRYCOLLECTION EMPTY`. A null `extend_to` uses the default envelope.
 
 ![ST_VoronoiPolygons](../../../image/ST_VoronoiPolygons/ST_VoronoiPolygons.svg "ST_VoronoiPolygons")
 
@@ -27,7 +27,7 @@ Format: `ST_VoronoiPolygons(g1: Geometry, tolerance: Double, extend_to: Geometry
 
 Optional parameters:
 
-`tolerance` : The distance within which vertices will be considered equivalent. Robustness of the algorithm can be improved by supplying a nonzero tolerance distance. (default = 0.0)
+`tolerance` : The distance within which vertices will be considered equivalent. Supplying a nonzero tolerance can improve robustness. Omitting the tolerance defaults to 0.0. An explicit NULL tolerance returns NULL.
 
 `extend_to` : If a geometry is supplied as the "extend_to" parameter, the diagram will be extended to cover the envelope of the "extend_to" geometry, unless that envelope is smaller than the default envelope (default = NULL. By default, we extend the bounding box of the diagram by the max between bounding box's height and bounding box's width).
 

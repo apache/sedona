@@ -23,9 +23,18 @@ import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{ExpectsInputTypes, Expression}
 import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
 import org.apache.spark.sql.sedona_sql.UDT.{GeometryUDT, RasterUDT}
+import org.apache.spark.sql.sedona_sql.expressions.StrictExpression
 import org.apache.spark.sql.sedona_sql.expressions.implicits.InputExpressionEnhancer
 import org.apache.spark.sql.sedona_sql.expressions.raster.implicits.RasterInputExpressionEnhancer
 import org.apache.spark.sql.types.{AbstractDataType, BooleanType, DataType, DoubleType, IntegerType, StructField, StructType}
+
+import org.geotools.coverage.grid.GridCoverage2D
+import org.locationtech.jts.geom.Geometry
+
+private[raster] trait StrictRasterExpression extends StrictExpression with ExpectsInputTypes {
+  override protected def evalArgument(index: Int, input: InternalRow): Any =
+    if (index == 0) children.head.toRaster(input) else super.evalArgument(index, input)
+}
 
 private[apache] case class RS_Metadata(inputExpressions: Seq[Expression])
     extends Expression
@@ -87,11 +96,7 @@ private[apache] case class RS_Metadata(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class RS_SummaryStatsAll(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with ExpectsInputTypes {
-
-  override def nullable: Boolean = true
+    extends StrictRasterExpression {
 
   override def dataType: DataType = StructType(
     Seq(
@@ -102,32 +107,12 @@ private[apache] case class RS_SummaryStatsAll(inputExpressions: Seq[Expression])
       StructField("min", DoubleType, nullable = false),
       StructField("max", DoubleType, nullable = false)))
 
-  override def eval(input: InternalRow): Any = {
-    // Evaluate the input expressions
-    val rasterGeom = inputExpressions(0).toRaster(input)
-    val band = if (inputExpressions.length >= 2) {
-      inputExpressions(1).eval(input).asInstanceOf[Int]
-    } else {
-      1
-    }
-    val noData = if (inputExpressions.length >= 3) {
-      inputExpressions(2).eval(input).asInstanceOf[Boolean]
-    } else {
-      true
-    }
-
-    // Check if the raster geometry is null
-    if (rasterGeom == null) {
-      null
-    } else {
-      val summaryStatsAll = RasterBandAccessors.getSummaryStatsAll(rasterGeom, band, noData)
-
-      if (summaryStatsAll == null) {
-        return null
-      }
-      // Create an InternalRow with the summaryStatsAll
-      InternalRow.fromSeq(summaryStatsAll.map(_.asInstanceOf[Any]))
-    }
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val rasterGeom = values(0).asInstanceOf[GridCoverage2D]
+    val band = if (values.length >= 2) values(1).asInstanceOf[Int] else 1
+    val noData = if (values.length >= 3) values(2).asInstanceOf[Boolean] else true
+    val stats = RasterBandAccessors.getSummaryStatsAll(rasterGeom, band, noData)
+    if (stats == null) null else InternalRow.fromSeq(stats.map(_.asInstanceOf[Any]))
   }
 
   override def children: Seq[Expression] = inputExpressions
@@ -151,11 +136,7 @@ private[apache] case class RS_SummaryStatsAll(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class RS_ZonalStatsAll(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with ExpectsInputTypes {
-
-  override def nullable: Boolean = true
+    extends StrictRasterExpression {
 
   override def dataType: DataType = StructType(
     Seq(
@@ -169,47 +150,19 @@ private[apache] case class RS_ZonalStatsAll(inputExpressions: Seq[Expression])
       StructField("min", DoubleType, nullable = false),
       StructField("max", DoubleType, nullable = false)))
 
-  override def eval(input: InternalRow): Any = {
-    // Evaluate the input expressions
-    val rasterGeom = inputExpressions(0).toRaster(input)
-    val roi = if (inputExpressions.length >= 2) {
-      inputExpressions(1).toGeometry(input)
-    } else {
-      null
-    }
-    val band = if (inputExpressions.length >= 3) {
-      inputExpressions(2).eval(input).asInstanceOf[Int]
-    } else {
-      1
-    }
-    val allTouched = if (inputExpressions.length >= 4) {
-      inputExpressions(3).eval(input).asInstanceOf[Boolean]
-    } else {
-      false
-    }
-    val noData = if (inputExpressions.length >= 5) {
-      inputExpressions(4).eval(input).asInstanceOf[Boolean]
-    } else {
-      true
-    }
-    val lenient = if (inputExpressions.length >= 6) {
-      inputExpressions(5).eval(input).asInstanceOf[Boolean]
-    } else {
-      true
-    }
+  override protected def evalArgument(index: Int, input: InternalRow): Any =
+    if (index == 1) children(1).toGeometry(input) else super.evalArgument(index, input)
 
-    // Check if the raster geometry is null
-    if (rasterGeom == null) {
-      null
-    } else {
-      val zonalStatsAll =
-        RasterBandAccessors.getZonalStatsAll(rasterGeom, roi, band, allTouched, noData, lenient)
-      // Create an InternalRow with the zonalStatsAll
-      if (zonalStatsAll == null) {
-        return null
-      }
-      InternalRow.fromSeq(zonalStatsAll.map(_.asInstanceOf[Any]))
-    }
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val rasterGeom = values(0).asInstanceOf[GridCoverage2D]
+    val roi = values(1).asInstanceOf[Geometry]
+    val band = if (values.length >= 3) values(2).asInstanceOf[Int] else 1
+    val allTouched = if (values.length >= 4) values(3).asInstanceOf[Boolean] else false
+    val noData = if (values.length >= 5) values(4).asInstanceOf[Boolean] else true
+    val lenient = if (values.length >= 6) values(5).asInstanceOf[Boolean] else true
+    val stats =
+      RasterBandAccessors.getZonalStatsAll(rasterGeom, roi, band, allTouched, noData, lenient)
+    if (stats == null) null else InternalRow.fromSeq(stats.map(_.asInstanceOf[Any]))
   }
 
   override def children: Seq[Expression] = inputExpressions

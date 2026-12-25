@@ -93,10 +93,11 @@ private[apache] case class RS_MakeRasterForTesting(inputExpressions: Seq[Express
 
 private[apache] case class RS_Tile(inputExpressions: Seq[Expression])
     extends InferredExpression(
-      nullTolerantInferrableFunction3(RasterConstructors.rsTile),
-      nullTolerantInferrableFunction4(RasterConstructors.rsTile),
-      nullTolerantInferrableFunction5(RasterConstructors.rsTile),
-      nullTolerantInferrableFunction6(RasterConstructors.rsTile)) {
+      inferrableFunction3(RasterConstructors.rsTile),
+      // Band indices and padding options may be null. The raster and tile dimensions are required.
+      nullTolerantInferrableFunction4(RasterConstructors.rsTile).requireNonNullAt(0, 2, 3),
+      nullTolerantInferrableFunction5(RasterConstructors.rsTile).requireNonNullAt(0, 2, 3),
+      nullTolerantInferrableFunction6(RasterConstructors.rsTile).requireNonNullAt(0, 2, 3)) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }
@@ -109,15 +110,15 @@ private[apache] case class RS_TileExplode(children: Seq[Expression])
 
   override def eval(input: InternalRow): TraversableOnce[InternalRow] = {
     val raster = arguments.rasterExpr.toRaster(input)
-    if (raster == null) {
+    val tileWidth = arguments.tileWidthExpr.eval(input)
+    val tileHeight = arguments.tileHeightExpr.eval(input)
+    if (raster == null || tileWidth == null || tileHeight == null) {
       return Iterator.empty
     }
     val bandIndices = arguments.bandIndicesExpr.eval(input).asInstanceOf[ArrayData] match {
       case null => null
       case value: Any => value.toIntArray
     }
-    val tileWidth = arguments.tileWidthExpr.eval(input).asInstanceOf[Int]
-    val tileHeight = arguments.tileHeightExpr.eval(input).asInstanceOf[Int]
     val padWithNoDataValue = arguments.padWithNoDataExpr.eval(input).asInstanceOf[Boolean]
     // null inherits the source band's nodata value; an explicit NaN is a NaN nodata value
     val noDataValue: java.lang.Double = arguments.noDataValExpr.eval(input) match {
@@ -132,8 +133,8 @@ private[apache] case class RS_TileExplode(children: Seq[Expression])
     val tileIterator = RasterConstructors.generateTiles(
       raster,
       bandIndices,
-      tileWidth,
-      tileHeight,
+      tileWidth.asInstanceOf[Int],
+      tileHeight.asInstanceOf[Int],
       padWithNoDataValue,
       noDataValue)
     tileIterator.setAutoDisposeSource(true)
@@ -177,7 +178,9 @@ object RS_TileExplode {
     }
     val rasterExpr = inputExpressions.head
     val arg1Type = inputExpressions(1).dataType
-    if (arg1Type.isInstanceOf[ArrayType] || arg1Type == NullType) {
+    val noBandArgument =
+      inputExpressions.length < 4 || inputExpressions(3).dataType == BooleanType
+    if (arg1Type.isInstanceOf[ArrayType] || (arg1Type == NullType && !noBandArgument)) {
       // raster rast, int[] nband, integer width, integer height, boolean padwithnodata=FALSE, double nodataval=NULL
       Arguments(
         rasterExpr,
@@ -186,7 +189,7 @@ object RS_TileExplode {
         inputExpressions(3),
         if (inputExpressions.length > 4) inputExpressions(4) else Literal(false),
         if (inputExpressions.length > 5) inputExpressions(5) else Literal(null))
-    } else if (inputExpressions.length < 4 || inputExpressions(3).dataType == BooleanType) {
+    } else if (noBandArgument) {
       // raster rast, integer width, integer height, boolean padwithnodata=FALSE, double nodataval=NULL
       Arguments(
         rasterExpr,

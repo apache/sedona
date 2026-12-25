@@ -21,6 +21,7 @@ package org.apache.sedona.flink.expressions;
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.functions.ScalarFunction;
 import org.apache.sedona.common.Functions;
+import org.apache.sedona.common.annotations.PassNull;
 import org.apache.sedona.common.enums.FileDataSplitter;
 import org.apache.sedona.common.enums.GeometryType;
 import org.apache.sedona.common.geometryObjects.Box2D;
@@ -146,7 +147,7 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String s, @DataTypeHint("String") String inputDelimiter)
+        @DataTypeHint("String") String s, @PassNull @DataTypeHint("String") String inputDelimiter)
         throws ParseException {
       return getGeometryByType(s, inputDelimiter, GeometryType.POINT);
     }
@@ -191,7 +192,7 @@ public class Constructors {
     public Geometry eval(
         @DataTypeHint("Double") Double x,
         @DataTypeHint("Double") Double y,
-        @DataTypeHint("Double") Double z)
+        @PassNull @DataTypeHint("Double") Double z)
         throws ParseException {
       return org.apache.sedona.common.Constructors.makePoint(x, y, z, null);
     }
@@ -203,8 +204,8 @@ public class Constructors {
     public Geometry eval(
         @DataTypeHint("Double") Double x,
         @DataTypeHint("Double") Double y,
-        @DataTypeHint("Double") Double z,
-        @DataTypeHint("Double") Double m)
+        @PassNull @DataTypeHint("Double") Double z,
+        @PassNull @DataTypeHint("Double") Double m)
         throws ParseException {
       return org.apache.sedona.common.Constructors.makePoint(x, y, z, m);
     }
@@ -216,7 +217,8 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String lineString, @DataTypeHint("String") String inputDelimiter)
+        @DataTypeHint("String") String lineString,
+        @PassNull @DataTypeHint("String") String inputDelimiter)
         throws ParseException {
       // The default delimiter is comma. Otherwise, use the delimiter given by the user
       return getGeometryByType(lineString, inputDelimiter, GeometryType.LINESTRING);
@@ -237,7 +239,8 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String lineString, @DataTypeHint("String") String inputDelimiter)
+        @DataTypeHint("String") String lineString,
+        @PassNull @DataTypeHint("String") String inputDelimiter)
         throws ParseException {
       // The default delimiter is comma. Otherwise, use the delimiter given by the user
       return new ST_LineFromText().eval(lineString, inputDelimiter);
@@ -258,7 +261,8 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String polygonString, @DataTypeHint("String") String inputDelimiter)
+        @DataTypeHint("String") String polygonString,
+        @PassNull @DataTypeHint("String") String inputDelimiter)
         throws ParseException {
       // The default delimiter is comma. Otherwise, use the delimiter given by the user
       return getGeometryByType(polygonString, inputDelimiter, GeometryType.POLYGON);
@@ -629,7 +633,7 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String value, @DataTypeHint("Int") Integer precision)
+        @DataTypeHint("String") String value, @PassNull @DataTypeHint("Int") Integer precision)
         throws ParseException, GeoHashDecoder.InvalidGeoHashException {
       // The default precision is the geohash length. Otherwise, use the precision given by the user
       return GeoHashDecoder.decode(value, precision);
@@ -651,7 +655,7 @@ public class Constructors {
         rawSerializer = GeometryTypeSerializer.class,
         bridgedTo = Geometry.class)
     public Geometry eval(
-        @DataTypeHint("String") String value, @DataTypeHint("Int") Integer precision) {
+        @DataTypeHint("String") String value, @PassNull @DataTypeHint("Int") Integer precision) {
       // The default precision is the geohash length. Otherwise, use the precision given by the user
       return org.apache.sedona.common.Constructors.pointFromGeoHash(value, precision);
     }
