@@ -8272,6 +8272,56 @@ public class FunctionsTest extends TestBase {
         new String[] {"12303012300", "12303012302", "12303012301", "12303012303"}, tiles);
   }
 
+  @Test
+  public void testBingTileCellIDsOnTileBoundaries() {
+    for (int zoom : new int[] {1, 11}) {
+      for (double[] lonLat :
+          new double[][] {
+            {0.0, 0.0},
+            {-180.0, 10.0},
+            {-90.0, 10.0},
+            {10.0, 0.0},
+            {0.0, 10.0},
+            {0.0, 85.05112877980659}
+          }) {
+        Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(lonLat[0], lonLat[1]));
+        String[] tiles = Functions.bingTileCellIDs(point, zoom);
+        assertArrayEquals(new String[] {Functions.bingTileAt(lonLat[0], lonLat[1], zoom)}, tiles);
+      }
+
+      Geometry verticalMeridian =
+          GEOMETRY_FACTORY.createLineString(coordArray(0.0, 10.0, 0.0, 20.0));
+      String[] verticalTiles = Functions.bingTileCellIDs(verticalMeridian, zoom);
+      assertTrue(verticalTiles.length > 0);
+      for (String tile : verticalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(verticalMeridian));
+      }
+
+      Geometry westEdgeLine =
+          GEOMETRY_FACTORY.createLineString(coordArray(-180.0, 10.0, -180.0, 20.0));
+      String[] westEdgeTiles = Functions.bingTileCellIDs(westEdgeLine, zoom);
+      assertTrue(westEdgeTiles.length > 0);
+      for (String tile : westEdgeTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(westEdgeLine));
+      }
+
+      Geometry horizontalEquator =
+          GEOMETRY_FACTORY.createLineString(coordArray(10.0, 0.0, 20.0, 0.0));
+      String[] horizontalTiles = Functions.bingTileCellIDs(horizontalEquator, zoom);
+      assertTrue(horizontalTiles.length > 0);
+      for (String tile : horizontalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(horizontalEquator));
+      }
+    }
+
+    Geometry boundarySliver =
+        GEOMETRY_FACTORY.createPolygon(
+            coordArray(-1e-15, 0.0, 0.0, 0.0, 0.0, 10.0, -1e-15, 10.0, -1e-15, 0.0));
+    String[] sliverTiles = Functions.bingTileCellIDs(boundarySliver, 1);
+    assertArrayEquals(new String[] {"0"}, sliverTiles);
+    assertTrue(Functions.bingTilePolygon(sliverTiles[0]).covers(boundarySliver));
+  }
+
   @Test(expected = IllegalArgumentException.class)
   public void testBingTileCellIDsZoomTooSmall() {
     // zoom=0 is invalid
