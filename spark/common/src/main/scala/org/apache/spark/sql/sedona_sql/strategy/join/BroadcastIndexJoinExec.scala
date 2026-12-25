@@ -370,7 +370,13 @@ case class BroadcastIndexJoinExec(
       case _ =>
         streamResultsRaw.map(row => {
           val shape = if (isRasterPredicate) {
-            TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row, seen)
+            val envelope =
+              TraitJoinQueryBase.shapeToWGS84Envelope(boundStreamShape, row, seen)
+            if (envelope != null && broadcast.distance.isDefined) {
+              expandRasterFilterEnvelope(envelope, 0.0)
+            } else {
+              envelope
+            }
           } else {
             TraitJoinQueryBase.shapeToGeometry(boundStreamShape, row)
           }

@@ -1149,6 +1149,7 @@ class JoinQueryDetector(sparkSession: SparkSession) extends SparkStrategy {
             } else {
               if (broadcastSide.get == side) (Some(distanceExpr), None)
               else if (distanceExpr.references.isEmpty) (Some(distanceExpr), None)
+              else if (isRasterPredicate) (Some(Literal(0.0)), Some(distanceExpr))
               else (None, Some(distanceExpr))
             }
           case _ =>
