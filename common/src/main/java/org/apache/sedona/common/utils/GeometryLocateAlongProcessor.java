@@ -83,7 +83,8 @@ public class GeometryLocateAlongProcessor {
   }
 
   private Geometry locateAlongPoint(Point point, double measure, double offset) {
-    if (measure == point.getCoordinate().getM()) {
+    // an empty point has no coordinate, and so no measure
+    if (!point.isEmpty() && measure == point.getCoordinate().getM()) {
       return point;
     }
     return null;

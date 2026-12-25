@@ -6903,6 +6903,22 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void locateAlongLeavesOutEmptyPoints() throws ParseException {
+    assertNull(Functions.locateAlong(Constructors.geomFromWKT("POINT EMPTY", 0), 5));
+
+    // {input, points at measure 5}
+    String[][] cases = {
+      {"MULTIPOINT M (EMPTY, (1 1 5))", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M ((1 1 5), EMPTY)", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M (EMPTY, (1 1 6))", "MULTIPOINT EMPTY"}
+    };
+    for (String[] c : cases) {
+      Geometry geom = Constructors.geomFromWKT(c[0], 0);
+      assertEquals(c[0], c[1], Functions.asWKT(Functions.locateAlong(geom, 5)));
+    }
+  }
+
+  @Test
   public void maximumInscribedCircle() throws ParseException {
     Geometry geom =
         Constructors.geomFromEWKT(
