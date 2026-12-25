@@ -29,6 +29,7 @@ import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.utils.FormatUtils;
 import org.apache.sedona.common.utils.GMLGeometryReader;
 import org.apache.sedona.common.utils.GeoHashDecoder;
+import org.datasyslab.jts.geom.impl.DeclaredCoordinateSequence;
 import org.datasyslab.jts.io.WKBReader;
 import org.datasyslab.jts.io.WKTReader;
 import org.locationtech.jts.geom.*;
@@ -166,7 +167,8 @@ public class Constructors {
       return geometryFactory.createPoint(new Coordinate(x, y));
     }
     if (z != null && m == null) {
-      return geometryFactory.createPoint(new Coordinate(x, y, z));
+      return geometryFactory.createPoint(
+          new DeclaredCoordinateSequence(new Coordinate[] {new Coordinate(x, y, z)}, 3, 0));
     }
     if (z == null) {
       return geometryFactory.createPoint(new CoordinateXYZM(x, y, 0, m));
@@ -185,7 +187,8 @@ public class Constructors {
    */
   public static Geometry pointZ(double x, double y, double z, int srid) {
     GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), srid);
-    return geometryFactory.createPoint(new Coordinate(x, y, z));
+    return geometryFactory.createPoint(
+        new DeclaredCoordinateSequence(new Coordinate[] {new Coordinate(x, y, z)}, 3, 0));
   }
 
   /**

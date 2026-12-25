@@ -17,6 +17,16 @@
  under the License.
  -->
 
+## Sedona 2.0.1
+
+### Behavior Changes
+
+* **Missing Z/M ordinates return NULL**: `ST_Z` and `ST_M` now return `NULL` instead of
+  `NaN` when a point's requested ordinate is missing. Explicitly stored NaN ordinates
+  remain NaN, matching PostGIS, DuckDB, and SedonaDB. For example,
+  `ST_Z(ST_GeomFromWKT('POINT (1 2)'))` and `ST_M(ST_GeomFromWKT('POINT Z (1 2 3)'))`
+  now return `NULL`. Use `IS NULL` instead of `isnan` to detect these results.
+
 ## Sedona 2.0.0
 
 Sedona 2.0.0 is compiled against:

@@ -33,6 +33,7 @@ import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.geometryObjects.Circle;
+import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.apache.sedona.common.jts2geojson.GeoJSONWriter;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.subDivide.GeometrySubDivider;
@@ -739,14 +740,17 @@ public class Functions {
   }
 
   public static Double z(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
-      return geometry.getCoordinate().z;
+    // Declared dimensions distinguish explicit NaN Z from JTS's padding for XY points.
+    if (geometry instanceof Point
+        && !geometry.isEmpty()
+        && GeometrySerializer.getCoordinateType(geometry).hasZ) {
+      return geometry.getCoordinate().getZ();
     }
     return null;
   }
 
   public static Double m(Geometry geom) {
-    if (geom instanceof Point && geom.getCoordinate() != null) {
+    if (geom instanceof Point && !geom.isEmpty() && ((Point) geom).getCoordinateSequence().hasM()) {
       return geom.getCoordinate().getM();
     }
     return null;
