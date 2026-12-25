@@ -40,6 +40,9 @@ public class GeometryDuplicateCoordinateRemover {
 
     if (numPoint < minPoints) return new Coordinate[0];
 
+    // Write into a new array: coords can be the input geometry's own coordinate array.
+    Coordinate[] output = new Coordinate[numPoint];
+    output[0] = coords[0];
     Coordinate lastPoint = coords[0];
     int writeIndex = 1;
 
@@ -64,15 +67,12 @@ public class GeometryDuplicateCoordinateRemover {
         }
       }
 
-      coords[writeIndex] = currentPoint;
+      output[writeIndex] = currentPoint;
       totalPointsOut++;
       writeIndex++;
       lastPoint = currentPoint;
     }
-    Coordinate[] newCoordinates = new Coordinate[totalPointsOut];
-    System.arraycopy(coords, 0, newCoordinates, 0, totalPointsOut);
-
-    return newCoordinates;
+    return Arrays.copyOf(output, totalPointsOut);
   }
 
   public static Coordinate[] removeDuplicatePointsMultiPoint(

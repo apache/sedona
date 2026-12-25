@@ -3318,6 +3318,23 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void removeRepeatedPointsLeavesInputUnchanged() throws ParseException {
+    String[] inputs = {
+      "LINESTRING ZM (0 0 0 0, 10 0 5 60, 10 0 8 90)",
+      "LINESTRING Z (0 0 0, 5 5 1, 5 5 2, 10 0 8)",
+      "POLYGON ZM ((0 0 8 90, 10 0 1 10, 10 10 2 20, 0 0 5 60, 0 0 8 90))"
+    };
+    for (String wkt : inputs) {
+      for (double tolerance : new double[] {0, 0.001}) {
+        Geometry geom = Constructors.geomFromWKT(wkt, 0);
+        String before = Functions.asWKT(geom);
+        Functions.removeRepeatedPoints(geom, tolerance);
+        assertEquals(before, Functions.asWKT(geom));
+      }
+    }
+  }
+
+  @Test
   public void removeRepeatedPointsPolygon() throws ParseException {
     Geometry geom =
         Constructors.geomFromWKT(
