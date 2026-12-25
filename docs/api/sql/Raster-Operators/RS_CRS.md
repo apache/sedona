@@ -44,6 +44,8 @@ Since: `v1.9.0`
 | `'wkt1'` | Well-Known Text 1 (OGC 01-009). Legacy format, widely supported. |
 | `'proj'` | PROJ string format. Compact, human-readable representation. |
 
+A raster in a local CRS, such as one set from `LOCAL_CS[...]`, is in an engineering CRS: `EngineeringCRS` in PROJJSON and `ENGCRS` in WKT2. A PROJ string cannot describe a local CRS, so the `'proj'` format raises an error for it. Before `v2.0.1` these three formats described a geographic CRS for such a raster.
+
 ## SQL Examples
 
 Getting CRS in default PROJJSON format:
