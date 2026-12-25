@@ -71,6 +71,48 @@ class NullInputSuite extends TestBaseScala {
     assert(rows(2).toSeq.forall(_ == null))
   }
 
+  it("returns null when projection, interpolation or line editing needs a missing coordinate") {
+    val row = sparkSession
+      .sql("""
+        |SELECT ST_Project(emptyPoint, 2, 0), ST_Project(emptyPoint, 2, 0, true),
+        |       ST_InterpolatePoint(measured, emptyPoint), ST_InterpolatePoint(emptyLine, p),
+        |       ST_AddPoint(line, emptyPoint), ST_AddPoint(emptyLine, p, 0),
+        |       ST_SetPoint(line, 0, emptyPoint), ST_SetPoint(emptyLine, 0, p),
+        |       ST_Y(ST_Project(p, 2, 0)), ST_InterpolatePoint(measured, p),
+        |       ST_AsText(ST_AddPoint(line, p)), ST_AsText(ST_SetPoint(line, 0, p))
+        |FROM (SELECT ST_GeomFromWKT('POINT EMPTY') AS emptyPoint,
+        |             ST_GeomFromWKT('LINESTRING EMPTY') AS emptyLine,
+        |             ST_GeomFromWKT('POINT (1 1)') AS p,
+        |             ST_GeomFromWKT('LINESTRING (0 0, 2 0)') AS line,
+        |             ST_GeomFromWKT('LINESTRING M (0 0 10, 2 0 20)') AS measured)
+        |""".stripMargin)
+      .head()
+    assert((0 until 8).forall(row.isNullAt))
+    assert(row.getDouble(8) == 3.0)
+    assert(row.getDouble(9) == 15.0)
+    assert(row.getString(10) == "LINESTRING (0 0, 2 0, 1 1)")
+    assert(row.getString(11) == "LINESTRING (1 1, 2 0)")
+  }
+
+  it("returns null for empty inscribed circles but preserves defined empty geometry results") {
+    val row = sparkSession
+      .sql("""
+        |SELECT ST_MaximumInscribedCircle(emptyPolygon),
+        |       ST_MaximumInscribedCircle(emptyPolygon, 0.1),
+        |       ST_AsText(ST_MakeLine(emptyPoint, ST_Point(1, 2))),
+        |       ST_AsText(ST_MakeLine(emptyPoint, emptyPoint)),
+        |       ST_AsText(ST_VoronoiPolygons(points, 0.0, emptyPolygon))
+        |FROM (SELECT ST_GeomFromWKT('POLYGON EMPTY') AS emptyPolygon,
+        |             ST_GeomFromWKT('POINT EMPTY') AS emptyPoint,
+        |             ST_GeomFromWKT('MULTIPOINT ((0 0), (1 1))') AS points)
+        |""".stripMargin)
+      .head()
+    assert(row.isNullAt(0) && row.isNullAt(1))
+    assert(row.getString(2) == "LINESTRING (1 2, 1 2)")
+    assert(row.getString(3) == "LINESTRING EMPTY")
+    assert(row.getString(4) == "GEOMETRYCOLLECTION EMPTY")
+  }
+
   it("propagates null coordinates and tolerances while preserving optional arguments") {
     val row = sparkSession
       .sql("""

@@ -153,6 +153,82 @@ public class ScalarNullHandlingTest extends TestBase {
   }
 
   @Test
+  public void coordinateFunctionsReturnNullForEmptyPointsAndLines() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_Project(p, 1.0, 0.0), ST_InterpolatePoint(m, p),"
+                    + " ST_AddPoint(l, p), ST_AddPoint(l, p, 1), ST_SetPoint(l, 0, p),"
+                    + " ST_Project(ep, 1.0, 0.0), ST_Project(ep, 1.0, 0.0, TRUE),"
+                    + " ST_InterpolatePoint(m, ep), ST_InterpolatePoint(em, p),"
+                    + " ST_AddPoint(l, ep), ST_AddPoint(el, p),"
+                    + " ST_AddPoint(l, ep, 1), ST_AddPoint(el, p, 0),"
+                    + " ST_SetPoint(l, 0, ep), ST_SetPoint(el, 0, p)"
+                    + " FROM (SELECT ST_GeomFromWKT('POINT (1 1)') p, ST_GeomFromWKT('POINT EMPTY') ep,"
+                    + " ST_GeomFromWKT('LINESTRING (0 0, 2 0)') l, ST_GeomFromWKT('LINESTRING EMPTY') el,"
+                    + " ST_GeomFromWKT('LINESTRING M (0 0 1, 2 0 5)') m,"
+                    + " ST_GeomFromWKT('LINESTRING M EMPTY') em) AS inputs"));
+    assertEquals("POINT (1 2)", row.getField(0).toString());
+    assertEquals(3.0, (Double) row.getField(1), 1e-12);
+    assertEquals("LINESTRING (0 0, 2 0, 1 1)", row.getField(2).toString());
+    assertEquals("LINESTRING (0 0, 1 1, 2 0)", row.getField(3).toString());
+    assertEquals("LINESTRING (1 1, 2 0)", row.getField(4).toString());
+    for (int i = 5; i < row.getArity(); i++) {
+      assertNull("Expected NULL in column " + i, row.getField(i));
+    }
+  }
+
+  @Test
+  public void projectStillValidatesNonPointInputsBeforeCheckingForEmptiness() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_Project(ST_GeomFromWKT('LINESTRING EMPTY'), 1.0, 0.0, TRUE),"
+                    + " ST_Project(ST_GeomFromWKT('LINESTRING (0 0, 1 1)'), 1.0, 0.0, TRUE)"));
+    assertEquals("POINT EMPTY", row.getField(0).toString());
+    assertEquals("POINT EMPTY", row.getField(1).toString());
+
+    Throwable failure =
+        assertThrows(
+            Exception.class,
+            () ->
+                first(
+                    tableEnv.sqlQuery(
+                        "SELECT ST_Project(ST_GeomFromWKT('LINESTRING EMPTY'), 1.0, 0.0)")));
+    while (failure.getCause() != null) failure = failure.getCause();
+    assertTrue(failure.toString(), failure instanceof IllegalArgumentException);
+    assertTrue(failure.getMessage().contains("Point"));
+  }
+
+  @Test
+  public void makeLineSkipsEmptyInputsAndRepeatsASingleCoordinate() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_MakeLine(ep, p), ST_MakeLine(ARRAY[p, ep]), ST_MakeLine(ep, ep)"
+                    + " FROM (SELECT ST_GeomFromWKT('POINT (1 2)') p, ST_GeomFromWKT('POINT EMPTY') ep) AS inputs"));
+    assertEquals("LINESTRING (1 2, 1 2)", row.getField(0).toString());
+    assertEquals("LINESTRING (1 2, 1 2)", row.getField(1).toString());
+    assertEquals("LINESTRING EMPTY", row.getField(2).toString());
+  }
+
+  @Test
+  public void voronoiDistinguishesZeroAreaExtentFromDefaultExtent() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_VoronoiPolygons(sites, 0.0, ST_GeomFromWKT('POLYGON EMPTY')),"
+                    + " ST_VoronoiPolygons(sites, 0.0, ST_GeomFromWKT('POINT (1 1)')),"
+                    + " ST_VoronoiPolygons(sites, 0.0, ST_GeomFromWKT('LINESTRING (0 0, 0 1)')),"
+                    + " ST_NumGeometries(ST_VoronoiPolygons(sites, 0.0, ST_GeomFromWKT(CAST(NULL AS STRING))))"
+                    + " FROM (SELECT ST_GeomFromWKT('MULTIPOINT ((0 0), (2 2))') sites) AS inputs"));
+    for (int i = 0; i < 3; i++) {
+      assertEquals("GEOMETRYCOLLECTION EMPTY", row.getField(i).toString());
+    }
+    assertEquals(2, row.getField(3));
+  }
+
+  @Test
   public void sqlPassesNullToArgumentsWithDefinedDefaults() {
     Row row =
         first(

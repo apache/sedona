@@ -2247,7 +2247,7 @@ private[apache] case class ST_Rotate(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_InterpolatePoint(inputExpressions: Seq[Expression])
-    extends InferredExpression(inferrableFunction2(Functions.interpolatePoint)) {
+    extends InferredExpression(Functions.interpolatePoint _) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) =
     copy(inputExpressions = newChildren)
 }

@@ -116,6 +116,88 @@ public class NullOnEmptyTest {
   }
 
   @Test
+  public void pointEditorsRequireCoordinates() {
+    Point point = FACTORY.createPoint(new Coordinate(1, 2));
+    Geometry line =
+        FACTORY.createLineString(new Coordinate[] {new Coordinate(0, 0), new Coordinate(2, 2)});
+    for (Point missing : new Point[] {null, FACTORY.createPoint()}) {
+      assertNull(Functions.addPoint(line, missing));
+      assertNull(Functions.addPoint(line, missing, 1));
+      assertNull(Functions.setPoint(line, -1, missing));
+      assertNull(Functions.project(missing, 1, 0));
+      assertNull(Functions.project(missing, 1, 0, true));
+    }
+    Geometry emptyLine = FACTORY.createLineString();
+    assertNull(Functions.addPoint(emptyLine, point));
+    assertNull(Functions.addPoint(emptyLine, point, 0));
+    assertNull(Functions.setPoint(emptyLine, 0, point));
+    assertThrows(IllegalArgumentException.class, () -> Functions.project(emptyLine, 1, 0));
+    assertEquals("POINT EMPTY", Functions.project(emptyLine, 1, 0, true).toText());
+  }
+
+  @Test
+  public void interpolatePointRequiresBothCoordinates() throws Exception {
+    Geometry track = Constructors.geomFromEWKT("LINESTRING M (0 0 1, 2 0 3)");
+    Point point = FACTORY.createPoint(new Coordinate(1, 1));
+    assertNull(Functions.interpolatePoint(FACTORY.createLineString(), point));
+    assertNull(Functions.interpolatePoint(track, FACTORY.createPoint()));
+    assertNull(Functions.interpolatePoint(null, point));
+    assertNull(Functions.interpolatePoint(track, null));
+    assertEquals(2.0, Functions.interpolatePoint(track, point), 0.0);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Functions.interpolatePoint(FACTORY.createPoint(), point));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Functions.interpolatePoint(track, FACTORY.createLineString()));
+  }
+
+  @Test
+  public void maximumInscribedCircleHasNoResultForEmptyInputs() {
+    for (Geometry missing :
+        new Geometry[] {
+          null, FACTORY.createPoint(), FACTORY.createLineString(), FACTORY.createPolygon()
+        }) {
+      assertNull(Functions.maximumInscribedCircle(missing));
+      assertNull(Functions.maximumInscribedCircle(missing, 0));
+      assertNull(Functions.maximumInscribedCircle(missing, 1));
+    }
+  }
+
+  @Test
+  public void makeLineKeepsTheCoordinatesThatRemain() throws Exception {
+    Geometry empty = Constructors.geomFromEWKT("SRID=3857;POINT EMPTY");
+    Geometry point = Constructors.geomFromEWKT("POINT ZM (1 2 3 4)");
+    Geometry line = Functions.makeLine(empty, point);
+    assertEquals(3857, line.getSRID());
+    assertEquals(2, line.getNumPoints());
+    assertEquals(4.0, line.getCoordinates()[1].getM(), 0);
+    assertNotSame(line.getCoordinates()[0], line.getCoordinates()[1]);
+    assertEquals("LINESTRING (1 2, 1 2)", line.toText());
+    assertEquals(line.toText(), Functions.makeLine(new Geometry[] {point, empty}).toText());
+    assertEquals("LINESTRING EMPTY", Functions.makeLine(empty, empty).toText());
+    assertEquals(line.toText(), Functions.makeLine(empty, line).toText());
+  }
+
+  @Test
+  public void voronoiUsesTheExtentEnvelopeAndPreservesTheInputFactory() throws Exception {
+    Geometry sites = Constructors.geomFromEWKT("SRID=3857;MULTIPOINT ((0 0), (2 2))");
+    for (String extent :
+        new String[] {
+          "POLYGON EMPTY", "POINT (0 0)", "LINESTRING (0 0, 0 2)", "LINESTRING (0 0, 2 0)"
+        }) {
+      Geometry result = Functions.voronoiPolygons(sites, 0, Constructors.geomFromEWKT(extent));
+      assertEquals("GEOMETRYCOLLECTION EMPTY", result.toText());
+      assertSame(sites.getFactory(), result.getFactory());
+    }
+    assertEquals(2, Functions.voronoiPolygons(sites, 0, null).getNumGeometries());
+    assertEquals(
+        2,
+        Functions.voronoiPolygons(sites, 0, Constructors.geomFromEWKT("LINESTRING (0 0, 2 2)"))
+            .getNumGeometries());
+  }
+
+  @Test
   public void aNonemptyCollectionCanContainEmptyMembers() {
     Point empty = FACTORY.createPoint();
     Point origin = FACTORY.createPoint(new Coordinate(0, 0));

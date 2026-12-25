@@ -4245,7 +4245,7 @@ public class Functions {
 
   public static class ST_InterpolatePoint extends ScalarFunction {
     @DataTypeHint("Double")
-    public double eval(
+    public Double eval(
         @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,

@@ -1329,6 +1329,7 @@ public class Functions {
     return addPoint(linestring, point, -1);
   }
 
+  @NullOnEmpty
   public static Geometry addPoint(Geometry linestring, Geometry point, int position) {
     if (linestring instanceof LineString && point instanceof Point) {
       List<Coordinate> coordinates = new ArrayList<>(Arrays.asList(linestring.getCoordinates()));
@@ -1373,6 +1374,7 @@ public class Functions {
     return removeRepeatedPoints(geom, 0);
   }
 
+  @NullOnEmpty
   public static Geometry setPoint(Geometry linestring, int position, Geometry point) {
     if (linestring instanceof LineString) {
       List<Coordinate> coordinates = new ArrayList<>(Arrays.asList(linestring.getCoordinates()));
@@ -1467,7 +1469,12 @@ public class Functions {
     builder.setSites(geom);
     builder.setTolerance(tolerance);
     if (extendTo != null) {
-      builder.setClipEnvelope(extendTo.getEnvelopeInternal());
+      Envelope extent = extendTo.getEnvelopeInternal();
+      // A zero-area clip cannot contain a Voronoi cell. A null extent uses the default below.
+      if (extent.getArea() == 0) {
+        return geom.getFactory().createGeometryCollection();
+      }
+      builder.setClipEnvelope(extent);
     } else {
       Envelope e = geom.getEnvelopeInternal();
       e.expandBy(Math.max(e.getWidth(), e.getHeight()));
@@ -1607,7 +1614,7 @@ public class Functions {
   }
 
   public static InscribedCircle maximumInscribedCircle(Geometry geometry) {
-    return maximumInscribedCircle(geometry, defaultMaximumInscribedCircleTolerance(geometry));
+    return maximumInscribedCircle(geometry, 0.0);
   }
 
   private static double defaultMaximumInscribedCircleTolerance(Geometry geometry) {
@@ -1616,6 +1623,7 @@ public class Functions {
     return size / 1000.0;
   }
 
+  @NullOnEmpty
   public static InscribedCircle maximumInscribedCircle(Geometry geometry, double tolerance) {
     if (Double.isNaN(tolerance)) {
       return null;
@@ -1628,7 +1636,7 @@ public class Functions {
     // A non-empty zero-extent geometry has no positive automatic tolerance.
     // GEOS returns the coincident center and boundary point for this case,
     // while JTS rejects a zero tolerance before evaluating the geometry.
-    if (tolerance == 0.0 && !geometry.isEmpty()) {
+    if (tolerance == 0.0) {
       Point point = geometry.getFactory().createPoint(geometry.getCoordinate());
       return new InscribedCircle(point, point.copy(), 0.0);
     }
@@ -2065,6 +2073,7 @@ public class Functions {
     return dimension;
   }
 
+  @NullOnEmpty(Point.class)
   public static Geometry project(Geometry point, double distance, double azimuth, boolean lenient) {
     if (!point.getClass().getSimpleName().equals("Point")) {
       if (lenient) {
@@ -2606,6 +2615,11 @@ public class Functions {
       }
     }
 
+    // As for geography, empty components contribute no coordinates. JTS needs two vertices
+    // for a nonempty line, so repeat a lone surviving coordinate without losing its Z or M.
+    if (coordinates.size() == 1) {
+      coordinates.add(coordinates.get(0).copy());
+    }
     Coordinate[] coords = coordinates.toArray(new Coordinate[0]);
     GeometryFactory factory = (geoms.length > 0) ? geoms[0].getFactory() : new GeometryFactory();
     return factory.createLineString(coords);
@@ -3355,11 +3369,12 @@ public class Functions {
    * This function returns the m coordinate of the closest point in a LineString to the specified
    * Point.
    *
-   * @param geom1 The LineString (with or without M values) to be evaluated.
+   * @param geom1 The measured LineString to be evaluated.
    * @param geom2 The Point object to find the closest point to.
-   * @return The interpolated M value of the closest point on the LineString.
+   * @return The interpolated M value, or null if either input is null or empty.
    */
-  public static double interpolatePoint(Geometry geom1, Geometry geom2) {
+  public static Double interpolatePoint(
+      @NullOnEmpty(LineString.class) Geometry geom1, @NullOnEmpty(Point.class) Geometry geom2) {
     if (!(Geometry.TYPENAME_LINESTRING.equalsIgnoreCase(geom1.getGeometryType()))) {
       throw new IllegalArgumentException(
           String.format(
