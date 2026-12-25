@@ -36,6 +36,7 @@ import org.apache.flink.table.api.Table;
 import org.apache.flink.types.Row;
 import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.geography.Constructors;
+import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.flink.expressions.Functions;
 import org.apache.sedona.flink.expressions.geography.GeographyConstructors;
 import org.junit.BeforeClass;
@@ -416,6 +417,24 @@ public class GeographyFunctionTest extends TestBase {
         eval("LINESTRING EMPTY", call(Functions.ST_ConvexHull.class.getSimpleName(), $("geog")));
     assertEquals("LINESTRING EMPTY", ((Geography) empty).toString());
     assertEquals(4326, ((Geography) empty).getSRID());
+  }
+
+  @Test
+  public void testConvexHullFullSphere() throws Exception {
+    String wkt =
+        "MULTIPOINT ((146.44772486 -24.95887962), (-18.96396394 -27.00894737), "
+            + "(23.66487504 50.26089615), (16.64006241 -1.77950318), "
+            + "(34.50265652 29.79112751), (-110.74811553 61.71147048))";
+    String convexHull = Functions.ST_ConvexHull.class.getSimpleName();
+    Geography hull = (Geography) eval(wkt, 4269, call(convexHull, $("geog")));
+    assertEquals(
+        "POLYGON ((0 -90, 0 -90))", org.apache.sedona.common.geography.Functions.asText(hull));
+    assertEquals(4269, hull.getSRID());
+
+    Object area =
+        eval(wkt, call(Functions.ST_Area.class.getSimpleName(), call(convexHull, $("geog"))));
+    double earthArea = 4.0 * Math.PI * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
+    assertEquals(earthArea, (Double) area, 0.0);
   }
 
   @Test

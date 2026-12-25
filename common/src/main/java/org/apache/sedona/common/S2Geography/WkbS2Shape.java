@@ -159,6 +159,14 @@ public class WkbS2Shape implements S2Shape {
             edgeCount += ringEdges;
             totalVerts += storedVerts + (closed ? 0 : 1); // append closing duplicate for open rings
           }
+          // WKBWriter writes S2's full loop as POLYGON ((0 -90, 0 -90)). Like S2's own shape for
+          // the full sphere, it has one chain, no edges, and contains every point.
+          boolean fullSphere =
+              numRings == 1 && isFullSphereRing(buf, ringByteOffsets[0], ringCoordCounts[0]);
+          if (fullSphere) {
+            chainLengths[0] = 0;
+            edgeCount = 0;
+          }
           this.totalEdges = edgeCount;
 
           // Second pass: read all vertices, appending a closing duplicate for open rings so
@@ -187,7 +195,7 @@ public class WkbS2Shape implements S2Shape {
           }
 
           // Compute reference containment after any virtual ring reversal has been applied.
-          this.containsOriginValue = computeContainsOrigin();
+          this.containsOriginValue = fullSphere || computeContainsOrigin();
           break;
         }
 
@@ -297,6 +305,16 @@ public class WkbS2Shape implements S2Shape {
     int lastOffset = byteOffset + (numCoords - 1) * 16;
     return buf.getDouble(byteOffset) == buf.getDouble(lastOffset)
         && buf.getDouble(byteOffset + 8) == buf.getDouble(lastOffset + 8);
+  }
+
+  /** Returns true when the ring has vertices and every one of them is exactly (0, -90). */
+  private static boolean isFullSphereRing(ByteBuffer buf, int byteOffset, int numCoords) {
+    if (numCoords == 0) return false;
+    for (int i = 0; i < numCoords; i++) {
+      int offset = byteOffset + i * 16;
+      if (buf.getDouble(offset) != 0.0 || buf.getDouble(offset + 8) != -90.0) return false;
+    }
+    return true;
   }
 
   /** Read numCoords (lon, lat) doubles from WKB and convert to S2Points. */

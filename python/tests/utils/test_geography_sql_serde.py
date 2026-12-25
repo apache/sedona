@@ -241,3 +241,22 @@ def test_old_geos_empty_point_retains_srid(monkeypatch):
     )
     expected = bytes.fromhex("e61000000101000000000000000000f87f000000000000f87f")
     assert GeographyType().serialize(Geography(geometry)) == expected
+
+
+@pytest.mark.parametrize("endian", ["<", ">"])
+@pytest.mark.parametrize("points", [1, 2, 3])
+def test_full_sphere_decodes_as_padded_south_pole_ring(endian, points):
+    full_sphere = struct.pack(endian + "BIII", int(endian == "<"), 3, 1, points)
+    full_sphere += struct.pack(endian + "dd", 0.0, -90.0) * points
+    value = GeographyType().deserialize(struct.pack("<i", 4326) + full_sphere)
+    assert isinstance(value.geometry, Polygon)
+    assert list(value.geometry.exterior.coords) == [(0.0, -90.0)] * 4
+    assert _srid(value.geometry) == 4326
+    padded = struct.pack("<BIII", 1, 3, 1, 4) + struct.pack("<dd", 0.0, -90.0) * 4
+    assert GeographyType().serialize(value) == struct.pack("<i", 4326) + padded
+
+
+@pytest.mark.parametrize("vertex", [(10.0, -90.0), (0.0, -89.99999999)])
+def test_only_the_full_sphere_vertex_is_padded(vertex):
+    ring = struct.pack("<BIII", 1, 3, 1, 2) + struct.pack("<dd", *vertex) * 2
+    assert not geography_sql_serde._is_full_sphere(ring)
