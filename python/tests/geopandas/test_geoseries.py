@@ -8423,6 +8423,41 @@ e": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [3
         expected = pd.Series([1.0, 0.7071067811865476, 0.7071067811865476])
         self.check_pd_series_equal(df_result, expected)
 
+    @pytest.mark.parametrize(
+        ("left_crs", "right_crs", "copies"),
+        [
+            ("EPSG:3857", "EPSG:3857", 0),
+            ("EPSG:3857", "EPSG:4326", 1),
+            ("EPSG:3857", None, 1),
+            (None, "EPSG:3857", 1),
+            (None, None, 1),
+        ],
+    )
+    def test_project_and_shortest_line_avoid_unnecessary_srid_copies(
+        self, monkeypatch, left_crs, right_crs, copies
+    ):
+        lines = GeoSeries([LineString([(0, 0), (4, 0)])], crs=left_crs)
+        points = GeoSeries([Point(1, 2)], crs=right_crs)
+        original_set_srid = stf.ST_SetSRID
+        set_srid_calls = []
+
+        def recording_set_srid(geometry, srid):
+            set_srid_calls.append(srid)
+            return original_set_srid(geometry, srid)
+
+        monkeypatch.setattr(stf, "ST_SetSRID", recording_set_srid)
+
+        distance = lines.project(points, align=False)
+        assert len(set_srid_calls) == copies
+        fraction = lines.project(points, normalized=True, align=False)
+        assert len(set_srid_calls) == 2 * copies
+        shortest = lines.shortest_line(points, align=False)
+        assert len(set_srid_calls) == 3 * copies
+
+        assert distance.to_pandas().tolist() == [1.0]
+        assert fraction.to_pandas().tolist() == [0.25]
+        assert shortest.to_geopandas().iloc[0].equals(LineString([(1, 0), (1, 2)]))
+
     def test_set_crs(self):
         from pyproj import CRS
 
