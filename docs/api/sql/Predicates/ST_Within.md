@@ -19,7 +19,7 @@
 
 # ST_Within
 
-Introduction: Return true if A is fully contained by B
+Introduction: Return true if A is fully contained by B. A GeometryCollection is treated as the union of its members.
 
 ![ST_Within returning true](../../../image/ST_Within/ST_Within_true.svg "ST_Within returning true")
 ![ST_Within returning false](../../../image/ST_Within/ST_Within_false.svg "ST_Within returning false")
