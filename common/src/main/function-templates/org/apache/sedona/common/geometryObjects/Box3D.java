@@ -20,6 +20,7 @@ package org.apache.sedona.common.geometryObjects;
 
 import java.io.Serializable;
 import java.util.Objects;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 
@@ -56,10 +57,8 @@ public final class Box3D implements Serializable {
    * are NaN (i.e. the coordinate has no Z dimension) are treated as 0, matching PostGIS's
    * convention where flat XY geometries get a degenerate Z extent at 0.
    */
+  @NullOnEmpty
   public static Box3D fromGeometry(Geometry geometry) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
     double xMin = Double.POSITIVE_INFINITY;
     double yMin = Double.POSITIVE_INFINITY;
     double zMin = Double.POSITIVE_INFINITY;

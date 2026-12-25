@@ -25,6 +25,31 @@ class standardVizOperatorTest extends VizTestBase {
 
   describe("SedonaViz SQL function Test") {
 
+    it("propagates nulls in required visualization inputs") {
+      val row = sparkSession
+        .sql("""
+        |SELECT ST_EncodeImage(NULL), ST_TileName(NULL, 1), ST_TileName(pixels[0], NULL),
+        |       ST_Colorize(NULL, 2D), ST_Colorize(1L, NULL), ST_Colorize(1L, 2L, NULL),
+        |       ST_Pixelize(NULL, 10, 10, bounds), ST_Pixelize(point, NULL, 10, bounds),
+        |       ST_Pixelize(point, 10, NULL, bounds), ST_Pixelize(point, 10, 10, NULL)
+        |FROM (SELECT *, ST_Pixelize(point, 10, 10, bounds) AS pixels
+        |      FROM (SELECT ST_Point(1, 2) AS point, ST_PolygonFromEnvelope(0, 0, 10, 10) AS bounds))
+        |""".stripMargin)
+        .head()
+      assert(row.toSeq.forall(_ == null))
+    }
+
+    it("ignores null weights for uniform colors and the unused fifth pixelization argument") {
+      val row = sparkSession
+        .sql("""
+        |SELECT ST_Colorize(NULL, NULL, 'red'),
+        |       size(ST_Pixelize(ST_Point(1, 2), 10, 10, ST_PolygonFromEnvelope(0, 0, 10, 10), NULL))
+        |""".stripMargin)
+        .head()
+      assert(row.getInt(0) == java.awt.Color.RED.getRGB)
+      assert(row.getInt(1) == 1)
+    }
+
     it("Generate a single image") {
       sparkSession
         .sql("""

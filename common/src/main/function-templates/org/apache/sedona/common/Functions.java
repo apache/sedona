@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
@@ -212,8 +213,8 @@ public class Functions {
     return Math.sqrt(closest);
   }
 
+  @NullOnEmpty
   public static Double azimuth(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) return null;
     Coordinate leftCoordinate = left.getCoordinate();
     Coordinate rightCoordinate = right.getCoordinate();
     double deltaX = rightCoordinate.x - leftCoordinate.x;
@@ -504,10 +505,8 @@ public class Functions {
     return offsetCurve(geometry, distance, BufferParameters.DEFAULT_QUADRANT_SEGMENTS);
   }
 
+  @NullOnEmpty
   public static Geometry offsetCurve(Geometry geometry, double distance, int quadrantSegments) {
-    if (geometry.isEmpty()) {
-      return null;
-    }
     BufferParameters bufferParameters = new BufferParameters();
     bufferParameters.setQuadrantSegments(quadrantSegments);
     OffsetCurve oc = new OffsetCurve(geometry, distance, bufferParameters);
@@ -685,17 +684,13 @@ public class Functions {
     return Box3D.fromGeometry(geometry);
   }
 
+  @NullOnEmpty
   public static Double distance(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
     return left.distance(right);
   }
 
+  @NullOnEmpty
   public static Double distance3d(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
     return new Distance3DOp(left, right).distance();
   }
 
@@ -726,34 +721,39 @@ public class Functions {
     return geometry;
   }
 
+  @NullOnEmpty
   public static Double x(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().x;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double y(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().y;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double z(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().z;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double m(Geometry geom) {
-    if (geom instanceof Point && geom.getCoordinate() != null) {
+    if (geom instanceof Point) {
       return geom.getCoordinate().getM();
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double mMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -764,6 +764,7 @@ public class Functions {
     return min == Double.MAX_VALUE ? null : min;
   }
 
+  @NullOnEmpty
   public static Double mMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -774,6 +775,7 @@ public class Functions {
     return max == -Double.MAX_VALUE ? null : max;
   }
 
+  @NullOnEmpty
   public static Double xMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -791,6 +793,7 @@ public class Functions {
     return box == null ? null : box.getXMin();
   }
 
+  @NullOnEmpty
   public static Double xMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -808,6 +811,7 @@ public class Functions {
     return box == null ? null : box.getXMax();
   }
 
+  @NullOnEmpty
   public static Double yMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -825,6 +829,7 @@ public class Functions {
     return box == null ? null : box.getYMin();
   }
 
+  @NullOnEmpty
   public static Double yMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -842,6 +847,7 @@ public class Functions {
     return box == null ? null : box.getYMax();
   }
 
+  @NullOnEmpty
   public static Double zMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -856,6 +862,7 @@ public class Functions {
     return box == null ? null : box.getZMax();
   }
 
+  @NullOnEmpty
   public static Double zMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -1138,19 +1145,13 @@ public class Functions {
     return null;
   }
 
+  @NullOnEmpty
   public static String asGML(Geometry geometry) {
-    // As in PostGIS: null for an empty geometry
-    if (geometry.isEmpty()) {
-      return null;
-    }
     return new GMLWriter().write(withoutEmptyPoints(geometry));
   }
 
+  @NullOnEmpty
   public static String asKML(Geometry geometry) {
-    // As in PostGIS: null for an empty geometry
-    if (geometry.isEmpty()) {
-      return null;
-    }
     return new KMLWriter().write(withoutEmptyPoints(geometry));
   }
 
@@ -1408,10 +1409,8 @@ public class Functions {
     }
   }
 
+  @NullOnEmpty
   public static Geometry shortestLine(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
     DistanceOp distanceOp = new DistanceOp(left, right);
     Coordinate[] closestPoints = distanceOp.nearestPoints();
     return left.getFactory().createLineString(closestPoints);
@@ -1861,8 +1860,8 @@ public class Functions {
         geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0])));
   }
 
+  @NullOnEmpty
   public static Double lineLocatePoint(Geometry geom, Geometry point) {
-    if (geom.isEmpty() || point.isEmpty()) return null;
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
     return indexedLine.indexOf(point.getCoordinate()) / length;
@@ -2020,10 +2019,8 @@ public class Functions {
     return longestLine.getLength();
   }
 
+  @NullOnEmpty
   public static Geometry longestLine(Geometry geom1, Geometry geom2) {
-    if (geom1.isEmpty() || geom2.isEmpty()) {
-      return null;
-    }
     double maxLength = -Double.MAX_VALUE;
     Coordinate longestStart = null;
     Coordinate longestEnd = null;
@@ -2878,6 +2875,7 @@ public class Functions {
     return array;
   }
 
+  @NullOnEmpty(Polygonal.class)
   public static Geometry generatePoints(Geometry geom, int numPoints, long seed) {
     return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), seed));
   }
@@ -2886,6 +2884,7 @@ public class Functions {
     return generatePoints(geom, numPoints, 0);
   }
 
+  @NullOnEmpty(Polygonal.class)
   public static Geometry generatePoints(Geometry geom, int numPoints, Random random) {
     return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), random));
   }
@@ -2898,9 +2897,6 @@ public class Functions {
   private static Geometry generatePoints(
       Geometry geom, int numPoints, RandomPointsBuilderSeed pointsBuilder) {
     pointsBuilder.setExtent(geom);
-    if (geom.isEmpty()) {
-      return null;
-    }
     if (numPoints > 0 && geom.getArea() == 0) {
       throw new IllegalArgumentException(
           "Cannot generate points in a polygon with zero area: " + geom.getGeometryType());
@@ -3446,11 +3442,8 @@ public class Functions {
    *     Recommended: 100-500 for performance
    * @return A MultiLineString representing the straight skeleton, or null if input is null/empty
    */
+  @NullOnEmpty
   public static Geometry straightSkeleton(Geometry geometry, Integer maxVertices) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
-
     // Check if the geometry is areal (Polygon or MultiPolygon)
     if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
       throw new IllegalArgumentException(
@@ -3498,11 +3491,8 @@ public class Functions {
    * @return A MultiLineString representing the approximate medial axis, or null if input is
    *     null/empty
    */
+  @NullOnEmpty
   public static Geometry approximateMedialAxis(Geometry geometry, Integer maxVertices) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
-
     // Check if the geometry is areal (Polygon or MultiPolygon)
     if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
       throw new IllegalArgumentException(

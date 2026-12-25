@@ -64,6 +64,38 @@ Make sure you reload the `pom.xml` or reload the maven project. The IDE will ask
 
 ![The final correct project structure](../image/ide-java-3.png)
 
+### Scalar function inputs
+
+SQL scalar functions return `NULL` when a required argument is `NULL`. This includes numeric arguments
+and whole arrays. Individual null array elements and rows passed to aggregates have function-specific
+semantics.
+
+- In Flink, add the scalar class to the usual expression file and register it in `Catalog` through
+  the generated `expressions.sql` package. Maven generates a typed adapter for every `eval` overload.
+  It checks required inputs before unboxing and preserves Flink type hints. Mark a parameter with
+  `@PassNull` if the implementation must receive a null value, for example to choose a default
+  delimiter or preserve Flink's `ST_IsClosed(NULL) = false`. Use a boxed type for that parameter.
+- In Spark, use `InferredExpression` with the standard function converters. Choose a converter
+  that passes through a null argument only when the implementation handles it. Use
+  `StrictExpression` for custom Catalyst conversions. Override `requiredInputs` for overloads
+  that ignore arguments.
+- Snowflake generates `RETURNS NULL ON NULL INPUT` by default. Use `@CallOnNull` for handlers
+  that need to inspect null values themselves.
+
+An empty geometry is a value. For example, `ST_IsEmpty(ST_GeomFromWKT('POINT EMPTY'))` returns true.
+If a calculation needs coordinates and should return null for an empty geometry, put its Java source under
+`common/src/main/function-templates` with its usual package path. Mark the method with
+`@NullOnEmpty` to guard all required geometry arguments, or annotate only the affected parameter.
+The generated method keeps its Java signature and checks for both null and empty geometry before
+running its body. This requires a nullable return type. Use a type restriction such as
+`@NullOnEmpty(Polygonal.class)` when other geometry types must still fail validation. Overloads
+that delegate to a guarded method need no additional checks unless they access the input first.
+
+Maven runs `GenerateFunctions.java` in `common/src/main/codegen` with the build JDK. After changing a
+declaration, run `mvn -pl common,flink generate-sources` and reload Maven in the IDE. Inspect generated
+files under each module's `target/generated-sources/functions` directory.
+Edit the original declarations and add tests for valid, null and empty inputs.
+
 ### Run unit tests
 
 #### Run all unit tests

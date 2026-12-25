@@ -21,6 +21,7 @@ package org.apache.sedona.flink.expressions.geography;
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.functions.ScalarFunction;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.PassNull;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.flink.GeographyTypeSerializer;
 import org.apache.sedona.flink.GeometryTypeSerializer;
@@ -135,7 +136,7 @@ public class GeographyConstructors {
         rawSerializer = GeographyTypeSerializer.class,
         bridgedTo = Geography.class)
     public Geography eval(
-        @DataTypeHint("String") String geoHash, @DataTypeHint("Int") Integer precision) {
+        @DataTypeHint("String") String geoHash, @PassNull @DataTypeHint("Int") Integer precision) {
       return Constructors.geogFromGeoHash(geoHash, precision);
     }
 

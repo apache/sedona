@@ -24,6 +24,7 @@ import net.sf.geographiclib.Geodesic;
 import net.sf.geographiclib.GeodesicData;
 import net.sf.geographiclib.PolygonArea;
 import net.sf.geographiclib.PolygonResult;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -54,12 +55,8 @@ public class Spheroid {
    * @param geom2 The second geometry. Each coordinate is in lon/lat order
    * @return the distance in meters, or null if either geometry is empty
    */
+  @NullOnEmpty
   public static Double distance(Geometry geom1, Geometry geom2) {
-    // An empty geometry has no coordinate (or centroid) to measure from. Return null like the
-    // planar ST_Distance does, instead of dereferencing a null coordinate.
-    if (geom1.isEmpty() || geom2.isEmpty()) {
-      return null;
-    }
     Coordinate coordinate1 =
         geom1.getGeometryType().equals("Point")
             ? geom1.getCoordinate()

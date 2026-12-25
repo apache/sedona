@@ -27,7 +27,7 @@ Format: `ST_VoronoiPolygons(g1: Geometry, tolerance: Double, extend_to: Geometry
 
 Optional parameters:
 
-`tolerance` : The distance within which vertices will be considered equivalent. Robustness of the algorithm can be improved by supplying a nonzero tolerance distance. (default = 0.0)
+`tolerance` : The distance within which vertices will be considered equivalent. Supplying a nonzero tolerance can improve robustness. Omitting the tolerance defaults to 0.0. An explicit NULL tolerance returns NULL.
 
 `extend_to` : If a geometry is supplied as the "extend_to" parameter, the diagram will be extended to cover the envelope of the "extend_to" geometry, unless that envelope is smaller than the default envelope (default = NULL. By default, we extend the bounding box of the diagram by the max between bounding box's height and bounding box's width).
 

@@ -34,6 +34,7 @@ import org.apache.flink.table.types.inference.TypeInference;
 import org.apache.flink.table.types.inference.TypeStrategies;
 import org.apache.flink.table.types.inference.TypeStrategy;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.PassNull;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.utils.HilbertDistance;
@@ -195,7 +196,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("Integer") Integer maxVertices) {
+        @PassNull @DataTypeHint("Integer") Integer maxVertices) {
       Geometry geom = (Geometry) o;
       return org.apache.sedona.common.Functions.approximateMedialAxis(geom, maxVertices);
     }
@@ -505,7 +506,7 @@ public class Functions {
         value = "RAW",
         rawSerializer = GeographyTypeSerializer.class,
         bridgedTo = Geography.class)
-    public Geography eval(Geography geog1, Geography geog2) {
+    public Geography eval(@PassNull Geography geog1, @PassNull Geography geog2) {
       return org.apache.sedona.common.geography.Functions.createMultiGeography(
           new Geography[] {geog1, geog2});
     }
@@ -552,7 +553,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("Integer") Integer geoType) {
+        @PassNull @DataTypeHint("Integer") Integer geoType) {
       Geometry geom = (Geometry) o;
       return org.apache.sedona.common.Functions.collectionExtract(geom, geoType);
     }
@@ -2030,9 +2031,11 @@ public class Functions {
   }
 
   public static class ST_IsClosed extends ScalarFunction {
+    // Flink has historically returned false for a NULL geometry (see testIsClosedForNull).
     @DataTypeHint("Boolean")
     public boolean eval(
-        @DataTypeHint(
+        @PassNull
+            @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
@@ -2517,7 +2520,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o1,
-        @DataTypeHint(inputGroup = InputGroup.ANY) Object o2) {
+        @PassNull @DataTypeHint(inputGroup = InputGroup.ANY) Object o2) {
       Geometry outerLinestring = (Geometry) o1;
       Geometry[] interiorLinestrings = (Geometry[]) o2;
       return org.apache.sedona.common.Functions.makePolygon(outerLinestring, interiorLinestrings);
@@ -2565,7 +2568,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o1,
-        @DataTypeHint("Integer") Integer srid) {
+        @PassNull @DataTypeHint("Integer") Integer srid) {
       Geometry linestring = (Geometry) o1;
       return org.apache.sedona.common.Functions.makepolygonWithSRID(linestring, srid);
     }
@@ -2813,7 +2816,7 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("Integer") Integer maxVertices) {
+        @PassNull @DataTypeHint("Integer") Integer maxVertices) {
       Geometry geom = (Geometry) o;
       return org.apache.sedona.common.Functions.straightSkeleton(geom, maxVertices);
     }
@@ -3746,7 +3749,8 @@ public class Functions {
                 bridgedTo = Geometry.class)
             Object o,
         @DataTypeHint("Double") Double tolerance,
-        @DataTypeHint(
+        @PassNull
+            @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
@@ -4117,7 +4121,8 @@ public class Functions {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o2,
-        @DataTypeHint(
+        @PassNull
+            @DataTypeHint(
                 value = "RAW",
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
