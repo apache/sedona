@@ -7327,6 +7327,35 @@ public class FunctionsTest extends TestBase {
     }
   }
 
+  @Test
+  public void segmentizeKeepsAMultiLineStringOfRingsAndLines() throws ParseException {
+    // the boundary of a polygon with a hole is a multi line string of rings
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON ((0 0,4 0,4 4,0 4,0 0),(1 1,1 2,2 2,2 1,1 1))", 4326);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (6 0,10 0)", 4326);
+    Geometry lines =
+        Functions.collectionExtract(
+            Functions.createMultiGeometry(new Geometry[] {Functions.boundary(polygon), line}));
+    assertTrue(lines.getGeometryN(0).getClass() == LineString.class);
+    assertTrue(lines.getGeometryN(1) instanceof LinearRing);
+
+    Geometry actual = Functions.segmentize(lines, 2);
+    assertEquals(
+        "MULTILINESTRING ((6 0, 8 0, 10 0), (0 0, 2 0, 4 0, 4 2, 4 4, 2 4, 0 4, 0 2, 0 0), "
+            + "(1 1, 1 2, 2 2, 2 1, 1 1))",
+        actual.toText());
+    assertEquals(4326, actual.getSRID());
+    assertEquals(3, Functions.lineMerge(actual).getNumGeometries());
+
+    // a ring whose points are all the same is kept as a line too
+    LinearRing onePoint = GEOMETRY_FACTORY.createLinearRing(coordArray(0, 0, 0, 0, 0, 0, 0, 0));
+    LineString other = GEOMETRY_FACTORY.createLineString(coordArray(1, 1, 5, 1));
+    Geometry mixed = GEOMETRY_FACTORY.createMultiLineString(new LineString[] {onePoint, other});
+    assertEquals(
+        "MULTILINESTRING ((0 0, 0 0, 0 0, 0 0), (1 1, 3 1, 5 1))",
+        Functions.segmentize(mixed, 2).toText());
+  }
+
   /**
    * Computes the intersection over union (IoU) between two geometries. 1.0 indicates a perfect
    * match, while 0.0 indicates no overlap.

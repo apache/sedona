@@ -532,8 +532,14 @@ public class GeomUtils {
     return new GeometryTransformer() {
       @Override
       protected Geometry transformLineString(LineString line, Geometry parent) {
-        Geometry densified = Densifier.densify(line, maxSegmentLength);
-        return densified.isEmpty() ? line.copy() : densified;
+        // A ring in a multi line string becomes a line, as in the Densifier. JTS makes a geometry
+        // collection of rings and lines together.
+        LineString plainLine =
+            line instanceof LinearRing
+                ? factory.createLineString(line.getCoordinateSequence())
+                : line;
+        Geometry densified = Densifier.densify(plainLine, maxSegmentLength);
+        return densified.isEmpty() ? plainLine.copy() : densified;
       }
 
       @Override
