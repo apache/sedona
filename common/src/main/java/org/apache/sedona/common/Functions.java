@@ -325,8 +325,8 @@ public class Functions {
       // left - radius should be positive
       // right - radius should be negative
       if (bufferParameters.isSingleSided()
-          && (params.toLowerCase().contains("left") && radius < 0
-              || params.toLowerCase().contains("right") && radius > 0)) {
+          && (params.toLowerCase(Locale.ROOT).contains("left") && radius < 0
+              || params.toLowerCase(Locale.ROOT).contains("right") && radius > 0)) {
         radius = -radius;
       }
     }
@@ -1081,7 +1081,7 @@ public class Functions {
     GeoJSONWriter writer = new GeoJSONWriter();
     org.wololo.geojson.Geometry geoJson = writer.write(geometry);
 
-    switch (type.toLowerCase()) {
+    switch (type.toLowerCase(Locale.ROOT)) {
       case "simple":
         return geoJson.toString();
 

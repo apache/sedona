@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import javax.media.jai.RasterFactory;
 import org.apache.commons.math3.stat.StatUtils;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
@@ -227,7 +228,7 @@ public class RasterBandAccessors {
     DescriptiveStatistics stats = (DescriptiveStatistics) objects.get(0);
     double[] pixelData = (double[]) objects.get(1);
 
-    switch (statType.toLowerCase()) {
+    switch (statType.toLowerCase(Locale.ROOT)) {
       case "sum":
         if (pixelData.length == 0) {
           return null;
