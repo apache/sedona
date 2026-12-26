@@ -26,7 +26,10 @@ import org.junit.Test;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.ParseException;
 
-/** ST_AsGML and ST_AsKML return NULL for an empty geometry, as the Spark and Flink functions do. */
+/**
+ * ST_AsGML, ST_AsKML and ST_GeoHash return NULL for an empty geometry, as the Spark and Flink
+ * functions do.
+ */
 public class EmptyGeometryOutputTest {
 
   @Test
@@ -44,5 +47,16 @@ public class EmptyGeometryOutputTest {
     String kml = "<Point>\n  <coordinates>1.0,2.0</coordinates>\n</Point>\n";
     assertEquals(kml, UDFs.ST_AsKML(GeometrySerde.serialize(point)));
     assertEquals(kml, UDFsV2.ST_AsKML(GeometrySerde.serGeoJson(point)));
+  }
+
+  @Test
+  public void geoHashOfAnEmptyPointIsNull() throws ParseException {
+    Geometry empty = Constructors.geomFromWKT("POINT EMPTY", 0);
+    assertNull(UDFs.ST_GeoHash(GeometrySerde.serialize(empty), 5));
+    assertNull(UDFsV2.ST_GeoHash(GeometrySerde.serGeoJson(empty), 5));
+
+    Geometry point = Constructors.geomFromWKT("POINT (1 1)", 0);
+    assertEquals("s00tw", UDFs.ST_GeoHash(GeometrySerde.serialize(point), 5));
+    assertEquals("s00tw", UDFsV2.ST_GeoHash(GeometrySerde.serGeoJson(point), 5));
   }
 }

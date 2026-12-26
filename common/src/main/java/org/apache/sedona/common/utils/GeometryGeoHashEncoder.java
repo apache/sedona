@@ -27,6 +27,12 @@ public class GeometryGeoHashEncoder {
   private static GeometryFactory geometryFactory = new GeometryFactory();
 
   public static String calculate(Geometry geom, int precision) {
+    // An empty geometry has no location. Its envelope only holds placeholder bounds (min 0, max
+    // -1), and hashing their midpoint gives a real-looking geohash near (-0.5, -0.5).
+    if (geom.isEmpty()) {
+      return null;
+    }
+
     Envelope gbox = geom.getEnvelope().getEnvelopeInternal();
     // Latitude can take values in [-90, 90]
     // Longitude can take values in [-180, 180]
