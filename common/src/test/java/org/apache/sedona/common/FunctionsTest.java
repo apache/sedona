@@ -6903,6 +6903,26 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void locateAlongSkipsSegmentsWithNaNMeasures() throws ParseException {
+    String[][] cases = {
+      {"LINESTRING M (0 0 NaN, 2 2 10)", "MULTIPOINT EMPTY"},
+      {"LINESTRING M (0 0 10, 2 2 NaN)", "MULTIPOINT EMPTY"},
+      {"LINESTRING M (0 0 NaN, 2 2 10, 4 4 20)", "MULTIPOINT M((3 3 15))"},
+      {"MULTILINESTRING M ((0 0 NaN, 2 2 10), (2 2 10, 4 4 20))", "MULTIPOINT M((3 3 15))"}
+    };
+    for (String[] c : cases) {
+      Geometry geom = Constructors.geomFromWKT(c[0], 0);
+      assertEquals(c[0], c[1], Functions.asWKT(Functions.locateAlong(geom, 15)));
+    }
+  }
+
+  @Test
+  public void locateAlongWithNaNTargetMeasure() throws ParseException {
+    Geometry line = Constructors.geomFromWKT("LINESTRING M (0 0 0, 2 2 10)", 0);
+    assertEquals("MULTIPOINT EMPTY", Functions.asWKT(Functions.locateAlong(line, Double.NaN)));
+  }
+
+  @Test
   public void locateAlongLeavesOutEmptyPoints() throws ParseException {
     assertNull(Functions.locateAlong(Constructors.geomFromWKT("POINT EMPTY", 0), 5));
 
