@@ -28,7 +28,9 @@ import org.datasyslab.jts.io.WKTWriter;
 import org.locationtech.jts.algorithm.Angle;
 import org.locationtech.jts.algorithm.distance.DiscreteFrechetDistance;
 import org.locationtech.jts.algorithm.distance.DiscreteHausdorffDistance;
+import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.*;
+import org.locationtech.jts.geom.util.GeometryTransformer;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.WKBWriter;
 import org.locationtech.jts.operation.polygonize.Polygonizer;
@@ -519,6 +521,43 @@ public class GeomUtils {
     if (line.getNumPoints() < 2) return null;
     Coordinate[] coordinates = line.getCoordinates();
     return new Coordinate[] {coordinates[0], coordinates[coordinates.length - 1]};
+  }
+
+  /**
+   * JTS's Densifier, apart from a line whose points are all the same. The Densifier returns such a
+   * line empty, and so leaves it out of a multi line string or a collection. It is kept as it is:
+   * it has no segment to cut.
+   */
+  public static Geometry densify(Geometry geometry, double maxSegmentLength) {
+    return new GeometryTransformer() {
+      @Override
+      protected Geometry transformLineString(LineString line, Geometry parent) {
+        // A ring in a multi line string becomes a line, as in the Densifier. JTS makes a geometry
+        // collection of rings and lines together.
+        LineString plainLine =
+            line instanceof LinearRing
+                ? factory.createLineString(line.getCoordinateSequence())
+                : line;
+        Geometry densified = Densifier.densify(plainLine, maxSegmentLength);
+        return densified.isEmpty() ? plainLine.copy() : densified;
+      }
+
+      @Override
+      protected Geometry transformLinearRing(LinearRing ring, Geometry parent) {
+        return Densifier.densify(ring, maxSegmentLength);
+      }
+
+      // polygons go to the Densifier whole, so it validates them as before
+      @Override
+      protected Geometry transformPolygon(Polygon polygon, Geometry parent) {
+        return Densifier.densify(polygon, maxSegmentLength);
+      }
+
+      @Override
+      protected Geometry transformMultiPolygon(MultiPolygon multiPolygon, Geometry parent) {
+        return Densifier.densify(multiPolygon, maxSegmentLength);
+      }
+    }.transform(geometry);
   }
 
   /**
