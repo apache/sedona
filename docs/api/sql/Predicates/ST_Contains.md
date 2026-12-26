@@ -21,7 +21,7 @@
 
 Introduction: Return true if A fully contains B. Polymorphic over input type:
 
-- `(Geometry, Geometry)` — topological containment via JTS.
+- `(Geometry, Geometry)` — topological containment via JTS. A GeometryCollection is treated as the union of its members.
 - `(Geography, Geography)` — topological containment via S2.
 - `(Box2D, Box2D)` — closed-interval bbox containment on both axes. Matches PostGIS `~` on `box2d`. Throws `IllegalArgumentException` on inverted bounds (`xmin > xmax` or `ymin > ymax`).
 - `(Box3D, Box3D)` — closed-interval bbox containment on all three axes. Equal boxes contain each other. Throws on inverted bounds on any axis.
