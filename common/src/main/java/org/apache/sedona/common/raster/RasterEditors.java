@@ -72,12 +72,11 @@ public class RasterEditors {
     int newDataType = RasterUtils.getDataTypeCode(dataType);
 
     // Extracting the original data
-    RenderedImage originalImage = raster.getRenderedImage();
-    Raster originalData = RasterUtils.getRaster(originalImage);
+    Raster originalData = RasterUtils.getRaster(raster);
 
-    int width = originalImage.getWidth();
-    int height = originalImage.getHeight();
-    int numBands = originalImage.getSampleModel().getNumBands();
+    int width = originalData.getWidth();
+    int height = originalData.getHeight();
+    int numBands = originalData.getNumBands();
 
     // Create a new writable raster with the specified data type
     WritableRaster modifiedRaster =
