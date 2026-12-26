@@ -1046,6 +1046,17 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testGeomToGeoHashEmpty() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_GeoHash(ST_GeomFromWKT('POINT EMPTY'), 5),"
+                    + " ST_GeoHash(ST_GeomFromWKT('MULTIPOINT (EMPTY, (1 1))'), 5)"));
+    assertNull(row.getField(0));
+    assertEquals("s00tw", row.getField(1));
+  }
+
+  @Test
   public void testGeoHashNeighbors() {
     Table resultTable = tableEnv.sqlQuery("SELECT ST_GeoHashNeighbors('u1pb')");
     Row result = first(resultTable);

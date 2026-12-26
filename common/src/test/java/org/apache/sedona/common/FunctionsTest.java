@@ -7876,6 +7876,25 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void geohashOfEmptyGeometry() throws ParseException {
+    String[] emptyGeometries = {
+      "POINT EMPTY",
+      "LINESTRING EMPTY",
+      "POLYGON EMPTY",
+      "MULTIPOINT EMPTY",
+      "GEOMETRYCOLLECTION EMPTY",
+      "GEOMETRYCOLLECTION (POINT EMPTY)"
+    };
+    for (String wkt : emptyGeometries) {
+      assertNull(wkt, Functions.geohash(geomFromWKT(wkt, 0), 5));
+    }
+    // An empty part must not change the hash of the rest
+    assertEquals(
+        Functions.geohash(geomFromWKT("POINT (1 1)", 0), 5),
+        Functions.geohash(geomFromWKT("MULTIPOINT (EMPTY, (1 1))", 0), 5));
+  }
+
+  @Test
   public void testGeoHashNeighborsKnownValues() {
     // Known values from geohash-java: GeoHashTest.testKnownNeighbouringHashes()
     // Center: "u1pb"

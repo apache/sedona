@@ -21,6 +21,8 @@
 
 Introduction: Returns GeoHash of the geometry with given precision
 
+If the geometry is empty, the function returns `NULL`.
+
 Format: `ST_GeoHash(geom: Geometry, precision: Integer)`
 
 Return type: `String`
