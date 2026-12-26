@@ -29,6 +29,7 @@ import com.uber.h3core.exceptions.H3Exception;
 import java.net.InetSocketAddress;
 import java.util.*;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiFunction;
 import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.apache.sedona.common.geometryObjects.Box2D;
@@ -1661,6 +1662,52 @@ public class FunctionsTest extends TestBase {
             IllegalArgumentException.class,
             () -> Functions.union(new Geometry[] {polygon, polygon, third}));
     assertEquals("Operation on mixed SRID geometries (3857 != 4326)", e.getMessage());
+  }
+
+  @Test
+  public void nearestPointsAndLinesRejectMixedSrids() throws ParseException {
+    Map<String, BiFunction<Geometry, Geometry, Object>> functions = new LinkedHashMap<>();
+    functions.put("ST_ClosestPoint", Functions::closestPoint);
+    functions.put("ST_ShortestLine", Functions::shortestLine);
+    functions.put("ST_LongestLine", Functions::longestLine);
+    functions.put("ST_MaxDistance", Functions::maxDistance);
+    functions.put("ST_LineLocatePoint", Functions::lineLocatePoint);
+
+    Geometry line = Constructors.geomFromWKT("LINESTRING (0 0, 10 0)", 3857);
+    for (Map.Entry<String, BiFunction<Geometry, Geometry, Object>> function :
+        functions.entrySet()) {
+      String clue = function.getKey();
+      for (int srid : new int[] {4326, 0}) {
+        Geometry point = Constructors.geomFromWKT("POINT (4 3)", srid);
+        IllegalArgumentException e =
+            assertThrows(
+                clue, IllegalArgumentException.class, () -> function.getValue().apply(line, point));
+        assertEquals(
+            clue, "Operation on mixed SRID geometries (3857 != " + srid + ")", e.getMessage());
+        e =
+            assertThrows(
+                clue, IllegalArgumentException.class, () -> function.getValue().apply(point, line));
+        assertEquals(
+            clue, "Operation on mixed SRID geometries (" + srid + " != 3857)", e.getMessage());
+      }
+    }
+
+    // one SRID on both sides, or none on both: the results are as before and keep it
+    for (int srid : new int[] {3857, 0}) {
+      Geometry sameLine = Functions.setSRID(line, srid);
+      Geometry point = Constructors.geomFromWKT("POINT (4 3)", srid);
+      Geometry closest = Functions.closestPoint(sameLine, point);
+      assertEquals("POINT (4 0)", closest.toText());
+      assertEquals(srid, closest.getSRID());
+      Geometry shortest = Functions.shortestLine(sameLine, point);
+      assertEquals("LINESTRING (4 0, 4 3)", shortest.toText());
+      assertEquals(srid, shortest.getSRID());
+      Geometry longest = Functions.longestLine(sameLine, point);
+      assertEquals("LINESTRING (10 0, 4 3)", longest.toText());
+      assertEquals(srid, longest.getSRID());
+      assertEquals(Math.sqrt(45), Functions.maxDistance(sameLine, point), 1e-12);
+      assertEquals(0.4, Functions.lineLocatePoint(sameLine, point), 1e-12);
+    }
   }
 
   @Test

@@ -30,6 +30,9 @@ Return type: `Geometry`
 
 Since: `v1.5.0`
 
+!!!warning
+    The inputs must have the same SRID. Different SRIDs raise an error, also when one of them has no SRID (SRID 0). Earlier releases accepted them. Give the inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+
 Example:
 
 ```sql

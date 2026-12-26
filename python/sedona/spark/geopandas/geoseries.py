@@ -534,9 +534,15 @@ def _right_with_left_srid() -> PySparkColumn:
     """The right geometry of a row-wise operation, given the left one's SRID.
 
     GeoPandas evaluates the coordinates as they are, whatever the two CRSs, and
-    Sedona's overlay functions take no mixed SRIDs.
+    the Sedona functions this is used with take no mixed SRIDs.
     """
     return stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
+
+
+def _metadata_srid(series: pspd.Series) -> int:
+    """The SRID in the CRS metadata of a series, or 0 if there is none."""
+    _, crs = read_crs_metadata(series._internal.data_fields[0])
+    return (crs.to_epsg() or 0) if crs is not None else 0
 
 
 def _geometry_literal(value):
@@ -3476,10 +3482,12 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
+        locate = stf.ST_LineLocatePoint(
+            F.col("L"), self._right_geometry_for(other_series)
+        )
         if normalized:
-            spark_expr = stf.ST_LineLocatePoint(F.col("L"), F.col("R"))
+            spark_expr = locate
         else:
-            locate = stf.ST_LineLocatePoint(F.col("L"), F.col("R"))
             length = stf.ST_Length(F.col("L"))
             spark_expr = F.when(locate.isNull(), F.lit(None)).otherwise(
                 F.when(length == 0, F.lit(0.0)).otherwise(locate * length)
@@ -3515,7 +3523,9 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_ShortestLine(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_ShortestLine(
+            F.col("L"), self._right_geometry_for(other_series)
+        )
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -4142,6 +4152,17 @@ class GeoSeries(GeoFrame, pspd.Series):
             self._internal.index_fields,
             result_index_names,
         )
+
+    def _right_geometry_for(self, other: pspd.Series) -> PySparkColumn:
+        """The right geometry of a row-wise operation, in the left one's SRID.
+
+        ST_SetSRID copies the geometry on every row, so it is left out when the
+        CRS metadata of both series gives the same SRID.
+        """
+        srid = _metadata_srid(self)
+        if srid != 0 and srid == _metadata_srid(other):
+            return F.col("R")
+        return _right_with_left_srid()
 
     def _row_wise_operation(
         self,
