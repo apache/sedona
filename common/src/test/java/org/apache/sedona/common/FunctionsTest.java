@@ -6819,6 +6819,32 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void lineSubstringInterpolatesMeasuresPerSegment() throws ParseException {
+    Geometry route = Constructors.geomFromWKT("LINESTRING M (0 0 0, 10 0 100, 20 0 300)", 4326);
+    Geometry cut = Functions.lineSubString(route, 0.25, 0.75);
+    assertEquals("LINESTRING M(5 0 50, 10 0 100, 15 0 200)", Functions.asWKT(cut));
+    assertEquals(4326, cut.getSRID());
+    assertEquals(
+        140, Functions.interpolatePoint(cut, Constructors.geomFromWKT("POINT (12 0)", 4326)), 1e-9);
+  }
+
+  @Test
+  public void lineSubstringPreservesZAndDecreasingMeasures() throws ParseException {
+    Geometry route = Constructors.geomFromWKT("LINESTRING ZM (0 0 1 100, 10 0 5 0)", 0);
+    assertEquals(
+        "LINESTRING ZM(2.5 0 2 75, 7.5 0 4 25)",
+        Functions.asWKT(Functions.lineSubString(route, 0.25, 0.75)));
+  }
+
+  @Test
+  public void lineSubstringUsesTheSelectedSegmentOnARetracedRoute() throws ParseException {
+    Geometry route = Constructors.geomFromWKT("LINESTRING M (0 0 0, 10 0 10, 0 0 20)", 0);
+    assertEquals(
+        "LINESTRING M(10 0 10, 5 0 15)",
+        Functions.asWKT(Functions.lineSubString(route, 0.5, 0.75)));
+  }
+
+  @Test
   public void lineInterpolatePointEmpty() {
     LineString emptyLine = GEOMETRY_FACTORY.createLineString();
     Geometry actual = Functions.lineInterpolatePoint(emptyLine, 0.5);
