@@ -57,6 +57,9 @@ import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.gml2.GMLWriter;
 import org.locationtech.jts.io.kml.KMLWriter;
 import org.locationtech.jts.linearref.LengthIndexedLine;
+import org.locationtech.jts.linearref.LengthLocationMap;
+import org.locationtech.jts.linearref.LinearLocation;
+import org.locationtech.jts.linearref.LocationIndexedLine;
 import org.locationtech.jts.operation.buffer.BufferOp;
 import org.locationtech.jts.operation.buffer.BufferParameters;
 import org.locationtech.jts.operation.buffer.OffsetCurve;
@@ -1672,8 +1675,39 @@ public class Functions {
   public static Geometry lineSubString(Geometry geom, double fromFraction, double toFraction) {
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
-    Geometry subLine = indexedLine.extractLine(length * fromFraction, length * toFraction);
-    return subLine;
+    if (!(geom instanceof LineString) || !((LineString) geom).getCoordinateSequence().hasM()) {
+      return indexedLine.extractLine(length * fromFraction, length * toFraction);
+    }
+
+    // JTS interpolates XYZ but drops M at new endpoints. Keep the locations used for
+    // extraction because the same XY can occur at different measures on a retraced line.
+    LinearLocation start =
+        LengthLocationMap.getLocation(geom, indexedLine.clampIndex(length * fromFraction));
+    LinearLocation end =
+        LengthLocationMap.getLocation(geom, indexedLine.clampIndex(length * toFraction));
+    Geometry cut = new LocationIndexedLine(geom).extractLine(start, end);
+    if (cut.isEmpty() || (start.isVertex() && end.isVertex())) {
+      return cut;
+    }
+    CoordinateSequence source = ((LineString) geom).getCoordinateSequence();
+    Coordinate[] points = cut.getCoordinates();
+    points[0] = measuredEndpoint(source, start, points[0]);
+    int last = points.length - 1;
+    points[last] = measuredEndpoint(source, end, points[last]);
+    return geom.getFactory().createLineString(points);
+  }
+
+  private static Coordinate measuredEndpoint(
+      CoordinateSequence source, LinearLocation location, Coordinate point) {
+    if (location.isVertex()) {
+      return point;
+    }
+    int i = location.getSegmentIndex();
+    double startM = source.getM(i);
+    double m = startM + location.getSegmentFraction() * (source.getM(i + 1) - startM);
+    return source.hasZ()
+        ? new CoordinateXYZM(point.x, point.y, point.getZ(), m)
+        : new CoordinateXYM(point.x, point.y, m);
   }
 
   public static Geometry lineInterpolatePoint(Geometry geom, double fraction) {
