@@ -49,15 +49,18 @@ import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.PointLocation;
 import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
-import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
+import org.locationtech.jts.geom.CoordinateList;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.LineSegment;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Location;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.util.GeometryEditor;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.WKBWriter;
 import si.uom.SI;
@@ -352,8 +355,7 @@ public class RasterPredicates {
       return;
     }
     if (geometry instanceof Polygon) {
-      Polygon oriented = orientPolygonForS2((Polygon) geometry);
-      result.shapeIndex.add(WkbS2Shape.withPreservedLoopOrientation(writer.write(oriented)));
+      result.shapeIndex.add(WkbS2Shape.withPreservedLoopOrientation(writer.write(geometry)));
       return;
     }
     if (geometry instanceof Point || geometry instanceof LineString) {
@@ -454,32 +456,88 @@ public class RasterPredicates {
     return Pair.of(transformedLeft, transformedRight);
   }
 
-  private static final double DWITHIN_SEGMENT_DEGREES = 0.01;
+  private static final double DWITHIN_SEGMENT_DEGREES = 0.05;
 
-  private static final double DWITHIN_SEGMENT_METERS = 1000;
+  private static final double DWITHIN_SEGMENT_METERS = 2000;
 
   private static final int DWITHIN_MAX_SEGMENTS = 10_000;
 
   private static Geometry outlineToWGS84(Geometry outline, CoordinateReferenceSystem crs) {
-    double length = outline.getLength();
-    if (length > 0) {
-      double segment = DWITHIN_SEGMENT_DEGREES;
-      if (!(crs instanceof GeographicCRS)) {
-        Unit<?> unit = crs.getCoordinateSystem().getAxis(0).getUnit();
-        segment =
-            unit.isCompatible(SI.METRE)
-                ? unit.asType(Length.class)
-                    .getConverterTo(SI.METRE)
-                    .inverse()
-                    .convert(DWITHIN_SEGMENT_METERS)
-                : DWITHIN_SEGMENT_METERS;
-      }
-      Densifier densifier = new Densifier(outline);
-      densifier.setDistanceTolerance(Math.max(segment, length / DWITHIN_MAX_SEGMENTS));
-      densifier.setValidate(false);
-      outline = densifier.getResultGeometry();
+    if (outline.isEmpty()) {
+      return outline;
     }
-    return transformGeometryToWGS84(outline, crs);
+    double segment = DWITHIN_SEGMENT_DEGREES;
+    if (!(crs instanceof GeographicCRS)) {
+      Unit<?> unit = crs.getCoordinateSystem().getAxis(0).getUnit();
+      segment =
+          unit.isCompatible(SI.METRE)
+              ? unit.asType(Length.class)
+                  .getConverterTo(SI.METRE)
+                  .inverse()
+                  .convert(DWITHIN_SEGMENT_METERS)
+              : DWITHIN_SEGMENT_METERS;
+    }
+    double piece = Math.max(segment, outline.getLength() / DWITHIN_MAX_SEGMENTS);
+    try {
+      MathTransform transform =
+          CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
+      boolean mirrored = isMirrored(transform, outline.getCoordinate(), segment / 100);
+      Geometry prepared =
+          new GeometryEditor()
+              .edit(
+                  outline,
+                  new GeometryEditor.GeometryEditorOperation() {
+                    @Override
+                    public Geometry edit(Geometry part, GeometryFactory factory) {
+                      if (part instanceof Polygon) {
+                        Polygon oriented = orientPolygonForS2((Polygon) part);
+                        return mirrored ? oriented.reverse() : oriented;
+                      }
+                      return part;
+                    }
+                  });
+      prepared =
+          new GeometryEditor()
+              .edit(
+                  prepared,
+                  new GeometryEditor.CoordinateOperation() {
+                    @Override
+                    public Coordinate[] edit(Coordinate[] coordinates, Geometry part) {
+                      return densify(coordinates, piece, transform.isIdentity());
+                    }
+                  });
+      return JTS.transform(prepared, transform);
+    } catch (TransformException e) {
+      throw new RuntimeException("Cannot transform CRS for evaluating predicate", e);
+    }
+  }
+
+  private static boolean isMirrored(MathTransform transform, Coordinate at, double step)
+      throws TransformException {
+    double[] points = {at.x, at.y, at.x + step, at.y, at.x, at.y + step};
+    transform.transform(points, 0, points, 0, 3);
+    S2Point origin = S2LatLng.fromDegrees(points[1], points[0]).toPoint();
+    S2Point east = S2LatLng.fromDegrees(points[3], points[2]).toPoint();
+    S2Point north = S2LatLng.fromDegrees(points[5], points[4]).toPoint();
+    return origin.dotProd(S2Point.crossProd(S2Point.sub(east, origin), S2Point.sub(north, origin)))
+        < 0;
+  }
+
+  private static Coordinate[] densify(Coordinate[] coordinates, double piece, boolean isLonLat) {
+    CoordinateList densified = new CoordinateList();
+    for (int i = 0; i < coordinates.length; i++) {
+      if (i > 0) {
+        LineSegment side = new LineSegment(coordinates[i - 1], coordinates[i]);
+        boolean isGreatCircle =
+            isLonLat && side.p0.x == side.p1.x && Math.abs(side.p1.y - side.p0.y) < 90;
+        int pieces = isGreatCircle ? 1 : (int) Math.ceil(side.getLength() / piece);
+        for (int j = 1; j < pieces; j++) {
+          densified.add(side.pointAlong((double) j / pieces), true);
+        }
+      }
+      densified.add(coordinates[i].copy(), true);
+    }
+    return densified.toCoordinateArray();
   }
 
   private static Geometry footprintOf(GridCoverage2D raster) {

@@ -798,6 +798,61 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testDWithinRasterHoldingAPole() throws FactoryException, ParseException {
+    for (int srid : new int[] {3413, 3995, 3031}) {
+      double pole = srid == 3031 ? -90 : 90;
+      for (double[] corner :
+          new double[][] {
+            {-500000, 500000}, {-200000, 900000}, {-900000, 200000}, {-200000, 200000}
+          }) {
+        GridCoverage2D raster =
+            RasterConstructors.makeEmptyRaster(
+                1, "B", 100, 100, corner[0], corner[1], 10000, -10000, 0, 0, srid);
+        Assert.assertTrue(
+            RasterPredicates.rsDWithin(raster, geometryOf("POINT (0 " + pole + ")", 4326), 10));
+        Assert.assertFalse(
+            RasterPredicates.rsDWithin(
+                raster, geometryOf("POINT (0 " + -pole / 1.5 + ")", 4326), 10));
+      }
+    }
+  }
+
+  @Test
+  public void testDWithinKeepsZeroLengthParts() throws FactoryException, ParseException {
+    GridCoverage2D raster =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 10, 10, 4.9999, 5.0001, 0.00002, -0.00002, 0, 0, 4326);
+    for (String wkt :
+        new String[] {
+          "MULTILINESTRING ((5 5, 5 5), (0 0, 1 0))",
+          "GEOMETRYCOLLECTION (LINESTRING (5 5, 5 5), LINESTRING (0 0, 1 0))",
+          "LINESTRING (5 5, 5 5)"
+        }) {
+      Assert.assertTrue(RasterPredicates.rsDWithin(raster, geometryOf(wkt, 4326), 50));
+    }
+  }
+
+  @Test
+  public void testDWithinRasterWithNorthingFirstAxes() throws FactoryException, ParseException {
+    String wkt =
+        "PROJCS[\"northing first\",GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\","
+            + "SPHEROID[\"WGS 84\",6378137,298.257223563]],PRIMEM[\"Greenwich\",0],"
+            + "UNIT[\"degree\",0.0174532925199433]],PROJECTION[\"Transverse_Mercator\"],"
+            + "PARAMETER[\"latitude_of_origin\",0],PARAMETER[\"central_meridian\",15],"
+            + "PARAMETER[\"scale_factor\",0.9996],PARAMETER[\"false_easting\",500000],"
+            + "PARAMETER[\"false_northing\",0],UNIT[\"metre\",1],"
+            + "AXIS[\"Northing\",NORTH],AXIS[\"Easting\",EAST]]";
+    GridCoverage2D raster =
+        RasterEditors.setCrs(
+            RasterConstructors.makeEmptyRaster(
+                1, "B", 100, 100, 5000000, 500000, 1000, -1000, 0, 0, 4326),
+            wkt);
+    Assert.assertTrue(
+        RasterPredicates.rsDWithin(raster, geometryOf("POINT (14.5 45.6)", 4326), 10));
+    Assert.assertFalse(RasterPredicates.rsDWithin(raster, geometryOf("POINT (10 45.6)", 4326), 10));
+  }
+
+  @Test
   public void testDWithinSwappedOperands() throws FactoryException {
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 5, 5, 0, 0, 1, -1, 0, 0, 4326);
     Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(12.5, -2.5));
