@@ -730,6 +730,19 @@ class geoparquetIOTests extends TestBaseScala with BeforeAndAfterAll {
       }
     }
 
+    it("should preserve the SRID of a BoundCRS through a GeoParquet round trip") {
+      val path = geoparquetoutputlocation + "/gp_bound_crs.parquet"
+      sparkSession
+        .sql("SELECT ST_SetSRID(ST_Point(530000.0, 180000.0), 27700) AS geometry")
+        .write
+        .format("geoparquet")
+        .mode("overwrite")
+        .save(path)
+
+      val result = sparkSession.read.format("geoparquet").load(path)
+      assert(result.selectExpr("ST_SRID(geometry)").head().getInt(0) == 27700)
+    }
+
     it("GeoParquet save should keep crs null when geometry SRID is 0") {
       val wktReader = new WKTReader()
       val geom = wktReader.read("POINT (1 2)")
