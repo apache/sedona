@@ -1183,10 +1183,9 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
       assert(actual === expected.sorted)
     }
 
-    // 2,000 km long, 4 km wide and turned by 10 degrees, in Albers for the contiguous states.
-    // RS_DWithin measures to the great circles between the corners of a raster. The first point
-    // is on the one between the northern corners, 160 m north of the raster's own side, which is
-    // straight in Albers. The second is 25 km further north.
+    // 2,000 km long, 4 km wide and turned by 10 degrees, in Albers for the contiguous states. The
+    // first point is on the great circle between the northern corners, 160 m north of the raster's
+    // own side, which is straight in Albers. The second is 25 km further north.
     it("skewed raster and a point on the great circle between its corners") {
       import sparkSession.implicits._
       val raster = RasterConstructors.makeEmptyRaster(
@@ -1212,13 +1211,57 @@ class RasterJoinSuite extends TestBaseScala with TableDrivenPropertyChecks {
 
       val filtered = sparkSession.sql(
         s"SELECT id FROM points_by_a_skewed_raster WHERE RS_DWithin($rasterSql, geom, 50)")
-      assert(ids(filtered) === Seq(0))
+      assert(ids(filtered) === Seq.empty)
       for (hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(p) */")) {
         val joined = sparkSession.sql(
           s"SELECT $hint p.id FROM skewed_raster r " +
             "JOIN points_by_a_skewed_raster p ON RS_DWithin(r.rast, p.geom, 50)")
         assert(isUsingOptimizedSpatialJoin(joined), hint)
-        assert(ids(joined) === Seq(0), hint)
+        assert(ids(joined) === Seq.empty, hint)
+      }
+    }
+  }
+
+  describe("RS_DWithin joins with sides that are straight in longitude and latitude") {
+    Seq(
+      (
+        "a line along a parallel",
+        "10, 10, 0.4999, 60.0010, 0.00002, -0.00002",
+        "LINESTRING (0 60, 1 60)",
+        100d),
+      (
+        "a point north of a wide raster",
+        "100, 1, 0, 60.001, 0.01, -0.001",
+        "POINT (0.5 60.0019)",
+        105d)).foreach { case (name, grid, wkt, trueDistance) =>
+      it(s"should pair what the predicate accepts: $name") {
+        val raster = s"RS_MakeEmptyRaster(1, 'B', $grid, 0, 0, 4326)"
+        Seq((50d, 0L), (trueDistance, 1L)).foreach { case (metres, expected) =>
+          import sparkSession.implicits._
+          Seq(metres)
+            .toDF("d")
+            .selectExpr(s"$raster AS rast", "d")
+            .createOrReplaceTempView("rasters_by_a_parallel")
+          Seq(metres)
+            .toDF("d")
+            .selectExpr(s"ST_GeomFromText('$wkt', 4326) AS geom", "d")
+            .createOrReplaceTempView("geometries_by_a_parallel")
+          assert(
+            sparkSession
+              .sql(s"SELECT RS_DWithin($raster, geom, $metres) FROM geometries_by_a_parallel")
+              .head()
+              .getBoolean(0) === (expected == 1L))
+          for {
+            hint <- Seq("", "/*+ BROADCAST(r) */", "/*+ BROADCAST(g) */")
+            distance <- Seq(metres.toString, "r.d", "g.d")
+          } {
+            val joined = sparkSession.sql(
+              s"SELECT $hint * FROM rasters_by_a_parallel r " +
+                s"JOIN geometries_by_a_parallel g ON RS_DWithin(r.rast, g.geom, $distance)")
+            assert(isUsingOptimizedSpatialJoin(joined), s"$hint $distance")
+            assert(joined.count() === expected, s"$hint $distance")
+          }
+        }
       }
     }
   }

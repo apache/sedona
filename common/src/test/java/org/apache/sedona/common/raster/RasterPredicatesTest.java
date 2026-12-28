@@ -736,6 +736,68 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testDWithinSidesAreStraightInTheirOwnCRS() throws FactoryException, ParseException {
+    GridCoverage2D small =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 10, 10, 0.4999, 60.0010, 0.00002, -0.00002, 0, 0, 4326);
+    Geometry line = geometryOf("LINESTRING (0 60, 1 60)", 4326);
+    Assert.assertFalse(RasterPredicates.rsDWithin(small, line, 50));
+    Assert.assertTrue(RasterPredicates.rsDWithin(small, line, 100));
+
+    GridCoverage2D wide =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 1, 0, 60.001, 0.01, -0.001, 0, 0, 4326);
+    Geometry point = geometryOf("POINT (0.5 60.0019)", 4326);
+    Assert.assertFalse(RasterPredicates.rsDWithin(wide, point, 50));
+    Assert.assertTrue(RasterPredicates.rsDWithin(wide, point, 105));
+    GridCoverage2D atPoint =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 10, 10, 0.4999, 60.0020, 0.00002, -0.00002, 0, 0, 4326);
+    Assert.assertFalse(RasterPredicates.rsDWithin(wide, atPoint, 50));
+  }
+
+  @Test
+  public void testDWithinSidesStayWithinOneMeterOfAParallel()
+      throws FactoryException, ParseException {
+    GridCoverage2D wide =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 1, 0, 85.001, 0.1, -0.001, 0, 0, 4326);
+    Assert.assertTrue(
+        RasterPredicates.rsDWithin(wide, geometryOf("POINT (5.005 85.0011)", 4326), 12));
+    Assert.assertFalse(
+        RasterPredicates.rsDWithin(wide, geometryOf("POINT (5.005 85.0011)", 4326), 10));
+  }
+
+  @Test
+  public void testDWithinSidesAreStraightInAProjectedCRS() throws FactoryException, ParseException {
+    GridCoverage2D wide =
+        RasterConstructors.makeEmptyRaster(1, "B", 100, 1, 0, 8400000, 10000, -100, 0, 0, 3857);
+    Geometry north = geometryOf("POINT (500000 8401000)", 3857);
+    Assert.assertFalse(RasterPredicates.rsDWithin(wide, north, 100));
+    Assert.assertTrue(RasterPredicates.rsDWithin(wide, north, 600));
+  }
+
+  @Test
+  public void testDWithinLineRunsTheWayItsLongitudesRun() throws FactoryException, ParseException {
+    Geometry line = geometryOf("LINESTRING (179 0, -179 0)", 4326);
+    GridCoverage2D atZero =
+        RasterConstructors.makeEmptyRaster(1, "B", 10, 10, 0, 0.005, 0.001, -0.001, 0, 0, 4326);
+    GridCoverage2D atAntimeridian =
+        RasterConstructors.makeEmptyRaster(
+            1, "B", 10, 10, 179.995, 0.005, 0.001, -0.001, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsDWithin(atZero, line, 50));
+    Assert.assertFalse(RasterPredicates.rsDWithin(atAntimeridian, line, 50));
+  }
+
+  @Test
+  public void testDWithinWorldRaster() throws FactoryException, ParseException {
+    GridCoverage2D world =
+        RasterConstructors.makeEmptyRaster(1, "B", 360, 160, -180, 80, 1, -1, 0, 0, 4326);
+    Assert.assertTrue(RasterPredicates.rsDWithin(world, geometryOf("POINT (0 0)", 4326), 0));
+    Assert.assertTrue(RasterPredicates.rsDWithin(world, geometryOf("POINT (180 10)", 4326), 1));
+    Assert.assertFalse(
+        RasterPredicates.rsDWithin(world, geometryOf("POINT (10 85)", 4326), 100_000));
+  }
+
+  @Test
   public void testDWithinSwappedOperands() throws FactoryException {
     GridCoverage2D raster = RasterConstructors.makeEmptyRaster(1, 5, 5, 0, 0, 1, -1, 0, 0, 4326);
     Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(12.5, -2.5));

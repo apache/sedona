@@ -181,8 +181,8 @@ public final class WGS84Envelopes {
    * The bounding rectangle on the globe of an outline, which is the whole globe if a point of the
    * outline is not on it. It holds two geographies. One has the sides of the outline as they are in
    * its CRS, which the predicates compare with in that CRS. The other has the great circles between
-   * its corners, which RS_DWithin measures to. The middle of the shape is inside both, whichever
-   * side of the outline is larger: a raster can cover more than half the globe.
+   * its corners. The middle of the shape is inside both, whichever side of the outline is larger: a
+   * raster can cover more than half the globe.
    *
    * <p>The predicates take a point from WGS84 into the CRS of a raster, and the rectangle is made
    * the other way. Where the datum changes, the two ways are apart: GeoTools drops the height that

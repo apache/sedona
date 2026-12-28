@@ -22,6 +22,8 @@ import com.google.common.geometry.S1Angle;
 import com.google.common.geometry.S2LatLng;
 import com.google.common.geometry.S2Point;
 import java.util.Set;
+import javax.measure.Unit;
+import javax.measure.quantity.Length;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Distance;
@@ -47,6 +49,7 @@ import org.geotools.referencing.crs.DefaultGeographicCRS;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.algorithm.PointLocation;
 import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
+import org.locationtech.jts.densify.Densifier;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
@@ -57,6 +60,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.WKBWriter;
+import si.uom.SI;
 
 public class RasterPredicates {
   /**
@@ -421,8 +425,8 @@ public class RasterPredicates {
     }
     CoordinateReferenceSystem queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
 
-    Geometry transformedRaster = transformGeometryToWGS84(rasterGeometry, rasterCRS);
-    Geometry transformedQuery = transformGeometryToWGS84(queryWindow, queryWindowCRS);
+    Geometry transformedRaster = outlineToWGS84(rasterGeometry, rasterCRS);
+    Geometry transformedQuery = outlineToWGS84(queryWindow, queryWindowCRS);
     return Pair.of(transformedRaster, transformedQuery);
   }
 
@@ -445,9 +449,37 @@ public class RasterPredicates {
       rightCRS = DefaultGeographicCRS.WGS84;
     }
 
-    Geometry transformedLeft = transformGeometryToWGS84(leftGeometry, leftCRS);
-    Geometry transformedRight = transformGeometryToWGS84(rightGeometry, rightCRS);
+    Geometry transformedLeft = outlineToWGS84(leftGeometry, leftCRS);
+    Geometry transformedRight = outlineToWGS84(rightGeometry, rightCRS);
     return Pair.of(transformedLeft, transformedRight);
+  }
+
+  private static final double DWITHIN_SEGMENT_DEGREES = 0.01;
+
+  private static final double DWITHIN_SEGMENT_METERS = 1000;
+
+  private static final int DWITHIN_MAX_SEGMENTS = 10_000;
+
+  private static Geometry outlineToWGS84(Geometry outline, CoordinateReferenceSystem crs) {
+    double length = outline.getLength();
+    if (length > 0) {
+      double segment = DWITHIN_SEGMENT_DEGREES;
+      if (!(crs instanceof GeographicCRS)) {
+        Unit<?> unit = crs.getCoordinateSystem().getAxis(0).getUnit();
+        segment =
+            unit.isCompatible(SI.METRE)
+                ? unit.asType(Length.class)
+                    .getConverterTo(SI.METRE)
+                    .inverse()
+                    .convert(DWITHIN_SEGMENT_METERS)
+                : DWITHIN_SEGMENT_METERS;
+      }
+      Densifier densifier = new Densifier(outline);
+      densifier.setDistanceTolerance(Math.max(segment, length / DWITHIN_MAX_SEGMENTS));
+      densifier.setValidate(false);
+      outline = densifier.getResultGeometry();
+    }
+    return transformGeometryToWGS84(outline, crs);
   }
 
   private static Geometry footprintOf(GridCoverage2D raster) {
