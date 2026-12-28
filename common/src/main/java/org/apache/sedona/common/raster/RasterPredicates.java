@@ -52,6 +52,7 @@ import org.locationtech.jts.algorithm.PointLocation;
 import org.locationtech.jts.algorithm.locate.SimplePointInAreaLocator;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateList;
+import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -428,9 +429,7 @@ public class RasterPredicates {
     }
     CoordinateReferenceSystem queryWindowCRS = FunctionsGeoTools.sridToCRS(queryWindowSRID);
 
-    Geometry transformedRaster = outlineToWGS84(rasterGeometry, rasterCRS);
-    Geometry transformedQuery = outlineToWGS84(queryWindow, queryWindowCRS);
-    return Pair.of(transformedRaster, transformedQuery);
+    return outlinesToWGS84(rasterGeometry, rasterCRS, queryWindow, queryWindowCRS);
   }
 
   private static Pair<Geometry, Geometry> toWGS84Pair(GridCoverage2D left, GridCoverage2D right) {
@@ -452,9 +451,7 @@ public class RasterPredicates {
       rightCRS = DefaultGeographicCRS.WGS84;
     }
 
-    Geometry transformedLeft = outlineToWGS84(leftGeometry, leftCRS);
-    Geometry transformedRight = outlineToWGS84(rightGeometry, rightCRS);
-    return Pair.of(transformedLeft, transformedRight);
+    return outlinesToWGS84(leftGeometry, leftCRS, rightGeometry, rightCRS);
   }
 
   private static final double DWITHIN_SEGMENT_DEGREES = 0.05;
@@ -463,9 +460,48 @@ public class RasterPredicates {
 
   private static final int DWITHIN_MAX_SEGMENTS = 10_000;
 
-  private static final double DWITHIN_MAX_LATITUDE = 90 - 1e-7;
+  private static Pair<Geometry, Geometry> outlinesToWGS84(
+      Geometry left,
+      CoordinateReferenceSystem leftCRS,
+      Geometry right,
+      CoordinateReferenceSystem rightCRS) {
+    if (isBeyondGlobe(left, leftCRS) || isBeyondGlobe(right, rightCRS)) {
+      return Pair.of(
+          orientForS2(transformGeometryToWGS84(left, leftCRS), false),
+          orientForS2(transformGeometryToWGS84(right, rightCRS), false));
+    }
+    return Pair.of(outlineToWGS84(left, leftCRS), outlineToWGS84(right, rightCRS));
+  }
 
-  private static final double DWITHIN_MAX_LONGITUDE_SPAN = 360 - 1e-7;
+  private static boolean isBeyondGlobe(Geometry outline, CoordinateReferenceSystem crs) {
+    if (!(crs instanceof GeographicCRS)) {
+      return false;
+    }
+    Envelope envelope = outline.getEnvelopeInternal();
+    boolean latitudeFirst =
+        AxisDirection.NORTH.equals(crs.getCoordinateSystem().getAxis(0).getDirection());
+    double west = latitudeFirst ? envelope.getMinY() : envelope.getMinX();
+    double east = latitudeFirst ? envelope.getMaxY() : envelope.getMaxX();
+    double south = latitudeFirst ? envelope.getMinX() : envelope.getMinY();
+    double north = latitudeFirst ? envelope.getMaxX() : envelope.getMaxY();
+    return west < -180 || east > 180 || south < -90 || north > 90;
+  }
+
+  private static Geometry orientForS2(Geometry outline, boolean mirrored) {
+    return new GeometryEditor()
+        .edit(
+            outline,
+            new GeometryEditor.GeometryEditorOperation() {
+              @Override
+              public Geometry edit(Geometry part, GeometryFactory factory) {
+                if (part instanceof Polygon) {
+                  Polygon oriented = orientPolygonForS2((Polygon) part);
+                  return mirrored ? oriented.reverse() : oriented;
+                }
+                return part;
+              }
+            });
+  }
 
   private static Geometry outlineToWGS84(Geometry outline, CoordinateReferenceSystem crs) {
     if (outline.isEmpty()) {
@@ -486,64 +522,23 @@ public class RasterPredicates {
     try {
       MathTransform transform =
           CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
-      boolean isLongitudeFirst =
-          crs instanceof GeographicCRS
-              && AxisDirection.EAST.equals(crs.getCoordinateSystem().getAxis(0).getDirection());
-      Coordinate middle = outline.getEnvelopeInternal().centre();
-      if (isLongitudeFirst) {
-        middle.y = clampToPoles(middle.y);
-      }
-      boolean mirrored = isMirrored(transform, middle, segment / 100);
+      boolean mirrored =
+          isMirrored(transform, outline.getEnvelopeInternal().centre(), segment / 100);
+      boolean wraps = outline.getEnvelopeInternal().getWidth() == 360;
       Geometry prepared =
           new GeometryEditor()
               .edit(
-                  outline,
-                  new GeometryEditor.GeometryEditorOperation() {
-                    @Override
-                    public Geometry edit(Geometry part, GeometryFactory factory) {
-                      if (part instanceof Polygon) {
-                        Polygon oriented = orientPolygonForS2((Polygon) part);
-                        return mirrored ? oriented.reverse() : oriented;
-                      }
-                      return part;
-                    }
-                  });
-      prepared =
-          new GeometryEditor()
-              .edit(
-                  prepared,
+                  orientForS2(outline, mirrored),
                   new GeometryEditor.CoordinateOperation() {
                     @Override
                     public Coordinate[] edit(Coordinate[] coordinates, Geometry part) {
-                      Coordinate[] bounded =
-                          isLongitudeFirst && part instanceof LinearRing
-                              ? boundToGlobe(coordinates)
-                              : coordinates;
-                      return densify(bounded, piece, transform.isIdentity());
+                      return densify(coordinates, piece, transform.isIdentity(), wraps);
                     }
                   });
       return JTS.transform(prepared, transform);
     } catch (TransformException e) {
       throw new RuntimeException("Cannot transform CRS for evaluating predicate", e);
     }
-  }
-
-  private static double clampToPoles(double latitude) {
-    return Math.max(-DWITHIN_MAX_LATITUDE, Math.min(DWITHIN_MAX_LATITUDE, latitude));
-  }
-
-  private static Coordinate[] boundToGlobe(Coordinate[] ring) {
-    double west = Double.POSITIVE_INFINITY;
-    for (Coordinate coordinate : ring) {
-      west = Math.min(west, coordinate.x);
-    }
-    Coordinate[] bounded = new Coordinate[ring.length];
-    for (int i = 0; i < ring.length; i++) {
-      bounded[i] =
-          new Coordinate(
-              Math.min(ring[i].x, west + DWITHIN_MAX_LONGITUDE_SPAN), clampToPoles(ring[i].y));
-    }
-    return bounded;
   }
 
   private static boolean isMirrored(MathTransform transform, Coordinate at, double step)
@@ -557,13 +552,16 @@ public class RasterPredicates {
         < 0;
   }
 
-  private static Coordinate[] densify(Coordinate[] coordinates, double piece, boolean isLonLat) {
+  private static Coordinate[] densify(
+      Coordinate[] coordinates, double piece, boolean isLonLat, boolean wraps) {
     CoordinateList densified = new CoordinateList();
     for (int i = 0; i < coordinates.length; i++) {
       if (i > 0) {
         LineSegment side = new LineSegment(coordinates[i - 1], coordinates[i]);
-        boolean isGreatCircle =
-            isLonLat && side.p0.x == side.p1.x && Math.abs(side.p1.y - side.p0.y) < 90;
+        boolean isMeridian =
+            side.p0.x == side.p1.x && (wraps || Math.abs(side.p1.y - side.p0.y) < 180);
+        boolean isPole = side.p0.y == side.p1.y && Math.abs(side.p0.y) == 90;
+        boolean isGreatCircle = isLonLat && (isMeridian || isPole);
         int pieces = isGreatCircle ? 1 : (int) Math.ceil(side.getLength() / piece);
         for (int j = 1; j < pieces; j++) {
           densified.add(side.pointAlong((double) j / pieces), true);
