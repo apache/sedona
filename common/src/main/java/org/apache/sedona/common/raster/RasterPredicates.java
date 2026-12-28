@@ -38,6 +38,7 @@ import org.geotools.api.referencing.ReferenceIdentifier;
 import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.crs.GeographicCRS;
 import org.geotools.api.referencing.crs.ProjectedCRS;
+import org.geotools.api.referencing.cs.AxisDirection;
 import org.geotools.api.referencing.cs.CoordinateSystem;
 import org.geotools.api.referencing.operation.MathTransform;
 import org.geotools.api.referencing.operation.TransformException;
@@ -462,6 +463,10 @@ public class RasterPredicates {
 
   private static final int DWITHIN_MAX_SEGMENTS = 10_000;
 
+  private static final double DWITHIN_MAX_LATITUDE = 90 - 1e-7;
+
+  private static final double DWITHIN_MAX_LONGITUDE_SPAN = 360 - 1e-7;
+
   private static Geometry outlineToWGS84(Geometry outline, CoordinateReferenceSystem crs) {
     if (outline.isEmpty()) {
       return outline;
@@ -481,7 +486,14 @@ public class RasterPredicates {
     try {
       MathTransform transform =
           CachedCRSTransformFinder.findTransform(crs, DefaultGeographicCRS.WGS84);
-      boolean mirrored = isMirrored(transform, outline.getCoordinate(), segment / 100);
+      boolean isLongitudeFirst =
+          crs instanceof GeographicCRS
+              && AxisDirection.EAST.equals(crs.getCoordinateSystem().getAxis(0).getDirection());
+      Coordinate middle = outline.getEnvelopeInternal().centre();
+      if (isLongitudeFirst) {
+        middle.y = clampToPoles(middle.y);
+      }
+      boolean mirrored = isMirrored(transform, middle, segment / 100);
       Geometry prepared =
           new GeometryEditor()
               .edit(
@@ -503,13 +515,35 @@ public class RasterPredicates {
                   new GeometryEditor.CoordinateOperation() {
                     @Override
                     public Coordinate[] edit(Coordinate[] coordinates, Geometry part) {
-                      return densify(coordinates, piece, transform.isIdentity());
+                      Coordinate[] bounded =
+                          isLongitudeFirst && part instanceof LinearRing
+                              ? boundToGlobe(coordinates)
+                              : coordinates;
+                      return densify(bounded, piece, transform.isIdentity());
                     }
                   });
       return JTS.transform(prepared, transform);
     } catch (TransformException e) {
       throw new RuntimeException("Cannot transform CRS for evaluating predicate", e);
     }
+  }
+
+  private static double clampToPoles(double latitude) {
+    return Math.max(-DWITHIN_MAX_LATITUDE, Math.min(DWITHIN_MAX_LATITUDE, latitude));
+  }
+
+  private static Coordinate[] boundToGlobe(Coordinate[] ring) {
+    double west = Double.POSITIVE_INFINITY;
+    for (Coordinate coordinate : ring) {
+      west = Math.min(west, coordinate.x);
+    }
+    Coordinate[] bounded = new Coordinate[ring.length];
+    for (int i = 0; i < ring.length; i++) {
+      bounded[i] =
+          new Coordinate(
+              Math.min(ring[i].x, west + DWITHIN_MAX_LONGITUDE_SPAN), clampToPoles(ring[i].y));
+    }
+    return bounded;
   }
 
   private static boolean isMirrored(MathTransform transform, Coordinate at, double step)

@@ -818,6 +818,26 @@ public class RasterPredicatesTest extends RasterTestBase {
   }
 
   @Test
+  public void testDWithinRasterReachingPastTheGlobe() throws FactoryException, ParseException {
+    double[][] grids = {
+      {1441, 721, -180.125, 90.125, -0.25},
+      {1440, 241, -180.125, 90.125, -0.125},
+      {1440, 721, -0.5, 90.5, -0.25},
+      {1600, 720, -200, 90, -0.25}
+    };
+    for (double[] grid : grids) {
+      GridCoverage2D raster =
+          RasterConstructors.makeEmptyRaster(
+              1, "B", (int) grid[0], (int) grid[1], grid[2], grid[3], 0.25, grid[4], 0, 0, 4326);
+      Assert.assertTrue(RasterPredicates.rsDWithin(raster, geometryOf("POINT (0 75)", 4326), 10));
+      Assert.assertTrue(RasterPredicates.rsDWithin(raster, geometryOf("POINT (180 89)", 4326), 10));
+      Assert.assertEquals(
+          grid[1] * grid[4] <= -180,
+          RasterPredicates.rsDWithin(raster, geometryOf("POINT (0 -15)", 4326), 10));
+    }
+  }
+
+  @Test
   public void testDWithinKeepsZeroLengthParts() throws FactoryException, ParseException {
     GridCoverage2D raster =
         RasterConstructors.makeEmptyRaster(
