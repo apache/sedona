@@ -36,8 +36,7 @@ import org.locationtech.jts.geom.Coordinate;
  * <p>References:
  *
  * <ul>
- *   <li>E. Weiszfeld, "Sur le point pour lequel la somme des distances de n points donn&eacute;s
- *       est minimum", Tohoku Mathematical Journal 43 (1937).
+ *   <li>E. Weiszfeld, Tohoku Mathematical Journal 43 (1937), pp. 355-386.
  *   <li>Y. Vardi and C.-H. Zhang, "The multivariate L1-median and associated data depth",
  *       Proceedings of the National Academy of Sciences 97(4), 2000.
  *   <li>Y. Vardi and C.-H. Zhang, "A modified Weiszfeld algorithm for the Fermat-Weber location
