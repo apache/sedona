@@ -19,8 +19,12 @@
 package org.apache.sedona.flink;
 
 import org.apache.flink.table.functions.UserDefinedFunction;
-import org.apache.sedona.flink.expressions.*;
-import org.apache.sedona.flink.expressions.geography.GeographyConstructors;
+import org.apache.sedona.flink.expressions.Aggregators;
+import org.apache.sedona.flink.expressions.sql.Constructors;
+import org.apache.sedona.flink.expressions.sql.Functions;
+import org.apache.sedona.flink.expressions.sql.FunctionsProj4;
+import org.apache.sedona.flink.expressions.sql.Predicates;
+import org.apache.sedona.flink.expressions.sql.geography.GeographyConstructors;
 
 public class Catalog {
   public static UserDefinedFunction[] getFuncs() {

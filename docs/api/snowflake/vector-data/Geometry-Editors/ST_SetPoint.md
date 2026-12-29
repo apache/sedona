@@ -21,6 +21,8 @@
 
 Introduction: Replace Nth point of linestring with given point. Index is 0-based. Negative index are counted backwards, e.g., -1 is last point.
 
+Returns `NULL` if the input LineString or replacement Point is empty.
+
 ![ST_SetPoint](../../../../image/ST_SetPoint/ST_SetPoint.svg "ST_SetPoint")
 
 Format: `ST_SetPoint (linestring: geometry, index: integer, point: geometry)`

@@ -19,7 +19,7 @@
 
 # ST_VoronoiPolygons
 
-Introduction: Returns a two-dimensional Voronoi diagram from the vertices of the supplied geometry. The result is a GeometryCollection of Polygons that covers an envelope larger than the extent of the input vertices. Returns null if input geometry is null. Returns an empty geometry collection if the input geometry contains only one vertex. Returns an empty geometry collection if the extend_to envelope has zero area.
+Introduction: Returns a two-dimensional Voronoi diagram from the vertices of the supplied geometry. The result is a GeometryCollection of Polygons that covers an envelope larger than the extent of the input vertices. Returns null if input geometry is null. Returns an empty geometry collection if the input geometry contains only one vertex. An empty `extend_to` geometry or an extent with zero width or height returns `GEOMETRYCOLLECTION EMPTY`. A null `extend_to` uses the default envelope.
 
 ![ST_VoronoiPolygons](../../../image/ST_VoronoiPolygons/ST_VoronoiPolygons.svg "ST_VoronoiPolygons")
 

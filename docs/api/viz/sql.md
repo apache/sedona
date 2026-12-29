@@ -57,7 +57,7 @@ Since: `v1.0.0`
 
 #### Produce various colors - heat map
 
-This function will normalize the weight according to the max weight among all pixels. Different pixel obtains different color.
+The two-argument form normalizes each pixel's weight by the maximum weight. It returns `NULL` if either weight is `NULL`.
 
 SQL Example
 
@@ -149,6 +149,8 @@ FROM pixels
 ### ST_Render
 
 Introduction: Given a group of pixels and their colors, return a single Java PNG BufferedImage. The 3rd parameter is optional and it is the zoom level. You should use zoom level when you want to render tiles, instead of a single image.
+
+A pixel with a `NULL` color contributes to the image dimensions but draws nothing. If all colors are `NULL`, the image or tile is fully transparent.
 
 Format: `ST_Render (A: Pixel, B: Color, C: Integer - optional zoom level)`
 

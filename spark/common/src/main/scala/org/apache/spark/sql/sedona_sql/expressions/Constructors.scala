@@ -21,8 +21,6 @@ package org.apache.spark.sql.sedona_sql.expressions
 import org.apache.sedona.common.{Constructors, Functions}
 import org.apache.sedona.common.enums.FileDataSplitter
 import org.apache.sedona.sql.utils.GeometrySerializer
-import org.apache.spark.sql.catalyst.InternalRow
-import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
 import org.apache.spark.sql.catalyst.expressions.{Expression, ImplicitCastInputTypes}
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.sedona_sql.expressions.implicits.GeometryEnhancer
@@ -149,18 +147,14 @@ private[apache] case class ST_GeomFromText(inputExpressions: Seq[Expression])
  *   wkb array.
  */
 private[apache] case class ST_GeomFromWKB(inputExpressions: Seq[Expression])
-    extends Expression
+    extends StrictExpression
     with FoldableExpression
-    with ImplicitCastInputTypes
-    with CodegenFallback
-    with UserDataGenerator {
+    with ImplicitCastInputTypes {
   // This is an expression which takes one input expressions
   assert(inputExpressions.length == 1)
 
-  override def nullable: Boolean = true
-
-  override def eval(inputRow: InternalRow): Any = {
-    val arg = inputExpressions.head.eval(inputRow)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val arg = values(0)
     try {
       arg match {
         case geomString: UTF8String =>
@@ -169,7 +163,6 @@ private[apache] case class ST_GeomFromWKB(inputExpressions: Seq[Expression])
         case wkb: Array[Byte] =>
           // convert raw wkb byte array to geometry
           Constructors.geomFromWKB(wkb).toGenericArrayData
-        case null => null
       }
     } catch {
       case e: Exception =>
@@ -189,18 +182,14 @@ private[apache] case class ST_GeomFromWKB(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_GeomFromEWKB(inputExpressions: Seq[Expression])
-    extends Expression
+    extends StrictExpression
     with FoldableExpression
-    with ImplicitCastInputTypes
-    with CodegenFallback
-    with UserDataGenerator {
+    with ImplicitCastInputTypes {
   // This is an expression which takes one input expressions
   assert(inputExpressions.length == 1)
 
-  override def nullable: Boolean = true
-
-  override def eval(inputRow: InternalRow): Any = {
-    val arg = inputExpressions.head.eval(inputRow)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val arg = values(0)
     try {
       arg match {
         case geomString: UTF8String =>
@@ -209,7 +198,6 @@ private[apache] case class ST_GeomFromEWKB(inputExpressions: Seq[Expression])
         case wkb: Array[Byte] =>
           // convert raw wkb byte array to geometry
           Constructors.geomFromWKB(wkb).toGenericArrayData
-        case null => null
       }
     } catch {
       case e: Exception =>
@@ -229,21 +217,17 @@ private[apache] case class ST_GeomFromEWKB(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_LineFromWKB(inputExpressions: Seq[Expression])
-    extends Expression
+    extends StrictExpression
     with FoldableExpression
-    with ImplicitCastInputTypes
-    with CodegenFallback
-    with UserDataGenerator {
+    with ImplicitCastInputTypes {
 
   // Validate the number of input expressions (1 or 2)
   assert(inputExpressions.length >= 1 && inputExpressions.length <= 2)
 
-  override def nullable: Boolean = true
-
-  override def eval(inputRow: InternalRow): Any = {
-    val wkb = inputExpressions.head.eval(inputRow)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val wkb = values(0)
     val srid =
-      if (inputExpressions.length > 1) inputExpressions(1).eval(inputRow).asInstanceOf[Int]
+      if (values.length > 1) values(1).asInstanceOf[Int]
       else -1
 
     try {
@@ -286,21 +270,17 @@ private[apache] case class ST_LineFromWKB(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_LinestringFromWKB(inputExpressions: Seq[Expression])
-    extends Expression
+    extends StrictExpression
     with FoldableExpression
-    with ImplicitCastInputTypes
-    with CodegenFallback
-    with UserDataGenerator {
+    with ImplicitCastInputTypes {
 
   // Validate the number of input expressions (1 or 2)
   assert(inputExpressions.length >= 1 && inputExpressions.length <= 2)
 
-  override def nullable: Boolean = true
-
-  override def eval(inputRow: InternalRow): Any = {
-    val wkb = inputExpressions.head.eval(inputRow)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val wkb = values(0)
     val srid =
-      if (inputExpressions.length > 1) inputExpressions(1).eval(inputRow).asInstanceOf[Int]
+      if (values.length > 1) values(1).asInstanceOf[Int]
       else -1
 
     try {
@@ -343,21 +323,17 @@ private[apache] case class ST_LinestringFromWKB(inputExpressions: Seq[Expression
 }
 
 private[apache] case class ST_PointFromWKB(inputExpressions: Seq[Expression])
-    extends Expression
+    extends StrictExpression
     with FoldableExpression
-    with ImplicitCastInputTypes
-    with CodegenFallback
-    with UserDataGenerator {
+    with ImplicitCastInputTypes {
 
   // Validate the number of input expressions (1 or 2)
   assert(inputExpressions.length >= 1 && inputExpressions.length <= 2)
 
-  override def nullable: Boolean = true
-
-  override def eval(inputRow: InternalRow): Any = {
-    val wkb = inputExpressions.head.eval(inputRow)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val wkb = values(0)
     val srid =
-      if (inputExpressions.length > 1) inputExpressions(1).eval(inputRow).asInstanceOf[Int]
+      if (values.length > 1) values(1).asInstanceOf[Int]
       else -1
 
     try {
@@ -407,23 +383,19 @@ private[apache] case class ST_PointFromWKB(inputExpressions: Seq[Expression])
  *   GeoJson.
  */
 private[apache] case class ST_GeomFromGeoJSON(inputExpressions: Seq[Expression])
-    extends Expression
-    with FoldableExpression
-    with CodegenFallback
-    with UserDataGenerator {
+    extends StrictExpression
+    with FoldableExpression {
   // This is an expression which takes one input expressions
   val minInputLength = 1
   assert(inputExpressions.length >= minInputLength)
 
-  override def nullable: Boolean = false
-
-  override def eval(inputRow: InternalRow): Any = {
-    val geomString = inputExpressions.head.eval(inputRow).asInstanceOf[UTF8String].toString
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val geomString = values(0).asInstanceOf[UTF8String].toString
     try {
       val geometry = Constructors.geomFromText(geomString, FileDataSplitter.GEOJSON)
       // If the user specify a bunch of attributes to go with each geometry, we need to store all of them in this geometry
       if (inputExpressions.length > 1) {
-        geometry.setUserData(generateUserData(minInputLength, inputExpressions, inputRow))
+        geometry.setUserData(values.iterator.drop(minInputLength).mkString("\t"))
       }
       GeometrySerializer.serialize(geometry)
     } catch {
@@ -579,22 +551,6 @@ private[apache] case class ST_GeomFromBox2D(inputExpressions: Seq[Expression])
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
-  }
-}
-
-private[apache] trait UserDataGenerator {
-  def generateUserData(
-      minInputLength: Integer,
-      inputExpressions: Seq[Expression],
-      inputRow: InternalRow): String = {
-    var userData =
-      inputExpressions(minInputLength).eval(inputRow).asInstanceOf[UTF8String].toString
-
-    for (i <- minInputLength + 1 until inputExpressions.length) {
-      userData =
-        userData + "\t" + inputExpressions(i).eval(inputRow).asInstanceOf[UTF8String].toString
-    }
-    userData
   }
 }
 

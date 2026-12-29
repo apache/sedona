@@ -22,12 +22,48 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 import org.apache.sedona.common.Constructors;
+import org.apache.sedona.snowflake.snowsql.udtfs.ST_MaximumInscribedCircle;
 import org.junit.Test;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.io.ParseException;
 
-/** ST_AsGML and ST_AsKML return NULL for an empty geometry, as the Spark and Flink functions do. */
+/** Verify scalar and table function results for empty geometries. */
 public class EmptyGeometryOutputTest {
+
+  @Test
+  public void maximumInscribedCircleEmitsNoRowsForAnEmptyPolygon() throws ParseException {
+    ST_MaximumInscribedCircle function = new ST_MaximumInscribedCircle();
+    Geometry empty = Constructors.geomFromWKT("POLYGON EMPTY", 0);
+    Geometry square = Constructors.geomFromWKT("POLYGON ((0 0, 0 2, 2 2, 2 0, 0 0))", 0);
+    assertEquals(0, function.process(GeometrySerde.serialize(empty)).count());
+    assertEquals(1, function.process(GeometrySerde.serialize(square)).count());
+  }
+
+  @Test
+  public void projectionAndLineEditingReturnNullForMissingCoordinates() throws ParseException {
+    Geometry emptyPoint = Constructors.geomFromWKT("POINT EMPTY", 0);
+    Geometry emptyLine = Constructors.geomFromWKT("LINESTRING EMPTY", 0);
+    Geometry point = Constructors.geomFromWKT("POINT (1 1)", 0);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (0 0, 2 0)", 0);
+
+    byte[] emptyPointWkb = GeometrySerde.serialize(emptyPoint);
+    byte[] emptyLineWkb = GeometrySerde.serialize(emptyLine);
+    assertNull(UDFs.ST_Project(emptyPointWkb, 2, 0));
+    assertNull(UDFs.ST_Project(emptyPointWkb, 2, 0, true));
+    assertNull(UDFs.ST_AddPoint(GeometrySerde.serialize(line), emptyPointWkb, -1));
+    assertNull(UDFs.ST_AddPoint(emptyLineWkb, GeometrySerde.serialize(point), 0));
+    assertNull(UDFs.ST_SetPoint(GeometrySerde.serialize(line), 0, emptyPointWkb));
+    assertNull(UDFs.ST_SetPoint(emptyLineWkb, 0, GeometrySerde.serialize(point)));
+
+    String emptyPointJson = GeometrySerde.serGeoJson(emptyPoint);
+    String emptyLineJson = GeometrySerde.serGeoJson(emptyLine);
+    assertNull(UDFsV2.ST_Project(emptyPointJson, 2, 0));
+    assertNull(UDFsV2.ST_Project(emptyPointJson, 2, 0, true));
+    assertNull(UDFsV2.ST_AddPoint(GeometrySerde.serGeoJson(line), emptyPointJson, -1));
+    assertNull(UDFsV2.ST_AddPoint(emptyLineJson, GeometrySerde.serGeoJson(point), 0));
+    assertNull(UDFsV2.ST_SetPoint(GeometrySerde.serGeoJson(line), 0, emptyPointJson));
+    assertNull(UDFsV2.ST_SetPoint(emptyLineJson, 0, GeometrySerde.serGeoJson(point)));
+  }
 
   @Test
   public void gmlAndKmlOfAnEmptyPointAreNull() throws ParseException {

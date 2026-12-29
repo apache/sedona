@@ -58,28 +58,22 @@ case class ST_Render() extends UserDefinedAggregateFunction with Logging {
   }
 
   override def update(buffer: MutableAggregationBuffer, input: Row): Unit = {
-    var colorArray = buffer.getAs[Seq[Int]](0)
-    var xArray = buffer.getAs[Seq[Int]](1)
-    var yArray = buffer.getAs[Seq[Int]](2)
     val inputPixel = input.getAs[Pixel](0)
-    var color = input.getInt(1)
-    var numPartOnAxis = 1.0
-    // If the user gives a zoom level, then we cut the images to tiles
-    if (input.length == 3) numPartOnAxis = Math.pow(2, input.getInt(2))
-    val reversedY = inputPixel.getResolutionY - inputPixel.getY - 1
-    val truncatedResX = inputPixel.getResolutionX / numPartOnAxis
-    val truncatedResY = inputPixel.getResolutionY / numPartOnAxis
-    colorArray = colorArray :+ color
-    xArray = xArray :+ inputPixel.getX.intValue() % truncatedResX.intValue()
-    yArray = yArray :+ reversedY.intValue() % truncatedResY.intValue()
+    val numPartOnAxis = if (input.length == 3) Math.pow(2, input.getInt(2)) else 1.0
+    val width = (inputPixel.getResolutionX / numPartOnAxis).toInt
+    val height = (inputPixel.getResolutionY / numPartOnAxis).toInt
+    assert(width > 0 && height > 0)
+    buffer(3) = width
+    buffer(4) = height
 
-    assert(truncatedResX > 0)
-    assert(truncatedResY > 0)
-    buffer(0) = colorArray
-    buffer(1) = xArray
-    buffer(2) = yArray
-    buffer(3) = truncatedResX.intValue()
-    buffer(4) = truncatedResY.intValue()
+    // A missing color still supplies the image dimensions. Leave the pixel transparent
+    // unless another observation supplies a color at the same location.
+    if (!input.isNullAt(1)) {
+      val reversedY = inputPixel.getResolutionY - inputPixel.getY - 1
+      buffer(0) = buffer.getAs[Seq[Int]](0) :+ input.getInt(1)
+      buffer(1) = buffer.getAs[Seq[Int]](1) :+ (inputPixel.getX.intValue() % width)
+      buffer(2) = buffer.getAs[Seq[Int]](2) :+ (reversedY.intValue() % height)
+    }
   }
 
   override def merge(buffer1: MutableAggregationBuffer, buffer2: Row): Unit = {

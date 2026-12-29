@@ -479,6 +479,31 @@
                         <preparationProfiles>!enable-all-submodules</preparationProfiles>
                     </configuration>
                 </plugin>
+                <!-- Run the source generator with the build JDK, including in standalone module builds. -->
+                <plugin>
+                    <groupId>org.codehaus.mojo</groupId>
+                    <artifactId>exec-maven-plugin</artifactId>
+                    <version>3.5.0</version>
+                    <executions>
+                        <execution>
+                            <id>generate-function-guards</id>
+                            <phase>generate-sources</phase>
+                            <goals>
+                                <goal>exec</goal>
+                            </goals>
+                            <configuration>
+                                <executable>${java.home}/bin/java</executable>
+                                <sourceRoot>${project.build.directory}/generated-sources/functions</sourceRoot>
+                                <arguments>
+                                    <argument>${project.basedir}/../common/src/main/codegen/org/apache/sedona/codegen/GenerateFunctions.java</argument>
+                                    <argument>${function.generator}</argument>
+                                    <argument>${project.basedir}/src/main</argument>
+                                    <argument>${project.build.directory}/generated-sources/functions</argument>
+                                </arguments>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
                 <plugin>
                     <groupId>net.alchim31.maven</groupId>
                     <artifactId>scala-maven-plugin</artifactId>

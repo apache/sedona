@@ -20,6 +20,7 @@ package org.apache.sedona.common.approximate;
 
 import java.util.*;
 import javax.vecmath.Point3d;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
 import org.slf4j.Logger;
@@ -84,11 +85,8 @@ public class StraightSkeleton {
    *     vertex count is reduced. Recommended: 100-500 for performance
    * @return MultiLineString representing the straight skeleton edges
    */
+  @NullOnEmpty
   public Geometry computeSkeleton(Polygon polygon, int maxVertices) {
-    if (polygon == null || polygon.isEmpty()) {
-      return null;
-    }
-
     GeometryFactory factory = polygon.getFactory();
 
     try {
