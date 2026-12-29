@@ -424,6 +424,12 @@ cp apache-sedona-${SEDONA_VERSION}-src/spark-shaded/target/sedona-*${SEDONA_VERS
 # 清理 Maven 包装脚本
 rm -f /tmp/mvn-java11 /tmp/mvn-java17
 
+# 将 LICENSE 和 NOTICE 添加到二进制包中。jar 文件已包含这两个文件，
+# 其中列出了捆绑的第三方组件（spark-shaded/src/main/appended-resources）。
+LICENSE_JAR=apache-sedona-${SEDONA_VERSION}-bin/sedona-spark-shaded-4.1_2.13-${SEDONA_VERSION}.jar
+unzip -p "$LICENSE_JAR" META-INF/LICENSE > apache-sedona-${SEDONA_VERSION}-bin/LICENSE
+unzip -p "$LICENSE_JAR" META-INF/NOTICE | sed 's/^org.apache.sedona:.*/Apache Sedona/' > apache-sedona-${SEDONA_VERSION}-bin/NOTICE
+
 tar czf apache-sedona-${SEDONA_VERSION}-bin.tar.gz apache-sedona-${SEDONA_VERSION}-bin
 
 # 为二进制包生成校验和与签名
