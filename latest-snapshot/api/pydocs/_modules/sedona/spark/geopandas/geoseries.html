@@ -3,7 +3,6 @@
 <!DOCTYPE html>
 <html class="writer-html5" lang="en">
 <head>
-    <meta name="robots" content="noindex, follow">
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>sedona.spark.geopandas.geoseries &mdash; Apache Sedona Python Documentation</title>
@@ -2390,13 +2389,23 @@
                 <span class="p">),</span>
             <span class="p">),</span>
         <span class="p">)</span><span class="o">.</span><span class="n">getItem</span><span class="p">(</span><span class="mi">0</span><span class="p">)</span>
-        <span class="n">requested_extent</span> <span class="o">=</span> <span class="n">_geometry_literal</span><span class="p">(</span><span class="n">extend_to</span><span class="o">.</span><span class="n">envelope</span><span class="p">)</span>
+        <span class="n">requested_envelope</span> <span class="o">=</span> <span class="n">extend_to</span><span class="o">.</span><span class="n">envelope</span>
+        <span class="n">requested_extent</span> <span class="o">=</span> <span class="n">_geometry_literal</span><span class="p">(</span><span class="n">requested_envelope</span><span class="p">)</span>
         <span class="c1"># JTS treats extendTo as a hard clip. GeoPandas only enlarges the</span>
         <span class="c1"># default Voronoi extent, so combine both envelopes before calling it.</span>
         <span class="n">effective_extent</span> <span class="o">=</span> <span class="n">stf</span><span class="o">.</span><span class="n">ST_Envelope</span><span class="p">(</span>
             <span class="n">stf</span><span class="o">.</span><span class="n">ST_Collect</span><span class="p">(</span><span class="n">F</span><span class="o">.</span><span class="n">array</span><span class="p">(</span><span class="n">default_extent</span><span class="p">,</span> <span class="n">requested_extent</span><span class="p">))</span>
         <span class="p">)</span>
         <span class="n">spark_expr</span> <span class="o">=</span> <span class="n">stf</span><span class="o">.</span><span class="n">ST_VoronoiPolygons</span><span class="p">(</span><span class="n">geometry</span><span class="p">,</span> <span class="n">tolerance</span><span class="p">,</span> <span class="n">effective_extent</span><span class="p">)</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">requested_envelope</span><span class="o">.</span><span class="n">is_empty</span> <span class="ow">and</span> <span class="n">requested_envelope</span><span class="o">.</span><span class="n">area</span> <span class="o">==</span> <span class="mi">0</span><span class="p">:</span>
+            <span class="c1"># For a single site aligned with the requested extent, GeoPandas</span>
+            <span class="c1"># keeps the resulting line. SQL returns no cells for a zero-area clip.</span>
+            <span class="n">spark_expr</span> <span class="o">=</span> <span class="n">F</span><span class="o">.</span><span class="n">when</span><span class="p">(</span>
+                <span class="p">(</span><span class="n">stf</span><span class="o">.</span><span class="n">ST_Dimension</span><span class="p">(</span><span class="n">effective_extent</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">)</span>
+                <span class="o">&amp;</span> <span class="o">~</span><span class="n">stf</span><span class="o">.</span><span class="n">ST_IsEmpty</span><span class="p">(</span><span class="n">geometry</span><span class="p">)</span>
+                <span class="o">&amp;</span> <span class="n">stf</span><span class="o">.</span><span class="n">ST_IsEmpty</span><span class="p">(</span><span class="n">spark_expr</span><span class="p">),</span>
+                <span class="n">stf</span><span class="o">.</span><span class="n">ST_ForceCollection</span><span class="p">(</span><span class="n">effective_extent</span><span class="p">),</span>
+            <span class="p">)</span><span class="o">.</span><span class="n">otherwise</span><span class="p">(</span><span class="n">spark_expr</span><span class="p">)</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_query_geometry_column</span><span class="p">(</span>
             <span class="n">spark_expr</span><span class="p">,</span>
             <span class="n">returns_geom</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
@@ -4512,7 +4521,7 @@
         <span class="o">**</span><span class="n">kwargs</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="s2">"GeoSeries"</span><span class="p">:</span>
         <span class="k">if</span> <span class="n">single_sided</span><span class="p">:</span>
-            <span class="c1"># Reverse the following logic in common/src/main/java/org/apache/sedona/common/Functions.java buffer() to avoid negating the distance.</span>
+            <span class="c1"># Reverse the logic in org.apache.sedona.common.Functions.buffer() to avoid negating the distance.</span>
             <span class="c1">#   if (bufferParameters.isSingleSided()</span>
             <span class="c1">#       &amp;&amp; (params.toLowerCase().contains("left") &amp;&amp; radius &lt; 0</span>
             <span class="c1">#           || params.toLowerCase().contains("right") &amp;&amp; radius &gt; 0)) {</span>

@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5154,6 +5153,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scalar-function-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar function inputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#run-unit-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5907,6 +5917,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#scalar-function-inputs" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Scalar function inputs
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#run-unit-tests" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6106,6 +6127,38 @@
 <p><img alt="Reload the Maven project" src="../../image/ide-java-5.png" /></p>
 <h4 id="the-final-project-structure-should-be-like-this">The final project structure should be like this:<a class="headerlink" href="#the-final-project-structure-should-be-like-this" title="Permanent link">&para;</a></h4>
 <p><img alt="The final correct project structure" src="../../image/ide-java-3.png" /></p>
+<h3 id="scalar-function-inputs">Scalar function inputs<a class="headerlink" href="#scalar-function-inputs" title="Permanent link">&para;</a></h3>
+<p>SQL scalar functions return <code>NULL</code> when a required argument is <code>NULL</code>. This includes numeric arguments
+and whole arrays. Individual null array elements and rows passed to aggregates have function-specific
+semantics.</p>
+<ul>
+<li>In Flink, add the scalar class to the usual expression file and register it in <code>Catalog</code> through
+  the generated <code>expressions.sql</code> package. Maven generates a typed adapter for every <code>eval</code> overload.
+  It checks required inputs before unboxing and preserves Flink type hints. Mark a parameter with
+  <code>@PassNull</code> if the implementation must receive a null value, for example to choose a default
+  delimiter or preserve Flink's <code>ST_IsClosed(NULL) = false</code>. Use a boxed type for that parameter.</li>
+<li>In Spark, use <code>InferredExpression</code> with the standard function converters. Choose a converter
+  that passes through a null argument only when the implementation handles it. Use
+  <code>StrictExpression</code> for custom Catalyst conversions. Override <code>requiredInputs</code> for overloads
+  that ignore arguments.</li>
+<li>Snowflake generates <code>RETURNS NULL ON NULL INPUT</code> by default. Use <code>@CallOnNull</code> for handlers
+  that need to inspect null values themselves.</li>
+</ul>
+<p>An empty geometry is a value. For example, <code>ST_IsEmpty(ST_GeomFromWKT('POINT EMPTY'))</code> returns true.
+If a calculation needs coordinates and should return null for an empty geometry, put its Java source under
+<code>common/src/main/function-templates</code> with its usual package path. Mark the method with
+<code>@NullOnEmpty</code> to guard all required geometry arguments, or annotate only the affected parameter.
+The generated method keeps its Java signature and checks for both null and empty geometry before
+running its body. This requires a nullable return type. Use a type restriction such as
+<code>@NullOnEmpty(Polygonal.class)</code> when other geometry types must still fail validation. Overloads
+that delegate to a guarded method need no additional checks unless they access the input first.</p>
+<p>If validation depends on multiple inputs, an empty geometry can hide an error in another argument.
+For example, <code>interpolatePoint</code> handles nulls and checks both geometry types and SRIDs before
+calling a private helper annotated with <code>@NullOnEmpty</code>.</p>
+<p>Maven runs <code>GenerateFunctions.java</code> in <code>common/src/main/codegen</code> with the build JDK. After changing a
+declaration, run <code>mvn -pl common,flink generate-sources</code> and reload Maven in the IDE. Inspect generated
+files under each module's <code>target/generated-sources/functions</code> directory.
+Edit the original declarations and add tests for valid, null and empty inputs.</p>
 <h3 id="run-unit-tests">Run unit tests<a class="headerlink" href="#run-unit-tests" title="Permanent link">&para;</a></h3>
 <h4 id="run-all-unit-tests">Run all unit tests<a class="headerlink" href="#run-all-unit-tests" title="Permanent link">&para;</a></h4>
 <p>In a terminal, go to the Sedona root folder. Run <code>mvn clean install</code>. All tests will take more than 15 minutes. To only build the project jars, run <code>mvn clean install -DskipTests</code>.</p>
@@ -6202,7 +6255,7 @@ uv<span class="w"> </span>build
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="August 30, 2026 05:22:11 UTC">August 30, 2026 05:22:11</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 29, 2026 16:13:54 UTC">December 29, 2026 16:13:54</span>
   </span>
 
     
