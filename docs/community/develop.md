@@ -91,6 +91,10 @@ running its body. This requires a nullable return type. Use a type restriction s
 `@NullOnEmpty(Polygonal.class)` when other geometry types must still fail validation. Overloads
 that delegate to a guarded method need no additional checks unless they access the input first.
 
+If validation depends on multiple inputs, an empty geometry can hide an error in another argument.
+For example, `interpolatePoint` handles nulls and checks both geometry types and SRIDs before
+calling a private helper annotated with `@NullOnEmpty`.
+
 Maven runs `GenerateFunctions.java` in `common/src/main/codegen` with the build JDK. After changing a
 declaration, run `mvn -pl common,flink generate-sources` and reload Maven in the IDE. Inspect generated
 files under each module's `target/generated-sources/functions` directory.

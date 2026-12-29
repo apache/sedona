@@ -94,6 +94,23 @@ class NullInputSuite extends TestBaseScala {
     assert(row.getString(11) == "LINESTRING (1 1, 2 0)")
   }
 
+  it("validates ST_InterpolatePoint types and SRIDs even when the point is empty") {
+    val cases = Seq(
+      ("POINT (1 2)", "POINT EMPTY", "First argument is of type Point"),
+      (
+        "SRID=4326;LINESTRING M (0 0 0, 2 0 2)",
+        "SRID=3857;POINT EMPTY",
+        "The Line has SRID 4326 and Point has SRID 3857"))
+    cases.foreach { case (line, point, message) =>
+      val error = intercept[Exception] {
+        sparkSession
+          .sql(s"SELECT ST_InterpolatePoint(ST_GeomFromEWKT('$line'), ST_GeomFromEWKT('$point'))")
+          .head()
+      }
+      assert(error.getMessage.contains(message))
+    }
+  }
+
   it("returns null for empty inscribed circles but preserves defined empty geometry results") {
     val row = sparkSession
       .sql("""
@@ -178,5 +195,12 @@ class NullInputSuite extends TestBaseScala {
       .head()
     assert(row.isNullAt(0) && row.isNullAt(1) && row.getInt(2) == 2)
     assert(raster.selectExpr("RS_TileExplode(r, NULL, 1)").collect().isEmpty)
+  }
+
+  it("distinguishes null padding from a missing tile height in RS_TileExplode") {
+    val raster = sparkSession.sql("SELECT RS_MakeEmptyRaster(1, 2, 2, 0.0, 0.0, 1.0) AS r")
+    assert(raster.selectExpr("RS_TileExplode(r, 1, 1, CAST(NULL AS BOOLEAN), 0D)").count() == 4)
+    assert(raster.selectExpr("RS_TileExplode(r, 1, 1, NULL, 0D)").count() == 4)
+    assert(raster.selectExpr("RS_TileExplode(r, 1, 1, NULL, false)").count() == 0)
   }
 }

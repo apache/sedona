@@ -3371,10 +3371,14 @@ public class Functions {
    *
    * @param geom1 The measured LineString to be evaluated.
    * @param geom2 The Point object to find the closest point to.
-   * @return The interpolated M value, or null if either input is null or empty.
+   * @return The interpolated M value, or null for a null input or an empty, valid input.
+   * @throws IllegalArgumentException if the types or SRIDs are incompatible or the line lacks a
+   *     measure.
    */
-  public static Double interpolatePoint(
-      @NullOnEmpty(LineString.class) Geometry geom1, @NullOnEmpty(Point.class) Geometry geom2) {
+  public static Double interpolatePoint(Geometry geom1, Geometry geom2) {
+    if (geom1 == null || geom2 == null) {
+      return null;
+    }
     if (!(Geometry.TYPENAME_LINESTRING.equalsIgnoreCase(geom1.getGeometryType()))) {
       throw new IllegalArgumentException(
           String.format(
@@ -3385,10 +3389,6 @@ public class Functions {
           String.format(
               "Second argument is of type %s, should be a Point.", geom2.getGeometryType()));
     }
-    if (Float.isNaN((float) geom1.getCoordinate().getM())) {
-      throw new IllegalArgumentException("The given linestring does not have a measure value.");
-    }
-
     if (geom1.getSRID() != geom2.getSRID()) {
       throw new IllegalArgumentException(
           String.format(
@@ -3396,8 +3396,18 @@ public class Functions {
               geom1.getSRID(), geom2.getSRID()));
     }
 
-    CoordinateSequence coordinates = ((LineString) geom1).getCoordinateSequence();
-    Coordinate target = geom2.getCoordinate();
+    return interpolateMeasure((LineString) geom1, (Point) geom2);
+  }
+
+  // An empty geometry must not mask a type or SRID error in the input pair.
+  @NullOnEmpty
+  private static Double interpolateMeasure(LineString line, Point point) {
+    if (Float.isNaN((float) line.getCoordinate().getM())) {
+      throw new IllegalArgumentException("The given linestring does not have a measure value.");
+    }
+
+    CoordinateSequence coordinates = line.getCoordinateSequence();
+    Coordinate target = point.getCoordinate();
 
     // Find the segment closest to the point, keeping the first one along the line on a tie, so a
     // stationary track (a zero-length segment) keeps the measure of its first vertex

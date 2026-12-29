@@ -37,6 +37,9 @@ Since: `v1.5.0`
 otherwise bands specified by `bandIndices` will be included. `bandIndex` can be specified if there is only one selected band, which is equivalent to
 specifying `bandIndices` as `ARRAY(bandIndex)`.Band indices are 1-based.
 
+A `NULL` raster, width or height yields no tiles. In `RS_TileExplode(raster, width, height, NULL, 0D)`,
+the numeric fifth argument identifies the fourth argument as `padWithNoData`, which defaults to `false`.
+
 If `padWithNoData` = false, edge tiles on the right and bottom sides of the raster may have different dimensions than the rest of
 the tiles. If `padWithNoData` = true, all tiles will have the same dimensions with the possibility that edge tiles being padded with
 NODATA values. If raster band(s) do not have NODATA value(s) specified, one can be specified by setting `noDataVal`. A `NaN` `noDataVal` pads floating point bands with `NaN` and declares `NaN` as the NODATA value of the padded tiles.

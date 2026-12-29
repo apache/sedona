@@ -153,6 +153,29 @@ public class NullOnEmptyTest {
   }
 
   @Test
+  public void interpolatePointChecksNullsThenTypesBeforeEmptiness() throws Exception {
+    Geometry point = FACTORY.createPoint(new Coordinate(1, 2));
+    Geometry line = Constructors.geomFromEWKT("LINESTRING (0 0, 2 0)");
+    assertNull(Functions.interpolatePoint(point, null));
+    assertNull(Functions.interpolatePoint(null, line));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Functions.interpolatePoint(point, FACTORY.createPoint()));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> Functions.interpolatePoint(FACTORY.createLineString(), line));
+  }
+
+  @Test
+  public void interpolatePointChecksSridsBeforeEmptiness() throws Exception {
+    Geometry line = Constructors.geomFromEWKT("SRID=4326;LINESTRING M (0 0 1, 2 0 3)");
+    Geometry point = Constructors.geomFromEWKT("SRID=3857;POINT EMPTY");
+    IllegalArgumentException error =
+        assertThrows(IllegalArgumentException.class, () -> Functions.interpolatePoint(line, point));
+    assertTrue(error.getMessage().contains("The Line has SRID 4326 and Point has SRID 3857"));
+  }
+
+  @Test
   public void maximumInscribedCircleHasNoResultForEmptyInputs() {
     for (Geometry missing :
         new Geometry[] {

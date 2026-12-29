@@ -178,8 +178,11 @@ object RS_TileExplode {
     }
     val rasterExpr = inputExpressions.head
     val arg1Type = inputExpressions(1).dataType
+    // A numeric fifth argument is the no-data value, so an untyped NULL before it is padding.
     val noBandArgument =
-      inputExpressions.length < 4 || inputExpressions(3).dataType == BooleanType
+      inputExpressions.length < 4 || inputExpressions(3).dataType == BooleanType ||
+        (inputExpressions.length == 5 && inputExpressions(3).dataType == NullType &&
+          inputExpressions(4).dataType.isInstanceOf[NumericType])
     if (arg1Type.isInstanceOf[ArrayType] || (arg1Type == NullType && !noBandArgument)) {
       // raster rast, int[] nband, integer width, integer height, boolean padwithnodata=FALSE, double nodataval=NULL
       Arguments(

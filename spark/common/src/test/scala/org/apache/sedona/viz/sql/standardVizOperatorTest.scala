@@ -50,6 +50,42 @@ class standardVizOperatorTest extends VizTestBase {
       assert(row.getInt(1) == 1)
     }
 
+    it("renders missing weights as transparent without erasing observed pixels") {
+      val row = sparkSession
+        .sql("""
+          |WITH pixels AS (
+          |  SELECT ST_Pixelize(ST_Point(x, 0.5), 2, 1, ST_PolygonFromEnvelope(0, 0, 2, 1))[0] AS pixel,
+          |         weight
+          |  FROM VALUES (0.5, NULL), (1.5, 2D), (1.5, NULL) AS observations(x, weight)
+          |)
+          |SELECT ST_Render(pixel, ST_Colorize(weight, 2D)), ST_Colorize(2D, 2D)
+          |FROM pixels
+          |""".stripMargin)
+        .head()
+      val image = row.getAs[ImageSerializableWrapper](0).getImage
+      assert(image.getWidth == 2 && image.getHeight == 1)
+      assert(image.getRGB(0, 0) == 0)
+      assert(image.getRGB(1, 0) == row.getInt(1))
+    }
+
+    it("retains the tile dimensions when all weights are null") {
+      val image = sparkSession
+        .sql("""
+          |WITH pixels AS (
+          |  SELECT ST_Pixelize(ST_Point(x, 0.5), 4, 2, ST_PolygonFromEnvelope(0, 0, 4, 2))[0] AS pixel,
+          |         CAST(NULL AS DOUBLE) AS weight
+          |  FROM VALUES (0.5), (1.5) AS observations(x)
+          |)
+          |SELECT ST_Render(pixel, ST_Colorize(weight, (SELECT max(weight) FROM pixels)), 1)
+          |FROM pixels
+          |""".stripMargin)
+        .head()
+        .getAs[ImageSerializableWrapper](0)
+        .getImage
+      assert(image.getWidth == 2 && image.getHeight == 1)
+      assert(image.getRGB(0, 0) == 0 && image.getRGB(1, 0) == 0)
+    }
+
     it("Generate a single image") {
       sparkSession
         .sql("""
