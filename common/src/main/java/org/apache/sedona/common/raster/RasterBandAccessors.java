@@ -28,6 +28,7 @@ import javax.media.jai.RasterFactory;
 import org.apache.commons.math3.stat.StatUtils;
 import org.apache.commons.math3.stat.descriptive.DescriptiveStatistics;
 import org.apache.commons.math3.stat.descriptive.moment.StandardDeviation;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.coverage.GridSampleDimension;
@@ -98,6 +99,7 @@ public class RasterBandAccessors {
    * @return An array with all the stats for the region
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double[] getZonalStatsAll(
       GridCoverage2D raster,
       Geometry roi,
@@ -155,6 +157,7 @@ public class RasterBandAccessors {
    * @return An array with all the stats for the region
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double[] getZonalStatsAll(
       GridCoverage2D raster, Geometry roi, int band, boolean allTouched, boolean excludeNoData)
       throws FactoryException {
@@ -169,6 +172,7 @@ public class RasterBandAccessors {
    * @return An array with all the stats for the region, excludeNoData is set to true
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double[] getZonalStatsAll(
       GridCoverage2D raster, Geometry roi, int band, boolean allTouched) throws FactoryException {
     return getZonalStatsAll(raster, roi, band, allTouched, true);
@@ -181,6 +185,7 @@ public class RasterBandAccessors {
    * @return An array with all the stats for the region, excludeNoData is set to true
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double[] getZonalStatsAll(GridCoverage2D raster, Geometry roi, int band)
       throws FactoryException {
     return getZonalStatsAll(raster, roi, band, false);
@@ -193,6 +198,7 @@ public class RasterBandAccessors {
    *     set to 1
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double[] getZonalStatsAll(GridCoverage2D raster, Geometry roi)
       throws FactoryException {
     return getZonalStatsAll(raster, roi, 1);
@@ -211,6 +217,7 @@ public class RasterBandAccessors {
    *     calculated over the specified region.
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double getZonalStats(
       GridCoverage2D raster,
       Geometry roi,
@@ -276,6 +283,7 @@ public class RasterBandAccessors {
    *     calculated over the specified region.
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double getZonalStats(
       GridCoverage2D raster,
       Geometry roi,
@@ -297,6 +305,7 @@ public class RasterBandAccessors {
    *     calculated over the specified region. The excludeNoData is set to true.
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double getZonalStats(
       GridCoverage2D raster, Geometry roi, int band, String statType, boolean allTouched)
       throws FactoryException {
@@ -312,6 +321,7 @@ public class RasterBandAccessors {
    *     calculated over the specified region. The excludeNoData is set to true.
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double getZonalStats(GridCoverage2D raster, Geometry roi, int band, String statType)
       throws FactoryException {
     return getZonalStats(raster, roi, band, statType, false);
@@ -326,6 +336,7 @@ public class RasterBandAccessors {
    *     1.
    * @throws FactoryException
    */
+  @PassEmpty
   public static Double getZonalStats(GridCoverage2D raster, Geometry roi, String statType)
       throws FactoryException {
     return getZonalStats(raster, roi, 1, statType, false);

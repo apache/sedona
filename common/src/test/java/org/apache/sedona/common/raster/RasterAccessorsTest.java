@@ -258,6 +258,25 @@ public class RasterAccessorsTest extends RasterTestBase {
   }
 
   @Test
+  public void testGridCoordEmptyPoint() throws TransformException {
+    GeometryFactory factory = new GeometryFactory();
+    Geometry empty = factory.createPoint();
+    assertNull(RasterAccessors.getGridCoord(oneBandRaster, empty));
+    assertNull(RasterAccessors.getGridCoordXOrNull(oneBandRaster, empty));
+    assertNull(RasterAccessors.getGridCoordYOrNull(oneBandRaster, empty));
+
+    Geometry polygon = factory.createPolygon();
+    assertThrows(
+        IllegalArgumentException.class, () -> RasterAccessors.getGridCoord(oneBandRaster, polygon));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterAccessors.getGridCoordXOrNull(oneBandRaster, polygon));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> RasterAccessors.getGridCoordYOrNull(oneBandRaster, polygon));
+  }
+
+  @Test
   public void testGridCoordPointIllegalGeom() throws FactoryException {
     GeometryFactory geometryFactory = new GeometryFactory();
     Geometry polygon = geometryFactory.toGeometry(new Envelope(5, 10, 5, 10));

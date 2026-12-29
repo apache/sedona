@@ -82,14 +82,26 @@ semantics.
 - Snowflake generates `RETURNS NULL ON NULL INPUT` by default. Use `@CallOnNull` for handlers
   that need to inspect null values themselves.
 
-An empty geometry is a value. For example, `ST_IsEmpty(ST_GeomFromWKT('POINT EMPTY'))` returns true.
-If a calculation needs coordinates and should return null for an empty geometry, put its Java source under
-`common/src/main/function-templates` with its usual package path. Mark the method with
-`@NullOnEmpty` to guard all required geometry arguments, or annotate only the affected parameter.
-The generated method keeps its Java signature and checks for both null and empty geometry before
-running its body. This requires a nullable return type. Use a type restriction such as
-`@NullOnEmpty(Polygonal.class)` when other geometry types must still fail validation. Overloads
-that delegate to a guarded method need no additional checks unless they access the input first.
+### Empty geometry policies
+
+An empty geometry is a value. For example, `ST_IsEmpty(ST_GeomFromWKT('POINT EMPTY'))` returns
+true and `ST_Area` returns zero. Choose the behavior when you add a function or an overload.
+
+During `generate-sources`, Maven checks every public method in Common's `src/main/java` and
+`src/main/function-templates` that takes JTS geometries. Declare a policy on the method or on
+each geometry parameter. A parameter annotation overrides the method policy.
+
+- Use `@PassEmpty` to evaluate the original implementation with the empty input. This includes
+  methods that validate inputs, delegate to another overload or handle array and collection
+  elements individually. This annotation has no runtime cost.
+- Use `@NullOnEmpty` when a calculation needs coordinates and should return null for an empty
+  geometry. Put the source under `common/src/main/function-templates` with its usual package
+  path. Maven inserts null and empty checks and preserves the Java signature. The return type
+  must be nullable. Use a restriction such as `@NullOnEmpty(Polygonal.class)` when other
+  geometry types must still fail validation.
+- For a geometry that accepts SQL null through `@PassNull`, explicitly use `@PassEmpty` and
+  handle both cases in the implementation. For a geometry array or list, use `@PassEmpty`
+  and decide what to do with individual elements.
 
 If validation depends on multiple inputs, an empty geometry can hide an error in another argument.
 For example, `interpolatePoint` handles nulls and checks both geometry types and SRIDs before
@@ -100,10 +112,22 @@ has a value. Functions that can ignore empty members, such as `getHausdorffDista
 `GeomUtils.withoutEmptyComponents` after the guard. Point accessors share the guarded
 `pointOrdinate` helper, which checks the coordinate layout before reading Z or M.
 
-Maven runs `GenerateFunctions.java` in `common/src/main/codegen` with the build JDK. After changing a
-declaration, run `mvn -pl common,flink generate-sources` and reload Maven in the IDE. Inspect generated
-files under each module's `target/generated-sources/functions` directory.
-Edit the original declarations and add tests for valid, null and empty inputs.
+Register every SQL name, including aliases, in `common/src/main/codegen/empty-geometry-policies.txt`.
+Each row lists the policy and the engines that implement it. Use `NO_GEOMETRY` for functions
+without geometry inputs, `NULL_ON_EMPTY` for a null result on valid empty inputs, `PASS_EMPTY`
+for ordinary evaluation and `CUSTOM` for special rules such as aggregation or per-element
+handling. A single row covers the SQL name across overloads. Common checks each Java overload
+separately.
+
+During `process-classes`, Maven compares this file with the compiled Spark, Flink and Snowflake
+catalogs. It reports missing, duplicate, invalid and stale entries even with `-DskipTests`.
+Run `mvn -pl common,spark/common,flink,snowflake process-classes` to check all three catalogs.
+The Spark `NullInputSuite` exercises each `NULL_ON_EMPTY` name and checks inferred input types.
+Add a valid example there for any new signature and test the function's normal, null and empty inputs.
+
+Maven runs the generators with the build JDK. Run `mvn -pl common,flink generate-sources` and
+reload Maven in the IDE after changing a declaration. Inspect generated files under each module's
+`target/generated-sources/functions` directory. Edit only the original declarations.
 
 ### Run unit tests
 

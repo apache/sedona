@@ -21,6 +21,8 @@
 
 Introduction: Returns the Y coordinate of the grid coordinate of the given world coordinates as an integer.
 
+The point overload returns `NULL` for `POINT EMPTY`.
+
 ![RS_WorldToRasterCoordY](../../../image/RS_WorldToRasterCoordY/RS_WorldToRasterCoordY.svg "RS_WorldToRasterCoordY")
 
 Format:

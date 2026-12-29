@@ -30,6 +30,7 @@ import java.util.stream.Collectors;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.S2Geography.Geography;
 import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
@@ -93,18 +94,22 @@ public class Functions {
   private static final int OGC_SFS_VALIDITY = 0; // Use usual OGC SFS validity semantics
   private static final int ESRI_VALIDITY = 1; // ESRI validity model
 
+  @PassEmpty
   public static double area(Geometry geometry) {
     return geometry.getArea();
   }
 
+  @PassEmpty
   public static Geometry labelPoint(Geometry geometry) {
     return labelPoint(geometry, 16, 0.2);
   }
 
+  @PassEmpty
   public static Geometry labelPoint(Geometry geometry, int gridResolution) {
     return labelPoint(geometry, gridResolution, 0.2);
   }
 
+  @PassEmpty
   public static Geometry labelPoint(
       Geometry geometry, int gridResolution, double goodnessThreshold) {
     if (geometry.getArea() <= 0) {
@@ -228,6 +233,7 @@ public class Functions {
     return azimuth < 0 ? azimuth + (2 * Math.PI) : azimuth;
   }
 
+  @PassEmpty
   public static Geometry boundary(Geometry geometry) {
     Geometry boundary = geometry.getBoundary();
     if (boundary instanceof LinearRing) {
@@ -236,10 +242,12 @@ public class Functions {
     return boundary;
   }
 
+  @PassEmpty
   public static Geometry expand(Geometry geometry, double uniformDelta) {
     return expand(geometry, uniformDelta, uniformDelta, uniformDelta);
   }
 
+  @PassEmpty
   public static Geometry expand(Geometry geometry, double deltaX, double deltaY) {
     return expand(geometry, deltaX, deltaY, 0);
   }
@@ -266,6 +274,7 @@ public class Functions {
         box.getYMax() + deltaY);
   }
 
+  @PassEmpty
   public static Geometry expand(Geometry geometry, double deltaX, double deltaY, double deltaZ) {
     if (geometry == null || geometry.isEmpty()) {
       return geometry;
@@ -307,14 +316,17 @@ public class Functions {
     return Constructors.polygonFromEnvelope(minX, minY, maxX, maxY, geometry.getFactory());
   }
 
+  @PassEmpty
   public static Geometry buffer(Geometry geometry, double radius) {
     return buffer(geometry, radius, false, "");
   }
 
+  @PassEmpty
   public static Geometry buffer(Geometry geometry, double radius, boolean useSpheroid) {
     return buffer(geometry, radius, useSpheroid, "");
   }
 
+  @PassEmpty
   public static Geometry buffer(
       Geometry geometry, double radius, boolean useSpheroid, String params)
       throws IllegalArgumentException {
@@ -372,6 +384,7 @@ public class Functions {
 
   @FunctionalInterface
   interface BufferTransform {
+    @PassEmpty
     Geometry apply(Geometry geometry, String sourceCRS, String targetCRS, boolean inverse);
   }
 
@@ -503,6 +516,7 @@ public class Functions {
     return bufferParameters;
   }
 
+  @PassEmpty
   public static Geometry offsetCurve(Geometry geometry, double distance) {
     return offsetCurve(geometry, distance, BufferParameters.DEFAULT_QUADRANT_SEGMENTS);
   }
@@ -515,6 +529,7 @@ public class Functions {
     return oc.getCurve();
   }
 
+  @PassEmpty
   public static int bestSRID(Geometry geometry) throws IllegalArgumentException {
     // Check envelope
     Envelope envelope = geometry.getEnvelopeInternal();
@@ -572,6 +587,7 @@ public class Functions {
    *
    * @param geometry The geometry to be corrected.
    */
+  @PassEmpty
   public static void normalizeLongitude(Geometry geometry) {
     if (geometry == null || geometry.isEmpty()) {
       return;
@@ -608,6 +624,7 @@ public class Functions {
    * @param geometry The geometry to check.
    * @return True if the geometry crosses the Date Line, false otherwise.
    */
+  @PassEmpty
   public static boolean crossesDateLine(Geometry geometry) {
     if (geometry == null
         || geometry.isEmpty()
@@ -644,6 +661,7 @@ public class Functions {
     return filter.isDone();
   }
 
+  @PassEmpty
   public static Geometry shiftLongitude(Geometry geometry) {
     geometry.apply(
         new CoordinateSequenceFilter() {
@@ -671,6 +689,7 @@ public class Functions {
     return geometry;
   }
 
+  @PassEmpty
   public static Geometry envelope(Geometry geometry) {
     if (geometry.isEmpty()) {
       return geometry;
@@ -678,10 +697,12 @@ public class Functions {
     return geometry.getEnvelope();
   }
 
+  @PassEmpty
   public static Box2D box2D(Geometry geometry) {
     return Box2D.fromGeometry(geometry);
   }
 
+  @PassEmpty
   public static Box3D box3D(Geometry geometry) {
     return Box3D.fromGeometry(geometry);
   }
@@ -693,13 +714,17 @@ public class Functions {
 
   @NullOnEmpty
   public static Double distance3d(Geometry left, Geometry right) {
-    return new Distance3DOp(left, right).distance();
+    return new Distance3DOp(
+            GeomUtils.withoutEmptyComponents(left), GeomUtils.withoutEmptyComponents(right))
+        .distance();
   }
 
+  @PassEmpty
   public static double baseLength(Geometry geometry) {
     return geometry.getLength();
   }
 
+  @PassEmpty
   public static double length(Geometry geometry) {
     String geomType = geometry.getGeometryType();
     if (geomType.equalsIgnoreCase(Geometry.TYPENAME_LINESTRING)
@@ -718,23 +743,28 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry normalize(Geometry geometry) {
     geometry.normalize();
     return geometry;
   }
 
+  @PassEmpty
   public static Double x(Geometry geometry) {
     return pointOrdinate(geometry, Ordinate.X);
   }
 
+  @PassEmpty
   public static Double y(Geometry geometry) {
     return pointOrdinate(geometry, Ordinate.Y);
   }
 
+  @PassEmpty
   public static Double z(Geometry geometry) {
     return pointOrdinate(geometry, Ordinate.Z);
   }
 
+  @PassEmpty
   public static Double m(Geometry geom) {
     return pointOrdinate(geom, Ordinate.M);
   }
@@ -883,21 +913,25 @@ public class Functions {
     return box == null ? null : box.getZMin();
   }
 
+  @PassEmpty
   public static boolean hasM(Geometry geom) {
     Coordinate coord = geom.getCoordinate();
     return coord != null && !Double.isNaN(coord.getM());
   }
 
+  @PassEmpty
   public static boolean hasZ(Geometry geom) {
     Coordinate coord = geom.getCoordinate();
     return coord != null && !Double.isNaN(coord.getZ());
   }
 
+  @PassEmpty
   public static Geometry flipCoordinates(Geometry geometry) {
     GeomUtils.flipCoordinates(geometry);
     return geometry;
   }
 
+  @PassEmpty
   public static String geohash(Geometry geometry, int precision) {
     return GeometryGeoHashEncoder.calculate(geometry, precision);
   }
@@ -929,10 +963,12 @@ public class Functions {
     return GeoHashNeighbor.getNeighbor(geohash, direction);
   }
 
+  @PassEmpty
   public static Geometry pointOnSurface(Geometry geometry) {
     return GeomUtils.getInteriorPoint(geometry);
   }
 
+  @PassEmpty
   public static Geometry reverse(Geometry geometry) {
     return geometry.reverse();
   }
@@ -941,6 +977,7 @@ public class Functions {
    * Returns the 1-based nth geometry of a collection (PostGIS semantics). A non-collection is its
    * own first geometry; an index outside 1..N returns null.
    */
+  @PassEmpty
   public static Geometry geometryN(Geometry geometry, int n) {
     if (n >= 1 && n <= geometry.getNumGeometries()) {
       Geometry subGeom = geometry.getGeometryN(n - 1);
@@ -956,6 +993,7 @@ public class Functions {
    * Returns the 1-based nth interior ring of a polygon (PostGIS semantics). An index outside 1..N
    * returns null.
    */
+  @PassEmpty
   public static Geometry interiorRingN(Geometry geometry, int n) {
     if (geometry instanceof Polygon) {
       Polygon polygon = (Polygon) geometry;
@@ -970,6 +1008,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry pointN(Geometry geometry, int n) {
     if (!(geometry instanceof LineString)) {
       return null;
@@ -977,6 +1016,7 @@ public class Functions {
     return GeomUtils.getNthPoint((LineString) geometry, n);
   }
 
+  @PassEmpty
   public static Geometry exteriorRing(Geometry geometry) {
     Geometry ring = GeomUtils.getExteriorRing(geometry);
     if (ring instanceof LinearRing) {
@@ -985,6 +1025,7 @@ public class Functions {
     return ring;
   }
 
+  @PassEmpty
   public static String asEWKT(Geometry geometry) {
     return GeomUtils.getEWKT(geometry);
   }
@@ -993,6 +1034,7 @@ public class Functions {
     return asEWKT(geography);
   }
 
+  @PassEmpty
   public static String asWKT(Geometry geometry) {
     return GeomUtils.getWKT(geometry);
   }
@@ -1056,6 +1098,7 @@ public class Functions {
         + ")";
   }
 
+  @PassEmpty
   public static byte[] asEWKB(Geometry geometry) {
     return GeomUtils.getEWKB(geometry);
   }
@@ -1064,6 +1107,7 @@ public class Functions {
     return asEWKB(geography);
   }
 
+  @PassEmpty
   public static String asHexEWKB(Geometry geom, String endian) {
     if (endian.equalsIgnoreCase("NDR")) {
       return GeomUtils.getHexEWKB(geom, ByteOrderValues.LITTLE_ENDIAN);
@@ -1074,18 +1118,22 @@ public class Functions {
         "You must select either NDR (little-endian) or XDR (big-endian) as the endian format.");
   }
 
+  @PassEmpty
   public static String asHexEWKB(Geometry geom) {
     return asHexEWKB(geom, "NDR");
   }
 
+  @PassEmpty
   public static byte[] asWKB(Geometry geometry) {
     return GeomUtils.getWKB(geometry);
   }
 
+  @PassEmpty
   public static String asGeoJson(Geometry geometry) {
     return asGeoJson(geometry, "simple");
   }
 
+  @PassEmpty
   public static String asGeoJson(Geometry geometry, String type) {
     if (geometry == null) {
       return null;
@@ -1118,10 +1166,12 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static int nPoints(Geometry geometry) {
     return geometry.getNumPoints();
   }
 
+  @PassEmpty
   public static int nDims(Geometry geometry) {
     int count_dimension = 0;
     Coordinate geom = geometry.getCoordinate();
@@ -1140,10 +1190,12 @@ public class Functions {
     return count_dimension;
   }
 
+  @PassEmpty
   public static int numGeometries(Geometry geometry) {
     return geometry.getNumGeometries();
   }
 
+  @PassEmpty
   public static Integer numInteriorRings(Geometry geometry) {
     if (geometry instanceof Polygon) {
       return ((Polygon) geometry).getNumInteriorRing();
@@ -1183,18 +1235,22 @@ public class Functions {
     return factory.createGeometryCollection(parts.toArray(new Geometry[0]));
   }
 
+  @PassEmpty
   public static Geometry force2D(Geometry geometry) {
     return GeometryForce2DTransformer.transform2D(geometry);
   }
 
+  @PassEmpty
   public static boolean isEmpty(Geometry geometry) {
     return geometry.isEmpty();
   }
 
+  @PassEmpty
   public static Geometry buildArea(Geometry geometry) {
     return GeomUtils.buildArea(geometry);
   }
 
+  @PassEmpty
   public static Geometry setSRID(Geometry geometry, int srid) {
     if (geometry == null) {
       return null;
@@ -1207,6 +1263,7 @@ public class Functions {
     return GeometryCopier.copy(geometry, factory);
   }
 
+  @PassEmpty
   public static int getSRID(Geometry geometry) {
     if (geometry == null) {
       return 0;
@@ -1214,6 +1271,7 @@ public class Functions {
     return geometry.getSRID();
   }
 
+  @PassEmpty
   public static boolean isClosed(Geometry geometry) {
     // As in PostGIS: an empty geometry is not closed, a multi-geometry or collection is closed
     // when every member is (so an empty member makes it not closed), and line ends and polygon
@@ -1269,26 +1327,31 @@ public class Functions {
     return line.getCoordinateN(0).equals3D(line.getCoordinateN(line.getNumPoints() - 1));
   }
 
+  @PassEmpty
   public static boolean isRing(Geometry geometry) {
     return geometry instanceof LineString
         && ((LineString) geometry).isClosed()
         && geometry.isSimple();
   }
 
+  @PassEmpty
   public static boolean isLineStringCCW(Geometry geometry) {
     return geometry instanceof LineString
         && geometry.getNumPoints() >= 4
         && Orientation.isCCW(((LineString) geometry).getCoordinateSequence());
   }
 
+  @PassEmpty
   public static boolean isSimple(Geometry geometry) {
     return new IsSimpleOp(geometry).isSimple();
   }
 
+  @PassEmpty
   public static boolean isValid(Geometry geometry) {
     return isValid(geometry, OGC_SFS_VALIDITY);
   }
 
+  @PassEmpty
   public static boolean isValid(Geometry geom, int flag) {
     IsValidOp isValidOp = new IsValidOp(geom);
 
@@ -1311,6 +1374,7 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static boolean isValidTrajectory(Geometry geom) {
     if (!(geom.getClass().getSimpleName().equals("LineString"))) {
       return false;
@@ -1331,6 +1395,7 @@ public class Functions {
     return true;
   }
 
+  @PassEmpty
   public static Geometry addPoint(Geometry linestring, Geometry point) {
     return addPoint(linestring, point, -1);
   }
@@ -1351,6 +1416,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry removePoint(Geometry linestring) {
     if (linestring != null) {
       return removePoint(linestring, -1);
@@ -1358,6 +1424,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry removePoint(Geometry linestring, int position) {
     if (linestring instanceof LineString) {
       List<Coordinate> coordinates = new ArrayList<>(Arrays.asList(linestring.getCoordinates()));
@@ -1372,10 +1439,12 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry removeRepeatedPoints(Geometry geom, double tolerance) {
     return GeometryDuplicateCoordinateRemover.process(geom, tolerance);
   }
 
+  @PassEmpty
   public static Geometry removeRepeatedPoints(Geometry geom) {
     return removeRepeatedPoints(geom, 0);
   }
@@ -1396,6 +1465,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry lineFromMultiPoint(Geometry geometry) {
     if (!(geometry instanceof MultiPoint)) {
       return null;
@@ -1407,6 +1477,7 @@ public class Functions {
     return geometry.getFactory().createLineString(coordinates.toArray(new Coordinate[0]));
   }
 
+  @PassEmpty
   public static Geometry closestPoint(Geometry left, Geometry right) {
     DistanceOp distanceOp = new DistanceOp(left, right);
     try {
@@ -1424,14 +1495,17 @@ public class Functions {
     return left.getFactory().createLineString(closestPoints);
   }
 
+  @PassEmpty
   public static Geometry delaunayTriangle(Geometry geometry) {
     return delaunayTriangle(geometry, 0.0, 0);
   }
 
+  @PassEmpty
   public static Geometry delaunayTriangle(Geometry geometry, double tolerance) {
     return delaunayTriangle(geometry, tolerance, 0);
   }
 
+  @PassEmpty
   public static Geometry delaunayTriangle(Geometry geometry, double tolerance, int flag) {
     DelaunayTriangulationBuilder dTBuilder = new DelaunayTriangulationBuilder();
     dTBuilder.setSites(geometry);
@@ -1445,6 +1519,7 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static int zmFlag(Geometry geom) {
     Coordinate coords = geom.getCoordinate();
     if (coords == null) {
@@ -1467,6 +1542,7 @@ public class Functions {
     return 0;
   }
 
+  @PassEmpty
   public static Geometry voronoiPolygons(Geometry geom, double tolerance, Geometry extendTo) {
     if (geom == null) {
       return null;
@@ -1489,6 +1565,7 @@ public class Functions {
     return builder.getDiagram(geom.getFactory());
   }
 
+  @PassEmpty
   public static Geometry concaveHull(Geometry geometry, double pctConvex, boolean allowHoles) {
     ConcaveHull concave_hull = new ConcaveHull(geometry);
     concave_hull.setMaximumEdgeLengthRatio(pctConvex);
@@ -1497,14 +1574,17 @@ public class Functions {
     return concave_hull.getHull();
   }
 
+  @PassEmpty
   public static Geometry convexHull(Geometry geometry) {
     return geometry.convexHull();
   }
 
+  @PassEmpty
   public static Geometry getCentroid(Geometry geometry) {
     return geometry.getCentroid();
   }
 
+  @PassEmpty
   public static Geometry intersection(Geometry leftGeometry, Geometry rightGeometry) {
     if (leftGeometry.getSRID() != rightGeometry.getSRID()) {
       throw new IllegalArgumentException(
@@ -1527,22 +1607,26 @@ public class Functions {
     return leftGeometry.intersection(rightGeometry);
   }
 
+  @PassEmpty
   public static Geometry sharedPaths(Geometry leftGeometry, Geometry rightGeometry) {
     return SharedPaths.compute(leftGeometry, rightGeometry);
   }
 
+  @PassEmpty
   public static Geometry makeValid(Geometry geometry, boolean keepCollapsed) {
     GeometryFixer fixer = new GeometryFixer(geometry);
     fixer.setKeepCollapsed(keepCollapsed);
     return fixer.getResult();
   }
 
+  @PassEmpty
   public static Geometry reducePrecision(Geometry geometry, int precisionScale) {
     GeometryPrecisionReducer precisionReduce =
         new GeometryPrecisionReducer(new PrecisionModel(Math.pow(10, precisionScale)));
     return precisionReduce.reduce(geometry);
   }
 
+  @PassEmpty
   public static Geometry lineMerge(Geometry geometry) {
     if (geometry instanceof LineString) {
       return geometry;
@@ -1569,6 +1653,7 @@ public class Functions {
     return geometry.getFactory().createGeometryCollection();
   }
 
+  @PassEmpty
   public static Geometry[] lineSegments(Geometry geometry, boolean lenient) {
     if (!(geometry instanceof LineString)) {
       if (lenient) {
@@ -1595,10 +1680,12 @@ public class Functions {
     return resultArray;
   }
 
+  @PassEmpty
   public static Geometry[] lineSegments(Geometry geometry) {
     return lineSegments(geometry, true);
   }
 
+  @PassEmpty
   public static Geometry minimumBoundingCircle(Geometry geometry, int quadrantSegments) {
     MinimumBoundingCircle minimumBoundingCircle = new MinimumBoundingCircle(geometry);
     Coordinate centre = minimumBoundingCircle.getCentre();
@@ -1615,10 +1702,12 @@ public class Functions {
     return circle;
   }
 
+  @PassEmpty
   public static Geometry orientedEnvelope(Geometry geometry) {
     return MinimumAreaRectangle.getMinimumRectangle(geometry);
   }
 
+  @PassEmpty
   public static InscribedCircle maximumInscribedCircle(Geometry geometry) {
     return maximumInscribedCircle(geometry, 0.0);
   }
@@ -1666,6 +1755,7 @@ public class Functions {
     return new InscribedCircle(center, nearest, radius);
   }
 
+  @PassEmpty
   public static Pair<Geometry, Double> minimumBoundingRadius(Geometry geometry) {
     MinimumBoundingCircle minimumBoundingCircle = new MinimumBoundingCircle(geometry);
     Coordinate coods = minimumBoundingCircle.getCentre();
@@ -1674,29 +1764,34 @@ public class Functions {
     return Pair.of(centre, radius);
   }
 
+  @PassEmpty
   public static double minimumClearance(Geometry geometry) {
     return MinimumClearance.getDistance(geometry);
   }
 
+  @PassEmpty
   public static Geometry minimumClearanceLine(Geometry geometry) {
     return MinimumClearance.getLine(geometry);
   }
 
+  @PassEmpty
   public static Geometry lineSubString(Geometry geom, double fromFraction, double toFraction) {
     double length = geom.getLength();
-    LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
+    LengthIndexedLine indexedLine = new LengthIndexedLine(GeomUtils.withoutEmptyComponents(geom));
     Geometry subLine = indexedLine.extractLine(length * fromFraction, length * toFraction);
     return subLine;
   }
 
+  @PassEmpty
   public static Geometry lineInterpolatePoint(Geometry geom, double fraction) {
     if (geom.isEmpty()) return geom.getFactory().createPoint();
     double length = geom.getLength();
-    LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
+    LengthIndexedLine indexedLine = new LengthIndexedLine(GeomUtils.withoutEmptyComponents(geom));
     Coordinate interPoint = indexedLine.extractPoint(length * fraction);
     return geom.getFactory().createPoint(interPoint);
   }
 
+  @PassEmpty
   public static double perimeter(Geometry geometry, boolean use_spheroid, boolean lenient) {
     if (use_spheroid && geometry.getSRID() != 4326) {
       if (!lenient) {
@@ -1729,10 +1824,12 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static double perimeter(Geometry geometry, boolean use_spheroid) {
     return perimeter(geometry, use_spheroid, true);
   }
 
+  @PassEmpty
   public static double perimeter(Geometry geometry) {
     return perimeter(geometry, false);
   }
@@ -1745,6 +1842,7 @@ public class Functions {
    * @param geom
    * @return the geometry with polygonal components oriented clockwise
    */
+  @PassEmpty
   public static Geometry forcePolygonCW(Geometry geom) {
     if (geom == null || geom.isEmpty()) {
       return geom;
@@ -1812,6 +1910,7 @@ public class Functions {
    * @param geom any geometry
    * @return
    */
+  @PassEmpty
   public static boolean isPolygonCW(Geometry geom) {
     if (geom == null) {
       return false;
@@ -1864,6 +1963,7 @@ public class Functions {
     return true;
   }
 
+  @PassEmpty
   public static Geometry triangulatePolygon(Geometry geom) {
     // JTS's triangulator fails on an empty polygon (NegativeArraySizeException): leave those out
     List<Polygon> polygons = new ArrayList<>();
@@ -1881,10 +1981,12 @@ public class Functions {
     return indexedLine.indexOf(point.getCoordinate()) / length;
   }
 
+  @PassEmpty
   public static Geometry locateAlong(Geometry linear, double measure, double offset) {
     return GeometryLocateAlongProcessor.processGeometry(linear, measure, offset);
   }
 
+  @PassEmpty
   public static Geometry locateAlong(Geometry linear, double measure) {
     return locateAlong(linear, measure, 0);
   }
@@ -1897,6 +1999,7 @@ public class Functions {
    * @param geom
    * @return the geometry with polygonal components oriented counter-clockwise
    */
+  @PassEmpty
   public static Geometry forcePolygonCCW(Geometry geom) {
     if (geom == null || geom.isEmpty()) {
       return geom;
@@ -1992,6 +2095,7 @@ public class Functions {
    * @param geom any geometry
    * @return
    */
+  @PassEmpty
   public static boolean isPolygonCCW(Geometry geom) {
     if (geom == null) {
       return false;
@@ -2021,10 +2125,12 @@ public class Functions {
     return isExteriorRingCCW && isInteriorRingCCW;
   }
 
+  @PassEmpty
   public static Geometry addMeasure(Geometry geom, double measure_start, double measure_end) {
     return GeomUtils.addMeasure(geom, measure_start, measure_end);
   }
 
+  @PassEmpty
   public static Double maxDistance(Geometry geom1, Geometry geom2) {
     Geometry longestLine = longestLine(geom1, geom2);
     if (longestLine == null) {
@@ -2052,6 +2158,7 @@ public class Functions {
     return geom1.getFactory().createLineString(new Coordinate[] {longestStart, longestEnd});
   }
 
+  @PassEmpty
   public static Geometry difference(Geometry leftGeometry, Geometry rightGeometry) {
     GeomUtils.checkSameSRID(leftGeometry, rightGeometry);
     boolean isIntersects = leftGeometry.intersects(rightGeometry);
@@ -2064,12 +2171,14 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry split(Geometry input, Geometry blade) {
     GeomUtils.checkSameSRID(input, blade);
     // check input geometry
     return new GeometrySplitter(input.getFactory()).split(input, blade);
   }
 
+  @PassEmpty
   public static Integer dimension(Geometry geometry) {
     Integer dimension = geometry.getDimension();
     // unknown dimension such as an empty GEOMETRYCOLLECTION
@@ -2115,6 +2224,7 @@ public class Functions {
     return point.getFactory().createPoint(projectedCoordinate);
   }
 
+  @PassEmpty
   public static Geometry project(Geometry point, double distance, double azimuth) {
     return project(point, distance, azimuth, false);
   }
@@ -2126,6 +2236,7 @@ public class Functions {
    * @param level integer, minimum level of cells covering the geometry
    * @return List of coordinates
    */
+  @PassEmpty
   public static Long[] s2CellIDs(Geometry input, int level) {
     HashSet<S2CellId> cellIds = new HashSet<>();
     List<Geometry> geoms = GeomUtils.extractGeometryCollection(input);
@@ -2165,6 +2276,7 @@ public class Functions {
    * @param fullCover whether enforce full cover or not.
    * @return
    */
+  @PassEmpty
   public static Long[] h3CellIDs(Geometry input, int level, boolean fullCover) {
     if (level < 0 || level > 15) {
       throw new IllegalArgumentException("level must be between 0 and 15");
@@ -2452,6 +2564,7 @@ public class Functions {
    * @param zoomLevel the zoom level (1 to 23)
    * @return array of quadkey strings
    */
+  @PassEmpty
   public static String[] bingTileCellIDs(Geometry geometry, int zoomLevel) {
     List<BingTile> tiles = BingTile.tilesCovering(geometry, zoomLevel);
     return tiles.stream().map(BingTile::toQuadKey).toArray(String[]::new);
@@ -2471,15 +2584,18 @@ public class Functions {
     return polygons;
   }
 
+  @PassEmpty
   public static Geometry simplify(Geometry geom, double distanceTolerance) {
     return DouglasPeuckerSimplifier.simplify(geom, distanceTolerance);
   }
 
   // create static function named simplifyPreserveTopology
+  @PassEmpty
   public static Geometry simplifyPreserveTopology(Geometry geometry, double distanceTolerance) {
     return TopologyPreservingSimplifier.simplify(geometry, distanceTolerance);
   }
 
+  @PassEmpty
   public static Geometry simplifyVW(Geometry geometry, double tolerance) {
     // JTS squares the tolerance in its implementation, inorder to keep it consistent square rooting
     // the input tolerance
@@ -2489,19 +2605,23 @@ public class Functions {
     return VWSimplifier.simplify(geometry, tolerance);
   }
 
+  @PassEmpty
   public static Geometry simplifyPolygonHull(
       Geometry geometry, double vertexFactor, boolean isOuter) {
     return PolygonHullSimplifier.hull(geometry, isOuter, vertexFactor);
   }
 
+  @PassEmpty
   public static Geometry simplifyPolygonHull(Geometry geometry, double vertexFactor) {
     return simplifyPolygonHull(geometry, vertexFactor, true);
   }
 
+  @PassEmpty
   public static String geometryType(Geometry geometry) {
     return "ST_" + geometry.getGeometryType();
   }
 
+  @PassEmpty
   public static String geometryTypeWithMeasured(Geometry geometry) {
     String geometryType = geometry.getGeometryType().toUpperCase();
     if (GeomUtils.isMeasuredGeometry(geometry)) {
@@ -2510,6 +2630,7 @@ public class Functions {
     return geometryType;
   }
 
+  @PassEmpty
   public static Geometry startPoint(Geometry geometry) {
     if (geometry instanceof LineString) {
       LineString line = (LineString) geometry;
@@ -2518,6 +2639,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry endPoint(Geometry geometry) {
     if (geometry instanceof LineString) {
       LineString line = (LineString) geometry;
@@ -2526,6 +2648,7 @@ public class Functions {
     return null;
   }
 
+  @PassEmpty
   public static Geometry[] dump(Geometry geometry) {
     int numGeom = geometry.getNumGeometries();
     if (geometry instanceof GeometryCollection) {
@@ -2539,31 +2662,37 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry[] dumpPoints(Geometry geometry) {
     GeometryFactory factory = geometry.getFactory();
     return Arrays.stream(geometry.getCoordinates()).map(factory::createPoint).toArray(Point[]::new);
   }
 
+  @PassEmpty
   public static Geometry symDifference(Geometry leftGeom, Geometry rightGeom) {
     GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.symDifference(rightGeom);
   }
 
+  @PassEmpty
   public static Geometry union(Geometry leftGeom, Geometry rightGeom) {
     GeomUtils.checkSameSRID(leftGeom, rightGeom);
     return leftGeom.union(rightGeom);
   }
 
+  @PassEmpty
   public static Geometry union(Geometry[] geoms) {
     GeomUtils.checkSameSRID(geoms);
     GeometryFactory factory = (geoms.length > 0) ? geoms[0].getFactory() : new GeometryFactory();
     return factory.createGeometryCollection(geoms).union();
   }
 
+  @PassEmpty
   public static Geometry unaryUnion(Geometry geom) {
     return UnaryUnionOp.union(geom);
   }
 
+  @PassEmpty
   public static Geometry createMultiGeometryFromOneElement(Geometry geometry) {
     GeometryFactory factory = geometry.getFactory();
     if (geometry instanceof Circle) {
@@ -2581,6 +2710,7 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry[] subDivide(Geometry geometry, int maxVertices) {
     if (maxVertices < 5) {
       throw new IllegalArgumentException("ST_Subdivide needs 5 or more max vertices");
@@ -2588,6 +2718,7 @@ public class Functions {
     return GeometrySubDivider.subDivide(geometry, maxVertices);
   }
 
+  @PassEmpty
   public static Geometry segmentize(Geometry geometry, double maxSegmentLength) {
     if (maxSegmentLength <= 0) {
       throw new IllegalArgumentException("maxSegmentLength must be greater than 0");
@@ -2597,17 +2728,20 @@ public class Functions {
     return densified;
   }
 
+  @PassEmpty
   public static Geometry snap(Geometry input, Geometry reference, double tolerance) {
     GeomUtils.checkSameSRID(input, reference);
     GeometrySnapper snapper = new GeometrySnapper(input);
     return snapper.snapTo(reference, tolerance);
   }
 
+  @PassEmpty
   public static Geometry makeLine(Geometry geom1, Geometry geom2) {
     Geometry[] geoms = new Geometry[] {geom1, geom2};
     return makeLine(geoms);
   }
 
+  @PassEmpty
   public static Geometry makeLine(Geometry[] geoms) {
     ArrayList<Coordinate> coordinates = new ArrayList<>();
     for (Geometry geom : geoms) {
@@ -2631,11 +2765,13 @@ public class Functions {
     return factory.createLineString(coords);
   }
 
+  @PassEmpty
   public static Geometry makePolygon(Geometry shell, Geometry[] holes) {
     GeometryFactory factory = shell.getFactory();
     return makePolygon(shell, holes, factory);
   }
 
+  @PassEmpty
   public static Geometry makePolygon(Geometry shell, Geometry[] holes, GeometryFactory factory) {
     try {
       LinearRing shellRing = factory.createLinearRing(shell.getCoordinates());
@@ -2667,12 +2803,14 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry makepolygonWithSRID(Geometry lineString, Integer srid) {
     GeometryFactory factory =
         (srid != null) ? new GeometryFactory(new PrecisionModel(), srid) : lineString.getFactory();
     return makePolygon(lineString, null, factory);
   }
 
+  @PassEmpty
   public static Geometry createMultiGeometry(Geometry[] geometries) {
     if (geometries.length > 1) {
       return geometries[0].getFactory().buildGeometry(Arrays.asList(geometries));
@@ -2684,6 +2822,7 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static Geometry collectionExtract(Geometry geometry, Integer geomType) {
     if (geomType == null) {
       return collectionExtract(geometry);
@@ -2714,6 +2853,7 @@ public class Functions {
     return Functions.createMultiGeometry(geometries.toArray(new Geometry[0]));
   }
 
+  @PassEmpty
   public static Geometry collectionExtract(Geometry geometry) {
     List<Geometry> geometries = GeomUtils.extractGeometryCollection(geometry);
     GeometryFactory factory = geometry.getFactory();
@@ -2848,6 +2988,7 @@ public class Functions {
     return coordinates;
   }
 
+  @PassEmpty
   public static int numPoints(Geometry geometry) throws Exception {
     String geometryType = geometry.getGeometryType();
     if (!(Geometry.TYPENAME_LINESTRING.equalsIgnoreCase(geometryType))) {
@@ -2859,30 +3000,37 @@ public class Functions {
     return geometry.getNumPoints();
   }
 
+  @PassEmpty
   public static Geometry force3DM(Geometry geom, double mValue) {
     return GeometryForce3DMTransformer.transform(geom, mValue);
   }
 
+  @PassEmpty
   public static Geometry force3DM(Geometry geom) {
     return force3DM(geom, 0.0);
   }
 
+  @PassEmpty
   public static Geometry force4D(Geometry geom, double zValue, double mValue) {
     return GeometryForce4DTransformer.transform(geom, zValue, mValue);
   }
 
+  @PassEmpty
   public static Geometry force4D(Geometry geom) {
     return force4D(geom, 0.0, 0.0);
   }
 
+  @PassEmpty
   public static Geometry force3D(Geometry geometry, double zValue) {
     return GeometryForce3DTransformer.transform(geometry, zValue);
   }
 
+  @PassEmpty
   public static Geometry force3D(Geometry geometry) {
     return GeometryForce3DTransformer.transform(geometry, 0.0);
   }
 
+  @PassEmpty
   public static Geometry forceCollection(Geometry geom) {
     return geom.getFactory().createGeometryCollection(convertGeometryToArray(geom));
   }
@@ -2900,6 +3048,7 @@ public class Functions {
     return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), seed));
   }
 
+  @PassEmpty
   public static Geometry generatePoints(Geometry geom, int numPoints) {
     return generatePoints(geom, numPoints, 0);
   }
@@ -2925,6 +3074,7 @@ public class Functions {
     return pointsBuilder.getGeometry();
   }
 
+  @PassEmpty
   public static Integer nRings(Geometry geometry) throws Exception {
     String geometryType = geometry.getGeometryType();
     if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
@@ -2948,6 +3098,7 @@ public class Functions {
     return numRings;
   }
 
+  @PassEmpty
   public static Geometry translate(Geometry geometry, double deltaX, double deltaY, double deltaZ) {
     if (!geometry.isEmpty()) {
       GeomUtils.translateGeom(geometry, deltaX, deltaY, deltaZ);
@@ -2955,6 +3106,7 @@ public class Functions {
     return geometry;
   }
 
+  @PassEmpty
   public static Geometry translate(Geometry geometry, double deltaX, double deltaY) {
     if (!geometry.isEmpty()) {
       GeomUtils.translateGeom(geometry, deltaX, deltaY, 0.0);
@@ -2962,6 +3114,7 @@ public class Functions {
     return geometry;
   }
 
+  @PassEmpty
   public static Geometry affine(
       Geometry geometry,
       double a,
@@ -2982,6 +3135,7 @@ public class Functions {
     return geometry;
   }
 
+  @PassEmpty
   public static Geometry affine(
       Geometry geometry, double a, double b, double d, double e, double xOff, double yOff) {
     if (!geometry.isEmpty()) {
@@ -2990,6 +3144,7 @@ public class Functions {
     return geometry;
   }
 
+  @PassEmpty
   public static Geometry geometricMedian(
       Geometry geometry, double tolerance, int maxIter, boolean failIfNotConverged)
       throws Exception {
@@ -3016,23 +3171,28 @@ public class Functions {
     return factory.createPoint(median);
   }
 
+  @PassEmpty
   public static Geometry geometricMedian(Geometry geometry, double tolerance, int maxIter)
       throws Exception {
     return geometricMedian(geometry, tolerance, maxIter, false);
   }
 
+  @PassEmpty
   public static Geometry geometricMedian(Geometry geometry, double tolerance) throws Exception {
     return geometricMedian(geometry, tolerance, DEFAULT_MAX_ITER, false);
   }
 
+  @PassEmpty
   public static Geometry geometricMedian(Geometry geometry) throws Exception {
     return geometricMedian(geometry, DEFAULT_TOLERANCE, DEFAULT_MAX_ITER, false);
   }
 
+  @PassEmpty
   public static Double frechetDistance(Geometry g1, Geometry g2) {
     return GeomUtils.getFrechetDistance(g1, g2);
   }
 
+  @PassEmpty
   public static boolean isCollection(Geometry geometry) {
     String geoType = geometry.getGeometryType();
     return Geometry.TYPENAME_GEOMETRYCOLLECTION.equalsIgnoreCase(geoType)
@@ -3041,6 +3201,7 @@ public class Functions {
         || Geometry.TYPENAME_MULTILINESTRING.equalsIgnoreCase(geoType);
   }
 
+  @PassEmpty
   public static Geometry boundingDiagonal(Geometry geometry) {
     GeometryFactory factory = geometry.getFactory();
     if (geometry.isEmpty()) {
@@ -3085,6 +3246,7 @@ public class Functions {
     }
   }
 
+  @PassEmpty
   public static double angle(Geometry point1, Geometry point2, Geometry point3, Geometry point4)
       throws IllegalArgumentException {
     if (point3 == null && point4 == null) return Functions.angle(point1, point2);
@@ -3104,6 +3266,7 @@ public class Functions {
         point4.getCoordinate());
   }
 
+  @PassEmpty
   public static double angle(Geometry point1, Geometry point2, Geometry point3)
       throws IllegalArgumentException {
     if (GeomUtils.isAnyGeomEmpty(point1, point2, point3))
@@ -3118,6 +3281,7 @@ public class Functions {
         point3.getCoordinate());
   }
 
+  @PassEmpty
   public static double angle(Geometry line1, Geometry line2) throws IllegalArgumentException {
     if (GeomUtils.isAnyGeomEmpty(line1, line2))
       throw new IllegalArgumentException("ST_Angle cannot support empty geometries.");
@@ -3136,10 +3300,12 @@ public class Functions {
     return GeomUtils.toDegrees(angleInRadian);
   }
 
+  @PassEmpty
   public static Double hausdorffDistance(Geometry g1, Geometry g2, double densityFrac) {
     return GeomUtils.getHausdorffDistance(g1, g2, densityFrac);
   }
 
+  @PassEmpty
   public static Double hausdorffDistance(Geometry g1, Geometry g2) {
     return GeomUtils.getHausdorffDistance(g1, g2, -1);
   }
@@ -3156,10 +3322,12 @@ public class Functions {
     return isValidOp;
   }
 
+  @PassEmpty
   public static ValidDetail isValidDetail(Geometry geom) {
     return isValidDetail(geom, OGC_SFS_VALIDITY);
   }
 
+  @PassEmpty
   public static ValidDetail isValidDetail(Geometry geom, int flag) {
     if (geom == null) {
       return null;
@@ -3180,10 +3348,12 @@ public class Functions {
     return new ValidDetail(false, reason, location);
   }
 
+  @PassEmpty
   public static String isValidReason(Geometry geom) {
     return isValidReason(geom, OGC_SFS_VALIDITY);
   }
 
+  @PassEmpty
   public static String isValidReason(Geometry geom, int flag) {
     if (geom == null) {
       return null;
@@ -3218,6 +3388,7 @@ public class Functions {
    * @param geometry A collection of Geometry objects that should contain only linestrings.
    * @return A GeometryCollection containing the resultant polygons.
    */
+  @PassEmpty
   public static Geometry polygonize(Geometry geometry) {
     GeometryFactory factory = (geometry != null) ? geometry.getFactory() : new GeometryFactory();
     if (geometry == null || geometry.isEmpty()) {
@@ -3247,6 +3418,7 @@ public class Functions {
    * @param geometry The input geometry
    * @return A MultiPoint geometry
    */
+  @PassEmpty
   public static Geometry points(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -3259,14 +3431,17 @@ public class Functions {
     return geometry.getFactory().createMultiPointFromCoords(coordinates);
   }
 
+  @PassEmpty
   public static Geometry scale(Geometry geometry, double scaleX, double scaleY) {
     return scaleGeom(geometry, Constructors.point(scaleX, scaleY));
   }
 
+  @PassEmpty
   public static Geometry scaleGeom(Geometry geometry, Geometry factor) {
     return scaleGeom(geometry, factor, null);
   }
 
+  @PassEmpty
   public static Geometry scaleGeom(Geometry geometry, Geometry factor, Geometry origin) {
     if (geometry == null || factor == null || geometry.isEmpty() || factor.isEmpty()) {
       return geometry;
@@ -3298,6 +3473,7 @@ public class Functions {
     return resultGeom;
   }
 
+  @PassEmpty
   public static Geometry rotateX(Geometry geometry, double angle) {
     if (GeomUtils.isAnyGeomEmpty(geometry)) {
       return geometry;
@@ -3307,6 +3483,7 @@ public class Functions {
     return affine(geometry, 1, 0, 0, 0, cosAngle, -sinAngle, 0, sinAngle, cosAngle, 0, 0, 0);
   }
 
+  @PassEmpty
   public static Geometry rotateY(Geometry geometry, double angle) {
     if (GeomUtils.isAnyGeomEmpty(geometry)) {
       return geometry;
@@ -3323,6 +3500,7 @@ public class Functions {
    * @param angle The angle in radians to rotate the geometry.
    * @return The rotated geometry.
    */
+  @PassEmpty
   public static Geometry rotate(Geometry geometry, double angle) {
     if (geometry == null || geometry.isEmpty()) {
       return geometry;
@@ -3340,6 +3518,7 @@ public class Functions {
    * @param originY The y coordinate of the origin point around which to rotate.
    * @return The rotated geometry.
    */
+  @PassEmpty
   public static Geometry rotate(Geometry geometry, double angle, double originX, double originY) {
     if (geometry == null || geometry.isEmpty()) {
       return geometry;
@@ -3357,6 +3536,7 @@ public class Functions {
    * @return The rotated geometry.
    * @throws IllegalArgumentException if the pointOrigin is not a Point geometry.
    */
+  @PassEmpty
   public static Geometry rotate(Geometry geometry, double angle, Geometry pointOrigin) {
     if (geometry == null || geometry.isEmpty()) {
       return geometry;
@@ -3381,6 +3561,7 @@ public class Functions {
    * @throws IllegalArgumentException if the types or SRIDs are incompatible or the line lacks a
    *     measure.
    */
+  @PassEmpty
   public static Double interpolatePoint(Geometry geom1, Geometry geom2) {
     if (geom1 == null || geom2 == null) {
       return null;
@@ -3453,6 +3634,7 @@ public class Functions {
    * @param geometry The areal geometry (Polygon or MultiPolygon)
    * @return A MultiLineString representing the straight skeleton, or null if input is null/empty
    */
+  @PassEmpty
   public static Geometry straightSkeleton(Geometry geometry) {
     return straightSkeleton(geometry, 0);
   }
@@ -3500,6 +3682,7 @@ public class Functions {
    * @return A MultiLineString representing the approximate medial axis, or null if input is
    *     null/empty
    */
+  @PassEmpty
   public static Geometry approximateMedialAxis(Geometry geometry) {
     return approximateMedialAxis(geometry, 0);
   }

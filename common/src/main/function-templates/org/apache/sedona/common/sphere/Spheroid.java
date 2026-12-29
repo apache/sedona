@@ -25,6 +25,7 @@ import net.sf.geographiclib.GeodesicData;
 import net.sf.geographiclib.PolygonArea;
 import net.sf.geographiclib.PolygonResult;
 import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -81,6 +82,7 @@ public class Spheroid {
    * @param geometry
    * @return
    */
+  @PassEmpty
   public static double length(Geometry geometry) {
     String geomType = geometry.getGeometryType();
     if (geomType.equalsIgnoreCase(Geometry.TYPENAME_LINESTRING)
@@ -108,6 +110,7 @@ public class Spheroid {
    * @param geom
    * @return
    */
+  @PassEmpty
   public static double baseLength(Geometry geom) {
     String geomType = geom.getGeometryType();
     if (geomType.equals(Geometry.TYPENAME_LINEARRING)
@@ -152,6 +155,7 @@ public class Spheroid {
    * @param geom
    * @return
    */
+  @PassEmpty
   public static double area(Geometry geom) {
     String geomType = geom.getGeometryType();
     if (geomType.equals(Geometry.TYPENAME_POLYGON)) {

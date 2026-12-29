@@ -26,6 +26,7 @@ import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.utils.GeomUtils;
 import org.apache.sedona.common.utils.GeometryGeoHashEncoder;
+import org.apache.sedona.common.utils.PointGeoHashEncoder;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
@@ -51,6 +52,8 @@ public class NullOnEmptyTest {
       assertNull(Functions.geohash(missing, 5));
       assertNull(GeometryGeoHashEncoder.calculate(missing, 5));
     }
+    assertNull(PointGeoHashEncoder.calculateGeoHash(null, 5));
+    assertNull(PointGeoHashEncoder.calculateGeoHash(FACTORY.createPoint(), 5));
     Geometry mixed = Constructors.geomFromEWKT("MULTIPOINT (EMPTY, (1 1))");
     String expected = Functions.geohash(Constructors.point(1, 1), 5);
     assertNotNull(expected);

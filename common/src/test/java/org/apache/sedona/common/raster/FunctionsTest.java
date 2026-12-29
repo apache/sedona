@@ -85,6 +85,21 @@ public class FunctionsTest extends RasterTestBase {
   }
 
   @Test
+  public void emptySamplePointsKeepTheirPositions() throws TransformException, FactoryException {
+    GeometryFactory factory = new GeometryFactory();
+    Geometry empty = factory.createPoint();
+    Geometry valid = point(378923, 4072346);
+    assertNull(PixelFunctions.value(oneBandRaster, empty));
+    assertNull(PixelFunctions.value(oneBandRaster, empty, 1));
+    assertEquals(
+        Arrays.asList(null, 2d, null, null),
+        PixelFunctions.values(oneBandRaster, Arrays.asList(empty, valid, null, empty)));
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> PixelFunctions.value(oneBandRaster, factory.createPolygon()));
+  }
+
+  @Test
   public void valueImplicitTransform()
       throws TransformException, FactoryException, IOException, ParseException {
     GridCoverage2D raster =

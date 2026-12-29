@@ -32,6 +32,7 @@
     <packaging>jar</packaging>
 
     <properties>
+        <function.catalog>snowflake</function.catalog>
         <maven.deploy.skip>${skip.deploy.common.modules}</maven.deploy.skip>
     </properties>
 
@@ -85,6 +86,16 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>check-empty-policies</id>
+                        <phase>process-classes</phase>
+                    </execution>
+                </executions>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-jar-plugin</artifactId>

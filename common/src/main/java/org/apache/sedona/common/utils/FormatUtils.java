@@ -23,6 +23,7 @@ import java.io.ObjectInputStream;
 import java.io.Serializable;
 import java.util.*;
 import org.apache.sedona.common.Functions;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.enums.FileDataSplitter;
 import org.apache.sedona.common.enums.GeometryType;
 import org.apache.sedona.common.jts2geojson.GeoJSONReader;
@@ -252,6 +253,7 @@ public class FormatUtils<T extends Geometry> implements Serializable {
     return coordinates;
   }
 
+  @PassEmpty
   public <T extends Geometry> void addMultiGeometry(
       GeometryCollection multiGeometry, List<T> result) {
     for (int i = 0; i < multiGeometry.getNumGeometries(); i++) {

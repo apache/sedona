@@ -21,7 +21,7 @@
 
 Introduction: Return the 3-dimensional minimum cartesian distance between A and B
 
-If either geometry is empty, the function returns `NULL`.
+Empty members of a collection are ignored. If either geometry is entirely empty, the function returns `NULL`.
 
 ![ST_3DDistance](../../../image/ST_3DDistance/ST_3DDistance.svg "ST_3DDistance")
 

@@ -23,6 +23,8 @@ import java.awt.image.Raster;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.coverage.PointOutsideCoverageException;
 import org.geotools.api.geometry.Position;
@@ -37,11 +39,13 @@ import org.locationtech.jts.geom.*;
 public class PixelFunctions {
   private static GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
 
+  @PassEmpty
   public static Double value(GridCoverage2D rasterGeom, Geometry geometry, int band)
       throws TransformException, FactoryException {
     return values(rasterGeom, Arrays.asList(geometry), band).get(0);
   }
 
+  @PassEmpty
   public static Double value(GridCoverage2D rasterGeom, Geometry geometry)
       throws TransformException, FactoryException {
     return values(rasterGeom, Arrays.asList(geometry), 1).get(0);
@@ -260,20 +264,10 @@ public class PixelFunctions {
     return result;
   }
 
+  @PassEmpty
   public static List<Double> values(GridCoverage2D rasterGeom, List<Geometry> geometries, int band)
       throws TransformException, FactoryException {
     RasterUtils.ensureBand(rasterGeom, band); // Check for invalid band index
-
-    for (int i = 0; i < geometries.size(); i++) {
-
-      if (geometries.get(i) == null) {
-        continue;
-      }
-
-      // The point is moved into the raster's CRS. The SRID of the raster does not say whether it
-      // is there: it is 0 for a raster in a CRS without an EPSG code as well.
-      geometries.set(i, RasterUtils.transformToRasterCRS(rasterGeom, geometries.get(i)));
-    }
 
     int numBands = rasterGeom.getNumSampleDimensions();
     double noDataValue = RasterUtils.getNoDataValue(rasterGeom.getSampleDimension(band - 1));
@@ -281,10 +275,10 @@ public class PixelFunctions {
 
     List<Double> result = new ArrayList<>(geometries.size());
     for (Geometry geom : geometries) {
-      if (geom == null) {
+      Point point = samplingPoint(rasterGeom, geom);
+      if (point == null) {
         result.add(null);
       } else {
-        Point point = ensurePoint(geom);
         Position directPosition2D = new Position2D(point.getX(), point.getY());
         try {
           rasterGeom.evaluate(directPosition2D, pixelBuffer);
@@ -303,14 +297,17 @@ public class PixelFunctions {
     return result;
   }
 
+  @PassEmpty
   public static List<Double> values(GridCoverage2D rasterGeom, List<Geometry> geometries)
       throws TransformException, FactoryException {
     return values(rasterGeom, geometries, 1);
   }
 
-  private static Point ensurePoint(Geometry geometry) {
+  @NullOnEmpty(Point.class)
+  private static Point samplingPoint(GridCoverage2D raster, Geometry geometry) {
     if (geometry instanceof Point) {
-      return (Point) geometry;
+      // A raster CRS without an EPSG code also has SRID 0. Transform each point independently.
+      return (Point) RasterUtils.transformToRasterCRS(raster, geometry);
     }
     throw new IllegalArgumentException(
         "Attempting to get the value of a pixel with a non-point geometry.");

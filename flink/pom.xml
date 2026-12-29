@@ -33,6 +33,7 @@
     <packaging>jar</packaging>
 
     <properties>
+        <function.catalog>flink</function.catalog>
         <maven.deploy.skip>${skip.deploy.common.modules}</maven.deploy.skip>
         <flink.scope>provided</flink.scope>
         <function.generator>FLINK</function.generator>
@@ -152,6 +153,16 @@
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>exec-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>generate-function-guards</id>
+                        <phase>generate-sources</phase>
+                    </execution>
+                    <execution>
+                        <id>check-empty-policies</id>
+                        <phase>process-classes</phase>
+                    </execution>
+                </executions>
             </plugin>
         </plugins>
     </build>

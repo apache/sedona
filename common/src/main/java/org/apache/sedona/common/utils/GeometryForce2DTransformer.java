@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
 import org.locationtech.jts.geom.Geometry;
@@ -36,6 +37,7 @@ public class GeometryForce2DTransformer extends GeometryTransformer {
     return createCoordinateSequence(newCoords);
   }
 
+  @PassEmpty
   public static Geometry transform2D(Geometry geometry) {
     if (geometry.getCoordinates().length == 0) return geometry;
     GeometryForce2DTransformer transformer = new GeometryForce2DTransformer();

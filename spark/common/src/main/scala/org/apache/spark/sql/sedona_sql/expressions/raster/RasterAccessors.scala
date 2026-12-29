@@ -152,7 +152,7 @@ private[apache] case class RS_WorldToRasterCoord(inputExpressions: Seq[Expressio
 private[apache] case class RS_WorldToRasterCoordX(inputExpressions: Seq[Expression])
     extends InferredExpression(
       inferrableFunction3(RasterAccessors.getGridCoordX),
-      inferrableFunction2(RasterAccessors.getGridCoordX)) {
+      inferrableFunction2(RasterAccessors.getGridCoordXOrNull)) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }
@@ -161,7 +161,7 @@ private[apache] case class RS_WorldToRasterCoordX(inputExpressions: Seq[Expressi
 private[apache] case class RS_WorldToRasterCoordY(inputExpressions: Seq[Expression])
     extends InferredExpression(
       inferrableFunction3(RasterAccessors.getGridCoordY),
-      inferrableFunction2(RasterAccessors.getGridCoordY)) {
+      inferrableFunction2(RasterAccessors.getGridCoordYOrNull)) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }

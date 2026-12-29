@@ -28,6 +28,7 @@ import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.util.Arrays;
 import java.util.List;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.GeomUtils;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.PrecisionModel;
@@ -99,6 +100,7 @@ public class WKBGeography extends Geography {
   }
 
   /** Create a WKBGeography from a JTS Geometry by serializing it to WKB. */
+  @PassEmpty
   public static WKBGeography fromJTS(Geometry jts) {
     // The WKB is all that serialization carries, so it keeps the Z and M ordinates.
     byte[] wkb = GeomUtils.getWKB(jts);

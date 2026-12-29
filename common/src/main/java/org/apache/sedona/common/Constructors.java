@@ -22,6 +22,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import javax.xml.parsers.ParserConfigurationException;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.enums.FileDataSplitter;
 import org.apache.sedona.common.enums.GeometryType;
 import org.apache.sedona.common.geometryObjects.Box2D;
@@ -333,6 +334,7 @@ public class Constructors {
    * validation of ordering — so {@code xmin > xmax} or {@code ymin > ymax} are preserved as
    * supplied. NULL or empty point inputs return NULL.
    */
+  @PassEmpty
   public static Box2D makeBox2D(Geometry lowerLeft, Geometry upperRight) {
     if (lowerLeft == null || upperRight == null) {
       return null;
@@ -354,6 +356,7 @@ public class Constructors {
    * inverted bounds are preserved as supplied. POINT inputs without a Z dimension contribute {@code
    * z = 0}, matching PostGIS. NULL or empty point inputs return NULL.
    */
+  @PassEmpty
   public static Box3D make3DBox(Geometry lowerLeft, Geometry upperRight) {
     if (lowerLeft == null || upperRight == null) {
       return null;

@@ -24,6 +24,7 @@ import java.util.Arrays;
 import java.util.Deque;
 import java.util.Iterator;
 import java.util.List;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryCollection;
@@ -64,6 +65,7 @@ public final class GeometrySplitter {
    * @param blade geometry to use as a blade
    * @return multi-geometry resulting from the split or null if invalid
    */
+  @PassEmpty
   public GeometryCollection split(Geometry input, Geometry blade) {
     GeometryCollection result = null;
 
@@ -91,6 +93,7 @@ public final class GeometrySplitter {
    * @param blade blade geometry; must be polygonal
    * @return result of the split, or {@code null} if the blade type is unsupported
    */
+  @PassEmpty
   public GeometryCollection splitPoints(Geometry input, Geometry blade) {
     if (!GeomUtils.geometryIsPolygonal(blade)) {
       return null;
@@ -134,6 +137,7 @@ public final class GeometrySplitter {
    * @param blade blade geometry to use for split
    * @return input geometry split by blade
    */
+  @PassEmpty
   public MultiLineString splitLines(Geometry input, Geometry blade) {
     MultiLineString result = null;
 
@@ -160,6 +164,7 @@ public final class GeometrySplitter {
    * @param blade geometry to split the input by
    * @return input geometry split by the blade
    */
+  @PassEmpty
   public MultiPolygon splitPolygons(Geometry input, Geometry blade) {
     MultiPolygon result = null;
 

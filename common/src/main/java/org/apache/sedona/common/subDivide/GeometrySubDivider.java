@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.simplify.GeometrySimplifier;
 import org.locationtech.jts.geom.*;
 
@@ -40,6 +41,7 @@ public class GeometrySubDivider {
     return Math.abs(value - pivot) > FP_TOLERANCE;
   }
 
+  @PassEmpty
   public static Geometry[] subDivideRecursive(
       Geometry geom, int dimension, int maxVertices, int depth, Geometry[] geometries) {
     if (geom == null) {
@@ -152,6 +154,7 @@ public class GeometrySubDivider {
     return res;
   }
 
+  @PassEmpty
   public static Geometry[] subDivide(Geometry geom, int maxVertices) {
     if (geom == null || maxVertices < minMaxVertices) {
       return new Geometry[0];

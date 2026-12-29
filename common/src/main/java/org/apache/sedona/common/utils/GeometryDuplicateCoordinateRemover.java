@@ -28,6 +28,7 @@ import java.util.NavigableMap;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.*;
 
 public class GeometryDuplicateCoordinateRemover {
@@ -181,6 +182,7 @@ public class GeometryDuplicateCoordinateRemover {
     return Arrays.stream(deduplicated).filter(Objects::nonNull).toArray(Coordinate[]::new);
   }
 
+  @PassEmpty
   public static Geometry process(Geometry geometry, double tolerance) {
 
     if (geometry.isEmpty()) return geometry;

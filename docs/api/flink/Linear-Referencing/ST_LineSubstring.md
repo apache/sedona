@@ -19,7 +19,7 @@
 
 # ST_LineSubstring
 
-Introduction: Return a linestring being a substring of the input one starting and ending at the given fractions of total 2d length. Second and third arguments are Double values between 0 and 1. This only works with LINESTRINGs.
+Introduction: Return a linestring being a substring of the input one starting and ending at the given fractions of total 2d length. Second and third arguments are Double values between 0 and 1. The function accepts a `LINESTRING` or `MULTILINESTRING` and skips empty members.
 
 ![ST_LineSubstring](../../../image/ST_LineSubstring/ST_LineSubstring.svg "ST_LineSubstring")
 

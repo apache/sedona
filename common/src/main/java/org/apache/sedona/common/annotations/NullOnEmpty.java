@@ -26,7 +26,8 @@ import org.locationtech.jts.geom.Geometry;
 
 /**
  * Return null before evaluating a function if a required geometry is null or empty. On a method
- * this applies to every geometry argument. Annotate a parameter to restrict it to that argument.
+ * this applies to every geometry argument except those marked {@link PassEmpty}. Alternatively,
+ * specify a policy on each geometry parameter.
  *
  * <p>Used by the Maven source generator in common/src/main/function-templates. An empty geometry is
  * otherwise a regular value, for example in ST_IsEmpty and ST_Envelope.

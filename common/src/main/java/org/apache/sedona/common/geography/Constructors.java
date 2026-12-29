@@ -24,6 +24,7 @@ import java.util.*;
 import java.util.function.Function;
 import org.apache.sedona.common.S2Geography.*;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.GeoHashDecoder;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.ParseException;
@@ -325,6 +326,7 @@ public class Constructors {
     return gf.createGeometryCollection(gs);
   }
 
+  @PassEmpty
   public static Geography geomToGeography(Geometry geom) {
     if (geom == null) {
       return null;
@@ -353,6 +355,7 @@ public class Constructors {
    *     whichever way it is drawn.
    * @return the geography
    */
+  @PassEmpty
   public static Geography geomToS2Geography(Geometry geom, boolean oriented) {
     if (geom == null) {
       return null;

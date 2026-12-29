@@ -25,8 +25,13 @@
   `IS NULL` to detect missing coordinates. An explicitly stored `NaN` remains `NaN`.
 - `ST_GeoHash` returns `NULL` for empty geometries. Earlier versions could produce a
   geohash near (−0.5, −0.5) from the bounds of an empty envelope.
-- `ST_HausdorffDistance` ignores empty members of collections, including nested
-  collections. It still returns `NULL` if either input is entirely empty.
+- `ST_HausdorffDistance` and `ST_3DDistance` ignore empty members of collections, including
+  nested collections. They return `NULL` if either input is entirely empty. `ST_3DDWithin`
+  returns false for an empty geometry.
+- `ST_LineInterpolatePoint` and `ST_LineSubstring` skip empty members of a `MULTILINESTRING`.
+- `RS_WorldToRasterCoord`, `RS_WorldToRasterCoordX`, `RS_WorldToRasterCoordY` and `RS_Value`
+  return `NULL` for `POINT EMPTY`. `RS_Values` retains the position of each empty point and
+  returns `NULL` at that position.
 
 ## Sedona 2.0.0
 

@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.geometrySerde;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.datasyslab.jts.geom.impl.DeclaredCoordinateSequence;
 import org.datasyslab.jts.geom.impl.DeclaredCoordinateSequenceFactory;
 import org.locationtech.jts.geom.Coordinate;
@@ -39,6 +40,7 @@ public class GeometrySerializer {
   private static final Coordinate NULL_COORDINATE = new Coordinate(Double.NaN, Double.NaN);
   private static final PrecisionModel PRECISION_MODEL = new PrecisionModel();
 
+  @PassEmpty
   public static byte[] serialize(Geometry geometry) {
     GeometryBuffer buffer;
     if (geometry instanceof Point) {
@@ -447,6 +449,7 @@ public class GeometrySerializer {
    *
    * @throws IllegalArgumentException if the serializer cannot encode the geometry's layout
    */
+  @PassEmpty
   public static CoordinateType getCoordinateType(Geometry geometry) {
     CoordinateDimensions dimensions = new CoordinateDimensions();
     collectCoordinateDimensions(geometry, dimensions);

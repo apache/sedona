@@ -18,10 +18,12 @@
  */
 package org.apache.sedona.common.simplify;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometryObjects.Circle;
 import org.locationtech.jts.geom.*;
 
 public class GeometrySimplifier {
+  @PassEmpty
   public static Geometry simplify(Geometry geom, boolean preserveCollapsed, double epsilon) {
     if (geom instanceof Circle) {
       return CircleSimplifier.simplify((Circle) geom, preserveCollapsed, epsilon);

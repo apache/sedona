@@ -25,6 +25,7 @@ import static java.lang.Math.sqrt;
 import static java.lang.Math.toRadians;
 
 import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -78,6 +79,7 @@ public class Haversine {
 
   // Calculate the distance between two points on the earth using the "haversine" formula.
   // The radius of the earth is 6371.0 km
+  @PassEmpty
   public static Double distance(Geometry geom1, Geometry geom2) {
     return distance(geom1, geom2, AVG_EARTH_RADIUS);
   }

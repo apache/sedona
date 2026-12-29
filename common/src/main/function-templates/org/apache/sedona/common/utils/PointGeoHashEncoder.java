@@ -18,12 +18,14 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Point;
 
 public class PointGeoHashEncoder {
   private static final String base32 = GeoHashUtils.BASE32;
   private static final int[] bits = GeoHashUtils.BITS;
 
+  @NullOnEmpty
   public static String calculateGeoHash(Point geom, long precision) {
     BBox bbox = new BBox(-180, 180, -90, 90);
     long precisionUpdated = Math.min(precision, 20);

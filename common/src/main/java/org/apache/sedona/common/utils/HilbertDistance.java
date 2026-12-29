@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.shape.fractal.HilbertCode;
@@ -43,6 +44,7 @@ public final class HilbertDistance {
    * @return unsigned 32-bit Hilbert address represented as a long
    * @throws IllegalArgumentException if the geometry is empty or the level exceeds 16
    */
+  @PassEmpty
   public static long compute(
       Geometry geometry, double xmin, double ymin, double xmax, double ymax, int level) {
     if (geometry.isEmpty()) {

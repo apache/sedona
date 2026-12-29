@@ -19,7 +19,7 @@
 
 # ST_LineInterpolatePoint
 
-Introduction: Returns a point interpolated along a line. First argument must be a LINESTRING. Second argument is a Double between 0 and 1 representing fraction of total linestring length the point has to be located.
+Introduction: Returns a point interpolated along a line. The first argument is a `LINESTRING` or `MULTILINESTRING`. The second is a fraction of the total length between 0 and 1. Empty members contribute no length. An entirely empty line returns `POINT EMPTY`.
 
 ![ST_LineInterpolatePoint](../../../../image/ST_LineInterpolatePoint/ST_LineInterpolatePoint.svg "ST_LineInterpolatePoint")
 

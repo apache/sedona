@@ -59,6 +59,7 @@
     </scm>
 
     <properties>
+        <function.codegen>${project.basedir}/../common/src/main/codegen</function.codegen>
         <project.scm.id>github</project.scm.id>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>11</java.version>
@@ -487,7 +488,7 @@
                     <executions>
                         <execution>
                             <id>generate-function-guards</id>
-                            <phase>generate-sources</phase>
+                            <phase>none</phase>
                             <goals>
                                 <goal>exec</goal>
                             </goals>
@@ -495,10 +496,29 @@
                                 <executable>${java.home}/bin/java</executable>
                                 <sourceRoot>${project.build.directory}/generated-sources/functions</sourceRoot>
                                 <arguments>
-                                    <argument>${project.basedir}/../common/src/main/codegen/org/apache/sedona/codegen/GenerateFunctions.java</argument>
+                                    <argument>${function.codegen}/org/apache/sedona/codegen/GenerateFunctions.java</argument>
                                     <argument>${function.generator}</argument>
                                     <argument>${project.basedir}/src/main</argument>
                                     <argument>${project.build.directory}/generated-sources/functions</argument>
+                                </arguments>
+                            </configuration>
+                        </execution>
+                        <execution>
+                            <id>check-empty-policies</id>
+                            <phase>none</phase>
+                            <goals>
+                                <goal>exec</goal>
+                            </goals>
+                            <configuration>
+                                <executable>${java.home}/bin/java</executable>
+                                <!-- Include the engine runtime provided by test dependencies, e.g. Spark logging. -->
+                                <classpathScope>test</classpathScope>
+                                <arguments>
+                                    <argument>-classpath</argument>
+                                    <classpath/>
+                                    <argument>${function.codegen}/org/apache/sedona/codegen/CheckEmptyPolicies.java</argument>
+                                    <argument>${function.catalog}</argument>
+                                    <argument>${function.codegen}/empty-geometry-policies.txt</argument>
                                 </arguments>
                             </configuration>
                         </execution>
