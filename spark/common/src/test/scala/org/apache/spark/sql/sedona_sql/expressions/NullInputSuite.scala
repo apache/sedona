@@ -54,7 +54,7 @@ class NullInputSuite extends TestBaseScala {
   it("distinguishes SQL NULL from empty geometries at evaluation time") {
     val rows = sparkSession
       .sql("""
-        |SELECT ST_Azimuth(p, q), ST_Azimuth(q, p), ST_IsEmpty(p), ST_Area(p)
+        |SELECT ST_Azimuth(p, q), ST_Azimuth(q, p), ST_IsEmpty(p), ST_Area(p), ST_GeoHash(p, 5)
         |FROM (
         |  SELECT id, CASE id
         |    WHEN 0 THEN ST_GeomFromWKT('POINT (0 0)')
@@ -65,10 +65,50 @@ class NullInputSuite extends TestBaseScala {
         |""".stripMargin)
       .collect()
     assert(math.abs(rows(0).getDouble(0) - math.Pi / 4) < 1e-12)
+    assert(rows(0).getString(4) == "s0000")
     assert(rows(1).isNullAt(0) && rows(1).isNullAt(1))
     assert(rows(1).getBoolean(2))
     assert(rows(1).getDouble(3) == 0.0)
+    assert(rows(1).isNullAt(4))
     assert(rows(2).toSeq.forall(_ == null))
+  }
+
+  it("ignores empty members when computing Hausdorff distance") {
+    val row = sparkSession
+      .sql("""
+        |SELECT ST_HausdorffDistance(points, origin), ST_HausdorffDistance(origin, points, 0.5),
+        |       ST_HausdorffDistance(ST_GeomFromWKT('MULTIPOINT EMPTY'), origin)
+        |FROM (SELECT ST_GeomFromWKT('MULTIPOINT (EMPTY, (3 4))') AS points,
+        |             ST_Point(0, 0) AS origin)
+        |""".stripMargin)
+      .head()
+    assert(row.getDouble(0) == 5.0 && row.getDouble(1) == 5.0)
+    assert(row.isNullAt(2))
+  }
+
+  it("distinguishes absent ordinates from explicit NaN after Spark serialization") {
+    val rows = sparkSession
+      .sql("""
+        |SELECT ST_Point(id, 2) AS xy, ST_PointZ(id, 2, CAST('NaN' AS DOUBLE)) AS xyz,
+        |       ST_MakePoint(id, 2, CAST('NaN' AS DOUBLE)) AS made,
+        |       ST_GeomFromWKT(concat('POINT M (', id, ' 2 NaN)')) AS xym
+        |FROM range(2)
+        |""".stripMargin)
+      .repartition(2)
+      .selectExpr(
+        "ST_Z(xy)",
+        "ST_M(xy)",
+        "ST_M(xyz)",
+        "ST_Z(xym)",
+        "ST_Z(xyz)",
+        "ST_Z(made)",
+        "ST_M(xym)")
+      .collect()
+    assert(rows.length == 2)
+    rows.foreach { row =>
+      assert((0 until 4).forall(row.isNullAt))
+      assert((4 until 7).forall(i => row.getDouble(i).isNaN))
+    }
   }
 
   it("returns null when projection, interpolation or line editing needs a missing coordinate") {

@@ -477,6 +477,40 @@ public class GeomUtils {
     return extractGeometryCollection(geom, Geometry.class);
   }
 
+  /** Omit empty collection members recursively, retaining the type and order of each collection. */
+  public static Geometry withoutEmptyComponents(Geometry geometry) {
+    if (!(geometry instanceof GeometryCollection)) return geometry;
+
+    List<Geometry> parts = null;
+    for (int i = 0; i < geometry.getNumGeometries(); i++) {
+      Geometry original = geometry.getGeometryN(i);
+      Geometry part = withoutEmptyComponents(original);
+      // A filtered collection is empty exactly when it has no remaining members.
+      boolean empty =
+          part instanceof GeometryCollection ? part.getNumGeometries() == 0 : part.isEmpty();
+      if (parts == null) {
+        if (!empty && part == original) continue;
+        // Only copy the prefix when the first member changes.
+        parts = new ArrayList<>(geometry.getNumGeometries());
+        for (int j = 0; j < i; j++) parts.add(geometry.getGeometryN(j));
+      }
+      if (!empty) parts.add(part);
+    }
+    if (parts == null) return geometry;
+
+    GeometryFactory factory = geometry.getFactory();
+    if (geometry instanceof MultiPoint) {
+      return factory.createMultiPoint(parts.toArray(new Point[0]));
+    }
+    if (geometry instanceof MultiLineString) {
+      return factory.createMultiLineString(parts.toArray(new LineString[0]));
+    }
+    if (geometry instanceof MultiPolygon) {
+      return factory.createMultiPolygon(parts.toArray(new Polygon[0]));
+    }
+    return factory.createGeometryCollection(parts.toArray(new Geometry[0]));
+  }
+
   public static Geometry[] getSubGeometries(Geometry geom) {
     Geometry[] geometries = new Geometry[geom.getNumGeometries()];
     for (int i = 0; i < geom.getNumGeometries(); i++) {
@@ -646,7 +680,8 @@ public class GeomUtils {
 
   @NullOnEmpty
   public static Double getHausdorffDistance(Geometry g1, Geometry g2, double densityFrac) {
-    DiscreteHausdorffDistance hausdorffDistanceObj = new DiscreteHausdorffDistance(g1, g2);
+    DiscreteHausdorffDistance hausdorffDistanceObj =
+        new DiscreteHausdorffDistance(withoutEmptyComponents(g1), withoutEmptyComponents(g2));
     if (densityFrac != -1) {
       hausdorffDistanceObj.setDensifyFraction(densityFrac);
     }

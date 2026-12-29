@@ -1038,8 +1038,7 @@ public class FunctionsTest extends TestBase {
     assertEquals(expected, actual, FP_TOLERANCE2);
 
     geom = Constructors.geomFromWKT("POINT Z(1 2 3)", 0);
-    actual = Functions.m(geom);
-    assertTrue(Double.isNaN(actual));
+    assertNull(Functions.m(geom));
 
     geom = Constructors.geomFromWKT("LINESTRING ZM(1 2 3 4, 2 3 4 5)", 0);
     Double actualRes = Functions.m(geom);

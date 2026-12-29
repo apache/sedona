@@ -25,6 +25,7 @@ import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.utils.GeomUtils;
+import org.apache.sedona.common.utils.GeometryGeoHashEncoder;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
@@ -35,6 +36,26 @@ import org.locationtech.jts.geom.Polygon;
 /** Exercises the public API, including overloads which delegate to an annotated implementation. */
 public class NullOnEmptyTest {
   private static final GeometryFactory FACTORY = new GeometryFactory();
+
+  @Test
+  public void geoHashRequiresALocation() throws Exception {
+    for (Geometry missing :
+        new Geometry[] {
+          null,
+          FACTORY.createPoint(),
+          FACTORY.createLineString(),
+          FACTORY.createPolygon(),
+          FACTORY.createMultiPoint(),
+          FACTORY.createGeometryCollection(new Geometry[] {FACTORY.createPoint()})
+        }) {
+      assertNull(Functions.geohash(missing, 5));
+      assertNull(GeometryGeoHashEncoder.calculate(missing, 5));
+    }
+    Geometry mixed = Constructors.geomFromEWKT("MULTIPOINT (EMPTY, (1 1))");
+    String expected = Functions.geohash(Constructors.point(1, 1), 5);
+    assertNotNull(expected);
+    assertEquals(expected, Functions.geohash(mixed, 5));
+  }
 
   @Test
   public void binaryFunctionsCheckEveryGeometryArgument() {

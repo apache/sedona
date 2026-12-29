@@ -17,6 +17,17 @@
  under the License.
  -->
 
+## Sedona 2.0.1
+
+### Behavior Changes
+
+- `ST_Z` and `ST_M` return `NULL` when a point lacks the requested coordinate. Use
+  `IS NULL` to detect missing coordinates. An explicitly stored `NaN` remains `NaN`.
+- `ST_GeoHash` returns `NULL` for empty geometries. Earlier versions could produce a
+  geohash near (−0.5, −0.5) from the bounds of an empty envelope.
+- `ST_HausdorffDistance` ignores empty members of collections, including nested
+  collections. It still returns `NULL` if either input is entirely empty.
+
 ## Sedona 2.0.0
 
 Sedona 2.0.0 is compiled against:

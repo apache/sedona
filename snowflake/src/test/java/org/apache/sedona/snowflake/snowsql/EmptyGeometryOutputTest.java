@@ -66,6 +66,33 @@ public class EmptyGeometryOutputTest {
   }
 
   @Test
+  public void emptyGeohashesAndAbsentZAreNullForBothEncodings() throws ParseException {
+    Geometry empty = Constructors.geomFromWKT("POINT EMPTY", 0);
+    Geometry xy = Constructors.geomFromWKT("POINT (0 0)", 0);
+    assertNull(UDFs.ST_GeoHash(GeometrySerde.serialize(empty), 5));
+    assertNull(UDFsV2.ST_GeoHash(GeometrySerde.serGeoJson(empty), 5));
+    assertEquals("s0000", UDFs.ST_GeoHash(GeometrySerde.serialize(xy), 5));
+    assertEquals("s0000", UDFsV2.ST_GeoHash(GeometrySerde.serGeoJson(xy), 5));
+    assertNull(UDFs.ST_Z(GeometrySerde.serialize(xy)));
+    assertNull(UDFsV2.ST_Z(GeometrySerde.serGeoJson(xy)));
+  }
+
+  @Test
+  public void hausdorffDistanceKeepsNonEmptyParts() throws ParseException {
+    Geometry origin = Constructors.geomFromWKT("POINT (0 0)", 0);
+    Geometry mixed = Constructors.geomFromWKT("GEOMETRYCOLLECTION (POINT EMPTY, POINT (3 4))", 0);
+    assertEquals(
+        5.0,
+        UDFs.ST_HausdorffDistance(GeometrySerde.serialize(mixed), GeometrySerde.serialize(origin)),
+        0.0);
+    assertEquals(
+        5.0,
+        UDFsV2.ST_HausdorffDistance(
+            GeometrySerde.serGeoJson(mixed), GeometrySerde.serGeoJson(origin)),
+        0.0);
+  }
+
+  @Test
   public void gmlAndKmlOfAnEmptyPointAreNull() throws ParseException {
     Geometry empty = Constructors.geomFromWKT("POINT EMPTY", 0);
     byte[] emptyWkb = GeometrySerde.serialize(empty);

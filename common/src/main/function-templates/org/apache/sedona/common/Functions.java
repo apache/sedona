@@ -34,6 +34,7 @@ import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.geometryObjects.Circle;
+import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.apache.sedona.common.jts2geojson.GeoJSONWriter;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.subDivide.GeometrySubDivider;
@@ -55,6 +56,7 @@ import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.GeometryFixer;
 import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.io.ByteOrderValues;
+import org.locationtech.jts.io.Ordinate;
 import org.locationtech.jts.io.gml2.GMLWriter;
 import org.locationtech.jts.io.kml.KMLWriter;
 import org.locationtech.jts.linearref.LengthIndexedLine;
@@ -721,36 +723,40 @@ public class Functions {
     return geometry;
   }
 
-  @NullOnEmpty
   public static Double x(Geometry geometry) {
-    if (geometry instanceof Point) {
-      return geometry.getCoordinate().x;
-    }
-    return null;
+    return pointOrdinate(geometry, Ordinate.X);
   }
 
-  @NullOnEmpty
   public static Double y(Geometry geometry) {
-    if (geometry instanceof Point) {
-      return geometry.getCoordinate().y;
-    }
-    return null;
+    return pointOrdinate(geometry, Ordinate.Y);
   }
 
-  @NullOnEmpty
   public static Double z(Geometry geometry) {
-    if (geometry instanceof Point) {
-      return geometry.getCoordinate().z;
-    }
-    return null;
+    return pointOrdinate(geometry, Ordinate.Z);
+  }
+
+  public static Double m(Geometry geom) {
+    return pointOrdinate(geom, Ordinate.M);
   }
 
   @NullOnEmpty
-  public static Double m(Geometry geom) {
-    if (geom instanceof Point) {
-      return geom.getCoordinate().getM();
+  private static Double pointOrdinate(Geometry geometry, Ordinate ordinate) {
+    if (!(geometry instanceof Point)) return null;
+    CoordinateSequence sequence = ((Point) geometry).getCoordinateSequence();
+    switch (ordinate) {
+      case X:
+        return sequence.getX(0);
+      case Y:
+        return sequence.getY(0);
+      case Z:
+        // JTS also stores XY points in XYZ sequences padded with NaN. Use the same
+        // declared layout as the serializer to distinguish padding from an explicit NaN.
+        return GeometrySerializer.getCoordinateType(geometry).hasZ ? sequence.getZ(0) : null;
+      case M:
+        return sequence.hasM() ? sequence.getM(0) : null;
+      default:
+        throw new IllegalArgumentException("Unsupported ordinate: " + ordinate);
     }
-    return null;
   }
 
   @NullOnEmpty

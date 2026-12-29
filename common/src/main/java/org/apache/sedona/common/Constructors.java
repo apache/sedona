@@ -29,6 +29,8 @@ import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.utils.FormatUtils;
 import org.apache.sedona.common.utils.GMLGeometryReader;
 import org.apache.sedona.common.utils.GeoHashDecoder;
+import org.datasyslab.jts.geom.impl.DeclaredCoordinateSequence;
+import org.datasyslab.jts.geom.impl.DeclaredCoordinateSequenceFactory;
 import org.datasyslab.jts.io.WKBReader;
 import org.datasyslab.jts.io.WKTReader;
 import org.locationtech.jts.geom.*;
@@ -39,6 +41,13 @@ import org.xml.sax.SAXException;
 public class Constructors {
 
   private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
+  private static final GeometryFactory XYZ_FACTORY = xyzFactory(0);
+
+  private static GeometryFactory xyzFactory(int srid) {
+    // Keep the declared Z dimension when copying a point, for example in ST_SetSRID.
+    return new GeometryFactory(
+        new PrecisionModel(), srid, DeclaredCoordinateSequenceFactory.instance());
+  }
 
   public static Geometry geomFromWKT(String wkt, int srid) throws ParseException {
     if (wkt == null) {
@@ -166,7 +175,7 @@ public class Constructors {
       return geometryFactory.createPoint(new Coordinate(x, y));
     }
     if (z != null && m == null) {
-      return geometryFactory.createPoint(new Coordinate(x, y, z));
+      return pointZ(x, y, z, 0);
     }
     if (z == null) {
       return geometryFactory.createPoint(new CoordinateXYZM(x, y, 0, m));
@@ -184,8 +193,10 @@ public class Constructors {
    * @return The point geometry
    */
   public static Geometry pointZ(double x, double y, double z, int srid) {
-    GeometryFactory geometryFactory = new GeometryFactory(new PrecisionModel(), srid);
-    return geometryFactory.createPoint(new Coordinate(x, y, z));
+    GeometryFactory factory = srid == 0 ? XYZ_FACTORY : xyzFactory(srid);
+    // Declare XYZ so an explicit NaN survives serialization. JTS also uses NaN to pad XY points.
+    Coordinate[] coordinates = {new Coordinate(x, y, z)};
+    return factory.createPoint(new DeclaredCoordinateSequence(coordinates, 3, 0));
   }
 
   /**
