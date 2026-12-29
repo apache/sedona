@@ -1367,7 +1367,7 @@ public class TestFunctions extends TestBase {
     registerUDF("ST_GeometricMedian", byte[].class);
     verifySqlSingleRes(
         "SELECT sedona.ST_asText(sedona.ST_GeometricMedian(sedona.ST_GeomFromWKT('MULTIPOINT((0 0), (1 1), (2 2), (200 200))')))",
-        "POINT (1.9761550281255005 1.9761550281255005)");
+        "POINT (1.9761550281255 1.9761550281255)");
     registerUDF("ST_GeometricMedian", byte[].class, float.class);
     verifySqlSingleRes(
         "SELECT sedona.ST_asText(sedona.ST_GeometricMedian(sedona.ST_GeomFromWKT('MULTIPOINT ((0 -1), (0 0), (0 0), (0 1))'), 1e-6))",
