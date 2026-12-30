@@ -262,7 +262,7 @@ SedonaUtils.display_image(
 NDVI = (NIR − Red) / (NIR + Red)
 ```
 
-[栅格 UDF](../api/sql/Raster-UDF.md) 在一个或多个波段上执行逐像素计算。它以 NumPy 数组的形式获得像素，并返回同一网格上的新栅格。先转换为 `float64`（double）可以保留 NDVI 的负值范围：
+[栅格 UDF](../api/sql/Raster-UDF.md) 在一个或多个波段上执行逐像素计算。它以 NumPy 数组的形式获得像素，并返回同一网格上的新栅格。先转换为 `float64`（double）可以保留 NDVI 的负值范围，`nodata=float("nan")` 表示结果没有 NODATA 值；如果不传，结果会继承输入栅格第一个波段的 NODATA 值：
 
 ```python
 import numpy as np
@@ -275,7 +275,7 @@ from sedona.spark.sql.types import RasterType
 def ndvi(raster):
     a = raster.as_numpy().astype(np.float64)  # （波段、高、宽）
     red, nir = a[0], a[1]
-    return raster.with_bands((nir - red) / (nir + red + 1e-6))
+    return raster.with_bands((nir - red) / (nir + red + 1e-6), nodata=float("nan"))
 
 
 ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))

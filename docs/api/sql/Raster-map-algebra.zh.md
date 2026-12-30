@@ -56,13 +56,13 @@ NDVI = (NIR - Red) / (NIR + Red)
 def ndvi(raster):
     a = raster.as_numpy().astype(np.float64)  # (波段, 高, 宽)
     red, nir = a[0], a[3]
-    return raster.with_bands((nir - red) / (nir + red))
+    return raster.with_bands((nir - red) / (nir + red), nodata=float("nan"))
 
 
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-`as_numpy()` 以形状为 (波段, 高, 宽) 的数组返回栅格的像素，因此 `a[0]` 与 `a[3]` 分别是红光波段和近红外波段。NumPy 会一次性对所有像素计算该表达式。`with_bands()` 把新的像素值放到输入栅格的网格上。
+`as_numpy()` 以形状为 (波段, 高, 宽) 的数组返回栅格的像素，因此 `a[0]` 与 `a[3]` 分别是红光波段和近红外波段。NumPy 会一次性对所有像素计算该表达式。`with_bands()` 把新的像素值放到输入栅格的网格上，`nodata=float("nan")` 表示结果没有 NODATA 值。如果不传 `nodata=`，结果会继承输入栅格中相同位置波段的 NODATA 值，在这里就是红光波段的 NODATA 值。
 
 该 UDF 的结果是一个单波段栅格。由于数组的类型是 `float64`，该波段的类型为 double。
 
@@ -82,7 +82,8 @@ AWEI 可以用同样的方式实现：
 def awei(raster):
     a = raster.as_numpy().astype(np.float64)
     green, nir, swir2, swir1 = a[2], a[7], a[11], a[12]
-    return raster.with_bands(4 * (green - swir2) - (0.25 * nir + 2.75 * swir1))
+    index = 4 * (green - swir2) - (0.25 * nir + 2.75 * swir1)
+    return raster.with_bands(index, nodata=float("nan"))
 
 
 df.select(awei(col("rast")).alias("awei"))
@@ -90,7 +91,7 @@ df.select(awei(col("rast")).alias("awei"))
 
 ### 多个栅格与 NODATA
 
-UDF 可以接收多个栅格列，例如用一个场景减去另一个场景，参见[双栅格](Raster-UDF.md#two-rasters)。上面的示例读取的是原始像素值。如果栅格带有 NODATA，请用 `as_numpy_masked()` 读取，并用 `with_bands(..., nodata=)` 声明结果的 NODATA 值，该节给出了具体写法。
+UDF 可以接收多个栅格列，例如用一个场景减去另一个场景，参见[双栅格](Raster-UDF.md#two-rasters)。上面的示例读取的是原始像素值，返回的栅格没有 NODATA 值。如果栅格带有 NODATA，请用 `as_numpy_masked()` 读取，并用 `with_bands(..., nodata=)` 声明结果的 NODATA 值，该节给出了具体写法。
 
 ### 基于数组的函数
 

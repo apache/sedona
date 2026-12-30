@@ -111,8 +111,9 @@ so queries that use it fail until rewritten:
 ## `RS_MapAlgebra` is removed { #rs_mapalgebra-removed }
 
 `RS_MapAlgebra`, deprecated since 1.9.1, is removed together with the Jiffle script library it
-ran on, so queries that use it fail until rewritten. Sedona's jars no longer contain Jiffle, or
-the ANTLR and Janino classes that were bundled for it.
+ran on, so queries that use it fail until rewritten. The Java methods behind it,
+`org.apache.sedona.common.raster.MapAlgebra.mapAlgebra(...)`, are removed too. Sedona's jars no
+longer contain Jiffle, or the ANTLR and Janino classes that were bundled for it.
 
 Replace a script with a [Raster UDF](../api/sql/Raster-UDF.md). The UDF receives the pixels as a
 NumPy array and returns a raster, and it takes one raster or several, so it covers both forms of
@@ -130,16 +131,18 @@ df.selectExpr(
 @udf(returnType=RasterType())
 def ndvi(raster):
     a = raster.as_numpy().astype(np.float64)
-    return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]))
+    return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]), nodata=float("nan"))
 
 
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
 The NumPy array numbers bands from 0, as the script did. The array's dtype sets the pixel type
-of the result, which was the `pixelType` argument, and `with_bands(..., nodata=)` replaces the
-`noDataValue` argument. To keep a SQL query, register the UDF with
-`sedona.udf.register("ndvi", ndvi)` and call `ndvi(rast)` in the query.
+of the result, which was the `pixelType` argument. `nodata=` replaces the `noDataValue`
+argument: `float("nan")` gives a result with no NODATA value, as `RS_MapAlgebra` did when that
+argument was omitted, and a number sets the value. Without `nodata=`, each band of the result
+inherits the NODATA value of the input band in the same position. To keep a SQL query, register
+the UDF with `sedona.udf.register("ndvi", ndvi)` and call `ndvi(rast)` in the query.
 [Raster UDFs](../api/sql/Raster-UDF.md) covers UDFs over two rasters, NODATA handling and UDFs
 written in Scala or Java.
 

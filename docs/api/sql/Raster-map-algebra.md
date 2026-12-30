@@ -57,13 +57,13 @@ Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-
 def ndvi(raster):
     a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
     red, nir = a[0], a[3]
-    return raster.with_bands((nir - red) / (nir + red))
+    return raster.with_bands((nir - red) / (nir + red), nodata=float("nan"))
 
 
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-`as_numpy()` returns the pixels of the raster as an array of shape (bands, height, width), so `a[0]` and `a[3]` are the red and near-infrared bands. NumPy evaluates the expression for all the pixels at once. `with_bands()` puts the new values on the grid of the input raster.
+`as_numpy()` returns the pixels of the raster as an array of shape (bands, height, width), so `a[0]` and `a[3]` are the red and near-infrared bands. NumPy evaluates the expression for all the pixels at once. `with_bands()` puts the new values on the grid of the input raster, and `nodata=float("nan")` says that the result has no NODATA value. Without `nodata=`, the result inherits the NODATA value of the input band in the same position, which here is the red band.
 
 The result of the UDF is a raster with a single band. The band is of type double, since the array is `float64`.
 
@@ -83,7 +83,8 @@ AWEI can be implemented in the same way:
 def awei(raster):
     a = raster.as_numpy().astype(np.float64)
     green, nir, swir2, swir1 = a[2], a[7], a[11], a[12]
-    return raster.with_bands(4 * (green - swir2) - (0.25 * nir + 2.75 * swir1))
+    index = 4 * (green - swir2) - (0.25 * nir + 2.75 * swir1)
+    return raster.with_bands(index, nodata=float("nan"))
 
 
 df.select(awei(col("rast")).alias("awei"))
@@ -91,7 +92,7 @@ df.select(awei(col("rast")).alias("awei"))
 
 ### More than one raster, and NODATA
 
-A UDF can take several raster columns, for example to subtract one scene from another. See [Two rasters](Raster-UDF.md#two-rasters). The examples above read the raw pixel values. If a raster carries NODATA, read it with `as_numpy_masked()` and declare the NODATA value of the result with `with_bands(..., nodata=)`, as the same section shows.
+A UDF can take several raster columns, for example to subtract one scene from another. See [Two rasters](Raster-UDF.md#two-rasters). The examples above read the raw pixel values and return a raster with no NODATA value. If a raster carries NODATA, read it with `as_numpy_masked()` and declare the NODATA value of the result with `with_bands(..., nodata=)`, as the same section shows.
 
 ### Array based functions
 

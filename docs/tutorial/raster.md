@@ -265,7 +265,7 @@ The Normalized Difference Vegetation Index isolates live vegetation:
 NDVI = (NIR − Red) / (NIR + Red)
 ```
 
-A [Raster UDF](../api/sql/Raster-UDF.md) runs a per-pixel calculation over one or more bands. It receives the pixels as a NumPy array and returns a new raster on the same grid. Converting to `float64` (double) preserves the negative side of the NDVI range:
+A [Raster UDF](../api/sql/Raster-UDF.md) runs a per-pixel calculation over one or more bands. It receives the pixels as a NumPy array and returns a new raster on the same grid. Converting to `float64` (double) preserves the negative side of the NDVI range, and `nodata=float("nan")` says that the result has no NODATA value. Without it, the result would inherit the NODATA value of the input's first band:
 
 ```python
 import numpy as np
@@ -278,7 +278,7 @@ from sedona.spark.sql.types import RasterType
 def ndvi(raster):
     a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
     red, nir = a[0], a[1]
-    return raster.with_bands((nir - red) / (nir + red + 1e-6))
+    return raster.with_bands((nir - red) / (nir + red + 1e-6), nodata=float("nan"))
 
 
 ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
