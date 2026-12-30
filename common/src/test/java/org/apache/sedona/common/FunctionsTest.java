@@ -1841,6 +1841,40 @@ public class FunctionsTest extends TestBase {
     assert exacts.equals(expects);
   }
 
+  @Test
+  public void h3CellIDsLeavesOutEmptyGeometries() throws ParseException {
+    String[] empty = {
+      "POINT EMPTY", "POLYGON EMPTY", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON EMPTY)"
+    };
+    // {a geometry with an empty member, the same geometry without it}
+    String[][] withEmptyMember = {
+      {"MULTIPOINT (EMPTY, (1 2))", "POINT (1 2)"},
+      {
+        "GEOMETRYCOLLECTION (POINT EMPTY, LINESTRING (1 2, 1.01 2.01))",
+        "LINESTRING (1 2, 1.01 2.01)"
+      },
+      {
+        "MULTIPOLYGON (EMPTY, ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0)))",
+        "POLYGON ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0))"
+      }
+    };
+    for (boolean fullCover : new boolean[] {true, false}) {
+      for (String wkt : empty) {
+        assertEquals(wkt, 0, Functions.h3CellIDs(geomFromWKT(wkt, 4326), 8, fullCover).length);
+      }
+      for (String[] pair : withEmptyMember) {
+        Set<Long> expected =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[1], 4326), 8, fullCover)));
+        Set<Long> actual =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[0], 4326), 8, fullCover)));
+        assertFalse(pair[1], expected.isEmpty());
+        assertEquals(pair[0], expected, actual);
+      }
+    }
+  }
+
   /** Test H3CellDistance */
   @Test
   public void h3CellDistance() {
@@ -2595,6 +2629,37 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void triangulatePolygonSkipsEmptyPolygons() throws ParseException {
+    // JTS's triangulator fails on an empty polygon with a NegativeArraySizeException
+    String[] onlyEmpty = {
+      "POLYGON EMPTY",
+      "MULTIPOLYGON (EMPTY, EMPTY)",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POINT (1 1))"
+    };
+    for (String wkt : onlyEmpty) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, "GEOMETRYCOLLECTION EMPTY", Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+
+    // empty polygons and other types are left out, the rest gives the triangles it gives on its own
+    Geometry square = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 4326);
+    Geometry expected = Functions.triangulatePolygon(square);
+    assertEquals(2, expected.getNumGeometries());
+    String triangles = Functions.asWKT(expected);
+    String[] withOtherMembers = {
+      "MULTIPOLYGON (EMPTY, ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POINT (1 1), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POINT (2 2))"
+    };
+    for (String wkt : withOtherMembers) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, triangles, Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+  }
+
+  @Test
   public void geometricMedianTolerance() throws Exception {
     MultiPoint multiPoint =
         GEOMETRY_FACTORY.createMultiPointFromCoords(coordArray(0, 0, 10, 1, 5, 1, 20, 20));
@@ -2769,10 +2834,20 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void haversineDistanceBetweenAntipodes() {
+    Point a = GEOMETRY_FACTORY.createPoint(new Coordinate(-90, 8));
+    Point b = GEOMETRY_FACTORY.createPoint(new Coordinate(90, -8));
+
+    assertEquals(Math.PI * Haversine.AVG_EARTH_RADIUS, Haversine.distance(a, b), 0.5);
+    assertEquals(Math.PI, Haversine.distance(a, b, 1.0), 1e-7);
+  }
+
+  @Test
   public void haversineDistance() {
     // Basic check
     Point p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(90, 0));
     Point p2 = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 0));
+    assertEquals(0.0, Haversine.distance(p1, p1), 0.0);
     assertEquals(1.00075559643809E7, Haversine.distance(p1, p2), 0.1);
 
     p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(-0.56, 51.3168));
@@ -5501,6 +5576,23 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void azimuthEmptyGeometry() {
+    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(1, 1));
+    Geometry[] empties = {
+      GEOMETRY_FACTORY.createPoint(),
+      GEOMETRY_FACTORY.createMultiPoint(),
+      GEOMETRY_FACTORY.createLineString()
+    };
+    for (Geometry empty : empties) {
+      assertNull(Functions.azimuth(empty, point));
+      assertNull(Functions.azimuth(point, empty));
+      for (Geometry otherEmpty : empties) {
+        assertNull(Functions.azimuth(empty, otherEmpty));
+      }
+    }
+  }
+
+  @Test
   public void boundsEmptyGeometryReturnsNull() {
     Geometry emptyPoint = GEOMETRY_FACTORY.createPoint();
     assertNull(Functions.xMin(emptyPoint));
@@ -6807,6 +6899,22 @@ public class FunctionsTest extends TestBase {
     for (String wkt : wkts) {
       Geometry geom = Constructors.geomFromWKT(wkt, 0);
       assertEquals(wkt, "MULTIPOINT M((1 1 5))", Functions.asWKT(Functions.locateAlong(geom, 5)));
+    }
+  }
+
+  @Test
+  public void locateAlongLeavesOutEmptyPoints() throws ParseException {
+    assertNull(Functions.locateAlong(Constructors.geomFromWKT("POINT EMPTY", 0), 5));
+
+    // {input, points at measure 5}
+    String[][] cases = {
+      {"MULTIPOINT M (EMPTY, (1 1 5))", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M ((1 1 5), EMPTY)", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M (EMPTY, (1 1 6))", "MULTIPOINT EMPTY"}
+    };
+    for (String[] c : cases) {
+      Geometry geom = Constructors.geomFromWKT(c[0], 0);
+      assertEquals(c[0], c[1], Functions.asWKT(Functions.locateAlong(geom, 5)));
     }
   }
 
@@ -8218,6 +8326,56 @@ public class FunctionsTest extends TestBase {
     tiles = Functions.bingTileCellIDs(tilePolygon, 11);
     assertArrayEquals(
         new String[] {"12303012300", "12303012302", "12303012301", "12303012303"}, tiles);
+  }
+
+  @Test
+  public void testBingTileCellIDsOnTileBoundaries() {
+    for (int zoom : new int[] {1, 11}) {
+      for (double[] lonLat :
+          new double[][] {
+            {0.0, 0.0},
+            {-180.0, 10.0},
+            {-90.0, 10.0},
+            {10.0, 0.0},
+            {0.0, 10.0},
+            {0.0, 85.05112877980659}
+          }) {
+        Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(lonLat[0], lonLat[1]));
+        String[] tiles = Functions.bingTileCellIDs(point, zoom);
+        assertArrayEquals(new String[] {Functions.bingTileAt(lonLat[0], lonLat[1], zoom)}, tiles);
+      }
+
+      Geometry verticalMeridian =
+          GEOMETRY_FACTORY.createLineString(coordArray(0.0, 10.0, 0.0, 20.0));
+      String[] verticalTiles = Functions.bingTileCellIDs(verticalMeridian, zoom);
+      assertTrue(verticalTiles.length > 0);
+      for (String tile : verticalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(verticalMeridian));
+      }
+
+      Geometry westEdgeLine =
+          GEOMETRY_FACTORY.createLineString(coordArray(-180.0, 10.0, -180.0, 20.0));
+      String[] westEdgeTiles = Functions.bingTileCellIDs(westEdgeLine, zoom);
+      assertTrue(westEdgeTiles.length > 0);
+      for (String tile : westEdgeTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(westEdgeLine));
+      }
+
+      Geometry horizontalEquator =
+          GEOMETRY_FACTORY.createLineString(coordArray(10.0, 0.0, 20.0, 0.0));
+      String[] horizontalTiles = Functions.bingTileCellIDs(horizontalEquator, zoom);
+      assertTrue(horizontalTiles.length > 0);
+      for (String tile : horizontalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(horizontalEquator));
+      }
+    }
+
+    Geometry boundarySliver =
+        GEOMETRY_FACTORY.createPolygon(
+            coordArray(-1e-15, 0.0, 0.0, 0.0, 0.0, 10.0, -1e-15, 10.0, -1e-15, 0.0));
+    String[] sliverTiles = Functions.bingTileCellIDs(boundarySliver, 1);
+    assertArrayEquals(new String[] {"0"}, sliverTiles);
+    assertTrue(Functions.bingTilePolygon(sliverTiles[0]).covers(boundarySliver));
   }
 
   @Test(expected = IllegalArgumentException.class)

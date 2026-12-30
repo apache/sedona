@@ -25,6 +25,67 @@ class standardVizOperatorTest extends VizTestBase {
 
   describe("SedonaViz SQL function Test") {
 
+    it("propagates nulls in required visualization inputs") {
+      val row = sparkSession
+        .sql("""
+        |SELECT ST_EncodeImage(NULL), ST_TileName(NULL, 1), ST_TileName(pixels[0], NULL),
+        |       ST_Colorize(NULL, 2D), ST_Colorize(1L, NULL), ST_Colorize(1L, 2L, NULL),
+        |       ST_Pixelize(NULL, 10, 10, bounds), ST_Pixelize(point, NULL, 10, bounds),
+        |       ST_Pixelize(point, 10, NULL, bounds), ST_Pixelize(point, 10, 10, NULL)
+        |FROM (SELECT *, ST_Pixelize(point, 10, 10, bounds) AS pixels
+        |      FROM (SELECT ST_Point(1, 2) AS point, ST_PolygonFromEnvelope(0, 0, 10, 10) AS bounds))
+        |""".stripMargin)
+        .head()
+      assert(row.toSeq.forall(_ == null))
+    }
+
+    it("ignores null weights for uniform colors and the unused fifth pixelization argument") {
+      val row = sparkSession
+        .sql("""
+        |SELECT ST_Colorize(NULL, NULL, 'red'),
+        |       size(ST_Pixelize(ST_Point(1, 2), 10, 10, ST_PolygonFromEnvelope(0, 0, 10, 10), NULL))
+        |""".stripMargin)
+        .head()
+      assert(row.getInt(0) == java.awt.Color.RED.getRGB)
+      assert(row.getInt(1) == 1)
+    }
+
+    it("renders missing weights as transparent without erasing observed pixels") {
+      val row = sparkSession
+        .sql("""
+          |WITH pixels AS (
+          |  SELECT ST_Pixelize(ST_Point(x, 0.5), 2, 1, ST_PolygonFromEnvelope(0, 0, 2, 1))[0] AS pixel,
+          |         weight
+          |  FROM VALUES (0.5, NULL), (1.5, 2D), (1.5, NULL) AS observations(x, weight)
+          |)
+          |SELECT ST_Render(pixel, ST_Colorize(weight, 2D)), ST_Colorize(2D, 2D)
+          |FROM pixels
+          |""".stripMargin)
+        .head()
+      val image = row.getAs[ImageSerializableWrapper](0).getImage
+      assert(image.getWidth == 2 && image.getHeight == 1)
+      assert(image.getRGB(0, 0) == 0)
+      assert(image.getRGB(1, 0) == row.getInt(1))
+    }
+
+    it("retains the tile dimensions when all weights are null") {
+      val image = sparkSession
+        .sql("""
+          |WITH pixels AS (
+          |  SELECT ST_Pixelize(ST_Point(x, 0.5), 4, 2, ST_PolygonFromEnvelope(0, 0, 4, 2))[0] AS pixel,
+          |         CAST(NULL AS DOUBLE) AS weight
+          |  FROM VALUES (0.5), (1.5) AS observations(x)
+          |)
+          |SELECT ST_Render(pixel, ST_Colorize(weight, (SELECT max(weight) FROM pixels)), 1)
+          |FROM pixels
+          |""".stripMargin)
+        .head()
+        .getAs[ImageSerializableWrapper](0)
+        .getImage
+      assert(image.getWidth == 2 && image.getHeight == 1)
+      assert(image.getRGB(0, 0) == 0 && image.getRGB(1, 0) == 0)
+    }
+
     it("Generate a single image") {
       sparkSession
         .sql("""

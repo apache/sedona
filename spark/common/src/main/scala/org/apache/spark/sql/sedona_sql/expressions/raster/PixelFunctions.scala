@@ -18,19 +18,18 @@
  */
 package org.apache.spark.sql.sedona_sql.expressions.raster
 
-import org.apache.sedona.common.raster.{PixelFunctions}
+import org.apache.sedona.common.raster.{PixelFunctions, PixelRecord}
 import org.apache.sedona.sql.utils.GeometrySerializer
 import org.apache.spark.sql.catalyst.InternalRow
-import org.apache.spark.sql.catalyst.expressions.{ExpectsInputTypes, Expression}
-import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
+import org.apache.spark.sql.catalyst.expressions.Expression
 import org.apache.spark.sql.catalyst.util.GenericArrayData
 import org.apache.spark.sql.sedona_sql.UDT.{GeometryUDT, RasterUDT}
 import org.apache.spark.sql.sedona_sql.expressions.InferrableFunctionConverter._
 import org.apache.spark.sql.sedona_sql.expressions.InferrableRasterTypes._
 import org.apache.spark.sql.sedona_sql.expressions.InferredExpression
-import org.apache.spark.sql.sedona_sql.expressions.raster.implicits.RasterInputExpressionEnhancer
 import org.apache.spark.sql.types.{AbstractDataType, ArrayType, DataType, DoubleType, IntegerType, StructType}
 
+import org.geotools.coverage.grid.GridCoverage2D
 import scala.collection.convert.ImplicitConversions.`collection AsScalaIterable`
 
 private[apache] case class RS_Value(inputExpressions: Seq[Expression])
@@ -43,19 +42,12 @@ private[apache] case class RS_Value(inputExpressions: Seq[Expression])
   }
 }
 
-private[apache] case class RS_PixelAsPoint(inputExpressions: Seq[Expression])
-    extends InferredExpression(PixelFunctions.getPixelAsPoint _) {
-  protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
-    copy(inputExpressions = newChildren)
-  }
-}
+private[raster] trait PixelRecordsExpression extends StrictRasterExpression {
+  def inputExpressions: Seq[Expression]
 
-private[apache] case class RS_PixelAsPoints(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with ExpectsInputTypes {
+  override def children: Seq[Expression] = inputExpressions
 
-  override def nullable: Boolean = true
+  override def inputTypes: Seq[AbstractDataType] = Seq(RasterUDT(), IntegerType)
 
   override def dataType: DataType = ArrayType(
     new StructType()
@@ -64,31 +56,36 @@ private[apache] case class RS_PixelAsPoints(inputExpressions: Seq[Expression])
       .add("x", IntegerType)
       .add("y", IntegerType))
 
-  override def eval(input: InternalRow): Any = {
-    val rasterGeom = inputExpressions(0).toRaster(input)
-    val band = inputExpressions(1).eval(input).asInstanceOf[Int]
+  protected def pixels(raster: GridCoverage2D, band: Int): java.util.List[PixelRecord]
 
-    if (rasterGeom == null) {
-      null
-    } else {
-      val pixelRecords = PixelFunctions.getPixelAsPoints(rasterGeom, band)
-      val rows = pixelRecords.map { pixelRecord =>
-        val serializedGeom = GeometrySerializer.serialize(pixelRecord.geom)
-        val rowArray =
-          Array[Any](serializedGeom, pixelRecord.value, pixelRecord.colX, pixelRecord.rowY)
-        InternalRow.fromSeq(rowArray)
-      }
-      new GenericArrayData(rows.toArray)
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val records = pixels(values(0).asInstanceOf[GridCoverage2D], values(1).asInstanceOf[Int])
+    val rows = records.map { record =>
+      InternalRow(
+        GeometrySerializer.serialize(record.geom),
+        record.value,
+        record.colX,
+        record.rowY)
     }
+    new GenericArrayData(rows.toArray)
   }
+}
 
-  override def children: Seq[Expression] = inputExpressions
+private[apache] case class RS_PixelAsPoint(inputExpressions: Seq[Expression])
+    extends InferredExpression(PixelFunctions.getPixelAsPoint _) {
+  protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
+    copy(inputExpressions = newChildren)
+  }
+}
+
+private[apache] case class RS_PixelAsPoints(inputExpressions: Seq[Expression])
+    extends PixelRecordsExpression {
+  override protected def pixels(raster: GridCoverage2D, band: Int): java.util.List[PixelRecord] =
+    PixelFunctions.getPixelAsPoints(raster, band)
 
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): RS_PixelAsPoints = {
     copy(inputExpressions = newChildren)
   }
-
-  override def inputTypes: Seq[AbstractDataType] = Seq(RasterUDT(), IntegerType)
 }
 
 private[apache] case class RS_PixelAsPolygon(inputExpressions: Seq[Expression])
@@ -99,45 +96,14 @@ private[apache] case class RS_PixelAsPolygon(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class RS_PixelAsPolygons(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with ExpectsInputTypes {
-
-  override def nullable: Boolean = true
-
-  override def dataType: DataType = ArrayType(
-    new StructType()
-      .add("geom", GeometryUDT())
-      .add("value", DoubleType)
-      .add("x", IntegerType)
-      .add("y", IntegerType))
-
-  override def eval(input: InternalRow): Any = {
-    val rasterGeom = inputExpressions(0).toRaster(input)
-    val band = inputExpressions(1).eval(input).asInstanceOf[Int]
-
-    if (rasterGeom == null) {
-      null
-    } else {
-      val pixelRecords = PixelFunctions.getPixelAsPolygons(rasterGeom, band)
-      val rows = pixelRecords.map { pixelRecord =>
-        val serializedGeom = GeometrySerializer.serialize(pixelRecord.geom)
-        val rowArray =
-          Array[Any](serializedGeom, pixelRecord.value, pixelRecord.colX, pixelRecord.rowY)
-        InternalRow.fromSeq(rowArray)
-      }
-      new GenericArrayData(rows.toArray)
-    }
-  }
-
-  override def children: Seq[Expression] = inputExpressions
+    extends PixelRecordsExpression {
+  override protected def pixels(raster: GridCoverage2D, band: Int): java.util.List[PixelRecord] =
+    PixelFunctions.getPixelAsPolygons(raster, band)
 
   protected def withNewChildrenInternal(
       newChildren: IndexedSeq[Expression]): RS_PixelAsPolygons = {
     copy(inputExpressions = newChildren)
   }
-
-  override def inputTypes: Seq[AbstractDataType] = Seq(RasterUDT(), IntegerType)
 }
 
 private[apache] case class RS_PixelAsCentroid(inputExpressions: Seq[Expression])
@@ -148,45 +114,14 @@ private[apache] case class RS_PixelAsCentroid(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class RS_PixelAsCentroids(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback
-    with ExpectsInputTypes {
-
-  override def nullable: Boolean = true
-
-  override def dataType: DataType = ArrayType(
-    new StructType()
-      .add("geom", GeometryUDT())
-      .add("value", DoubleType)
-      .add("x", IntegerType)
-      .add("y", IntegerType))
-
-  override def eval(input: InternalRow): Any = {
-    val rasterGeom = inputExpressions(0).toRaster(input)
-    val band = inputExpressions(1).eval(input).asInstanceOf[Int]
-
-    if (rasterGeom == null) {
-      null
-    } else {
-      val pixelRecords = PixelFunctions.getPixelAsCentroids(rasterGeom, band)
-      val rows = pixelRecords.map { pixelRecord =>
-        val serializedGeom = GeometrySerializer.serialize(pixelRecord.geom)
-        val rowArray =
-          Array[Any](serializedGeom, pixelRecord.value, pixelRecord.colX, pixelRecord.rowY)
-        InternalRow.fromSeq(rowArray)
-      }
-      new GenericArrayData(rows.toArray)
-    }
-  }
-
-  override def children: Seq[Expression] = inputExpressions
+    extends PixelRecordsExpression {
+  override protected def pixels(raster: GridCoverage2D, band: Int): java.util.List[PixelRecord] =
+    PixelFunctions.getPixelAsCentroids(raster, band)
 
   protected def withNewChildrenInternal(
       newChildren: IndexedSeq[Expression]): RS_PixelAsCentroids = {
     copy(inputExpressions = newChildren)
   }
-
-  override def inputTypes: Seq[AbstractDataType] = Seq(RasterUDT(), IntegerType)
 }
 
 private[apache] case class RS_Values(inputExpressions: Seq[Expression])

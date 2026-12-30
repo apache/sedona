@@ -101,4 +101,25 @@ public class EmptyGeometryDistanceTest {
     assertNull(UDFsV2.ST_LongestLine(emptyJson, pointJson));
     assertEquals(5.0, UDFsV2.ST_MaxDistance(pointJson, GeometrySerde.serGeoJson(other)), 1e-12);
   }
+
+  @Test
+  public void azimuthWithAnEmptyGeometryIsNull() throws ParseException {
+    Geometry point = Constructors.geomFromWKT("POINT (0 0)", 0);
+    Geometry other = Constructors.geomFromWKT("POINT (1 1)", 0);
+    Geometry empty = Constructors.geomFromWKT("POINT EMPTY", 0);
+
+    byte[] pointWkb = GeometrySerde.serialize(point);
+    byte[] emptyWkb = GeometrySerde.serialize(empty);
+    assertNull(UDFs.ST_Azimuth(pointWkb, emptyWkb));
+    assertNull(UDFs.ST_Azimuth(emptyWkb, pointWkb));
+    assertNull(UDFs.ST_Azimuth(emptyWkb, emptyWkb));
+    assertEquals(Math.PI / 4, UDFs.ST_Azimuth(pointWkb, GeometrySerde.serialize(other)), 1e-12);
+
+    String pointJson = GeometrySerde.serGeoJson(point);
+    String emptyJson = GeometrySerde.serGeoJson(empty);
+    assertNull(UDFsV2.ST_Azimuth(pointJson, emptyJson));
+    assertNull(UDFsV2.ST_Azimuth(emptyJson, pointJson));
+    assertNull(UDFsV2.ST_Azimuth(emptyJson, emptyJson));
+    assertEquals(Math.PI / 4, UDFsV2.ST_Azimuth(pointJson, GeometrySerde.serGeoJson(other)), 1e-12);
+  }
 }

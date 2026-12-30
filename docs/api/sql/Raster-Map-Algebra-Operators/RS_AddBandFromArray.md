@@ -33,7 +33,7 @@ Return type: `Raster`
 
 Since: `v1.5.0`
 
-The bandIndex is 1-based and must be between 1 and RS_NumBands(raster) + 1. It throws an exception if the bandIndex is out of range or the raster is null. If not specified, the noDataValue of the band is assumed to be null.
+The bandIndex is 1-based and must be between 1 and RS_NumBands(raster) + 1. An out-of-range bandIndex raises an exception. The function returns NULL if the raster, band array, or an explicitly supplied bandIndex is NULL. Omitting noDataValue gives the band a null noDataValue.
 
 When the bandIndex is RS_NumBands(raster) + 1, it appends the band to the end of the raster. Otherwise, it replaces the existing band at the bandIndex.
 

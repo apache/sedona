@@ -57,7 +57,7 @@ ST_Colorize (weight: Double, maxWeight: Double, mandatory color: String (Optiona
 
 #### 生成不同颜色 —— 热力图
 
-该函数会根据所有像素中的最大权重对当前权重做归一化，从而让不同像素得到不同的颜色。
+使用两个参数时，该函数会根据最大权重对每个像素的权重做归一化。如果任一权重为 `NULL`，则返回 `NULL`。
 
 SQL 示例
 
@@ -147,6 +147,8 @@ FROM pixels
 ### ST_Render
 
 简介：给定一组像素及其颜色，返回一个 Java PNG BufferedImage。第 3 个参数为可选的缩放级别。当你需要渲染瓦片而不是单张图像时，应当使用该缩放级别参数。
+
+颜色为 `NULL` 的像素仍参与确定图像尺寸，但不会绘制。如果所有颜色都为 `NULL`，则返回完全透明的图像或瓦片。
 
 格式：`ST_Render (A: Pixel, B: Color, C: Integer - optional zoom level)`
 

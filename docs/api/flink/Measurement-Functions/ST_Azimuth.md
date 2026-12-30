@@ -19,7 +19,7 @@
 
 # ST_Azimuth
 
-Introduction: Returns Azimuth for two given points in radians. Returns null if the two points are identical.
+Introduction: Returns Azimuth for two given points in radians. Returns null if the two points are identical or if either input is empty.
 
 ![ST_Azimuth](../../../image/ST_Azimuth/ST_Azimuth.svg "ST_Azimuth")
 
