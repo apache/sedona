@@ -24,8 +24,12 @@ import static org.junit.Assert.*;
 
 import com.google.common.geometry.S2CellId;
 import com.google.common.math.DoubleMath;
+import com.sun.net.httpserver.HttpServer;
 import com.uber.h3core.exceptions.H3Exception;
+import java.net.InetSocketAddress;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BinaryOperator;
 import java.util.stream.Collectors;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Circle;
@@ -33,6 +37,9 @@ import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.sphere.Spheroid;
 import org.apache.sedona.common.utils.*;
+import org.datasyslab.proj4sedona.Proj4;
+import org.datasyslab.proj4sedona.defs.Defs;
+import org.datasyslab.proj4sedona.transform.Converter;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.referencing.CRS;
@@ -435,6 +442,37 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void splitLineStringAtExistingDecimalVertex() {
+    LineString line = GEOMETRY_FACTORY.createLineString(coordArray(0, 1, 0.7, 0.1, 3, 0));
+    Point vertex = line.getPointN(1);
+
+    assertEquals(
+        "MULTILINESTRING ((0 1, 0.7 0.1), (0.7 0.1, 3 0))", Functions.split(line, vertex).toText());
+  }
+
+  @Test
+  public void splitAtStartPreservesMeasure() throws ParseException {
+    Geometry line = wktReader.read("LINESTRING M (0.7 0.1 40, 3 0 70)");
+    Geometry result = Functions.split(line, wktReader.read("POINT (0.7 0.1)"));
+
+    assertEquals(1, result.getNumGeometries());
+    assertEquals(40, result.getCoordinate().getM(), 0);
+  }
+
+  @Test
+  public void splitAtVertexPreservesLineZAndM() throws ParseException {
+    Geometry line = wktReader.read("LINESTRING ZM (0 1 1 10, 0.7 0.1 4 40, 3 0 7 70)");
+    Geometry result = Functions.split(line, wktReader.read("POINT ZM (0.7 0.1 99 999)"));
+
+    assertEquals(2, result.getNumGeometries());
+    Coordinate[] coords = result.getCoordinates();
+    for (int i = 1; i <= 2; i++) {
+      assertEquals(4, coords[i].getZ(), 0);
+      assertEquals(40, coords[i].getM(), 0);
+    }
+  }
+
+  @Test
   public void splitHorizontalLineStringByPointOutsideOfLine() {
     Point pastEnd = GEOMETRY_FACTORY.createPoint(new Coordinate(20.0, 0.0));
     Point beforeStart = GEOMETRY_FACTORY.createPoint(new Coordinate(-5.0, 0.0));
@@ -483,6 +521,55 @@ public class FunctionsTest extends TestBase {
     String expectedResult = "MULTILINESTRING ((0 0, 1 1), (1 1, 2 2))";
 
     assertEquals(actualResult, expectedResult);
+  }
+
+  @Test
+  public void splitLineStringByPolygonalGeometryCollection() throws ParseException {
+    Geometry input = wktReader.read("LINESTRING (0 0, 4 0)");
+    Geometry polygon = wktReader.read("POLYGON ((1 -1, 1 1, 3 1, 3 -1, 1 -1))");
+    Geometry expected = wktReader.read("MULTILINESTRING ((0 0, 1 0), (1 0, 3 0), (3 0, 4 0))");
+    Geometry blade = GEOMETRY_FACTORY.createGeometryCollection(new Geometry[] {polygon});
+
+    assertEquals(expected.norm(), Functions.split(input, blade).norm());
+    assertEquals(Functions.split(input, polygon).norm(), Functions.split(input, blade).norm());
+  }
+
+  @Test
+  public void splitPolygonByPolygonalGeometryCollection() throws ParseException {
+    Geometry input = wktReader.read("POLYGON ((0 0, 4 0, 4 4, 0 4, 0 0))");
+    Geometry blade =
+        wktReader.read(
+            "MULTIPOLYGON (((1 -1, 2 -1, 2 5, 1 5, 1 -1)), ((3 -1, 5 -1, 5 5, 3 5, 3 -1)))");
+    Geometry collection =
+        GEOMETRY_FACTORY.createGeometryCollection(
+            new Geometry[] {blade.getGeometryN(0), blade.getGeometryN(1)});
+    Geometry expected =
+        wktReader.read(
+            "MULTIPOLYGON (((0 0, 1 0, 1 4, 0 4, 0 0)), ((1 0, 2 0, 2 4, 1 4, 1 0)), ((2 0, 3 0, 3 4, 2 4, 2 0)), ((3 0, 4 0, 4 4, 3 4, 3 0)))");
+
+    assertEquals(expected.norm(), Functions.split(input, collection).norm());
+    assertEquals(Functions.split(input, blade).norm(), Functions.split(input, collection).norm());
+  }
+
+  @Test
+  public void splitByPolygonalCollectionWithHolesAndEmptyMembers() throws ParseException {
+    Geometry polygon =
+        wktReader.read("POLYGON ((1 -2, 5 -2, 5 2, 1 2, 1 -2), (2 -1, 2 1, 4 1, 4 -1, 2 -1))");
+    Geometry multiPolygon = GEOMETRY_FACTORY.createMultiPolygon(new Polygon[] {(Polygon) polygon});
+    Geometry collection =
+        GEOMETRY_FACTORY.createGeometryCollection(
+            new Geometry[] {
+              GEOMETRY_FACTORY.createPolygon(),
+              GEOMETRY_FACTORY.createGeometryCollection(new Geometry[] {multiPolygon})
+            });
+    Geometry input = wktReader.read("LINESTRING (0 0, 6 0)");
+    Geometry expected =
+        wktReader.read(
+            "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0), (2 0, 4 0), (4 0, 5 0), (5 0, 6 0))");
+
+    assertEquals(expected.norm(), Functions.split(input, collection).norm());
+    assertEquals(
+        Functions.split(input, multiPolygon).norm(), Functions.split(input, collection).norm());
   }
 
   @Test
@@ -656,6 +743,31 @@ public class FunctionsTest extends TestBase {
         "MULTILINESTRING ((0 0, 0.5 0.5), (0.5 0.5, 1 1), (1 1, 1.5 1.5, 2 2), (3 3, 3.5 3.5), (3.5 3.5, 4 4), (4 4, 4.5 4.5, 5 5))";
 
     assertEquals(actualResult, expectedResult);
+  }
+
+  @Test
+  public void splitLinealGeometryCollectionContainingMultiLineStringByPoint()
+      throws ParseException {
+    Geometry input = wktReader.read("GEOMETRYCOLLECTION (MULTILINESTRING ((0 0, 2 0)))");
+    Geometry blade = wktReader.read("POINT (1 0)");
+
+    assertEquals(
+        "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0))", Functions.split(input, blade).toText());
+  }
+
+  @Test
+  public void splitNestedLinealGeometryCollectionByMultiPoint() throws ParseException {
+    Geometry input =
+        wktReader.read(
+            "GEOMETRYCOLLECTION (LINESTRING (0 0, 2 0), "
+                + "GEOMETRYCOLLECTION (MULTILINESTRING ((2 0, 4 0), (4 0, 6 0)), "
+                + "LINESTRING EMPTY))");
+    Geometry blade = wktReader.read("MULTIPOINT ((1 0), (3 0), (5 0))");
+
+    assertEquals(
+        "MULTILINESTRING ((0 0, 1 0), (1 0, 2 0), (2 0, 3 0), "
+            + "(3 0, 4 0), (4 0, 5 0), (5 0, 6 0))",
+        Functions.split(input, blade).toText());
   }
 
   @Test
@@ -1577,6 +1689,56 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void overlaysRejectMixedSrids() throws ParseException {
+    Map<String, BinaryOperator<Geometry>> overlays = new LinkedHashMap<>();
+    overlays.put("ST_Union", Functions::union);
+    overlays.put("ST_Union of an array", (a, b) -> Functions.union(new Geometry[] {a, b}));
+    overlays.put("ST_Difference", Functions::difference);
+    overlays.put("ST_SymDifference", Functions::symDifference);
+    overlays.put("ST_Split", Functions::split);
+    overlays.put("ST_Snap", (a, b) -> Functions.snap(a, b, 1));
+
+    Geometry polygon = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 3857);
+    // a line across the polygon and a line away from it
+    String[] lines = {"LINESTRING (5 -5, 5 15)", "LINESTRING (20 20, 30 30)"};
+    for (Map.Entry<String, BinaryOperator<Geometry>> overlay : overlays.entrySet()) {
+      for (String wkt : lines) {
+        String clue = overlay.getKey() + " with " + wkt;
+        for (int srid : new int[] {4326, 0}) {
+          Geometry line = Constructors.geomFromWKT(wkt, srid);
+          IllegalArgumentException e =
+              assertThrows(
+                  clue,
+                  IllegalArgumentException.class,
+                  () -> overlay.getValue().apply(polygon, line));
+          assertEquals(
+              clue, "Operation on mixed SRID geometries (3857 != " + srid + ")", e.getMessage());
+          e =
+              assertThrows(
+                  clue,
+                  IllegalArgumentException.class,
+                  () -> overlay.getValue().apply(line, polygon));
+          assertEquals(
+              clue, "Operation on mixed SRID geometries (" + srid + " != 3857)", e.getMessage());
+        }
+        Geometry sameSrid = Constructors.geomFromWKT(wkt, 3857);
+        assertEquals(clue, 3857, overlay.getValue().apply(polygon, sameSrid).getSRID());
+        Geometry noSrid = Constructors.geomFromWKT(wkt, 0);
+        Geometry polygonNoSrid = Functions.setSRID(polygon, 0);
+        assertEquals(clue, 0, overlay.getValue().apply(polygonNoSrid, noSrid).getSRID());
+      }
+    }
+
+    // the array form compares every element with the first
+    Geometry third = Constructors.geomFromWKT("POINT (1 1)", 4326);
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () -> Functions.union(new Geometry[] {polygon, polygon, third}));
+    assertEquals("Operation on mixed SRID geometries (3857 != 4326)", e.getMessage());
+  }
+
+  @Test
   public void testUnion() throws ParseException {
     long[] cellIds =
         new long[] {
@@ -1752,6 +1914,40 @@ public class FunctionsTest extends TestBase {
                 Functions.h3CellIDs(
                     GEOMETRY_FACTORY.createGeometryCollection(targets), resolution, true)));
     assert exacts.equals(expects);
+  }
+
+  @Test
+  public void h3CellIDsLeavesOutEmptyGeometries() throws ParseException {
+    String[] empty = {
+      "POINT EMPTY", "POLYGON EMPTY", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON EMPTY)"
+    };
+    // {a geometry with an empty member, the same geometry without it}
+    String[][] withEmptyMember = {
+      {"MULTIPOINT (EMPTY, (1 2))", "POINT (1 2)"},
+      {
+        "GEOMETRYCOLLECTION (POINT EMPTY, LINESTRING (1 2, 1.01 2.01))",
+        "LINESTRING (1 2, 1.01 2.01)"
+      },
+      {
+        "MULTIPOLYGON (EMPTY, ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0)))",
+        "POLYGON ((0 0, 0.02 0, 0.02 0.02, 0 0.02, 0 0))"
+      }
+    };
+    for (boolean fullCover : new boolean[] {true, false}) {
+      for (String wkt : empty) {
+        assertEquals(wkt, 0, Functions.h3CellIDs(geomFromWKT(wkt, 4326), 8, fullCover).length);
+      }
+      for (String[] pair : withEmptyMember) {
+        Set<Long> expected =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[1], 4326), 8, fullCover)));
+        Set<Long> actual =
+            new HashSet<>(
+                Arrays.asList(Functions.h3CellIDs(geomFromWKT(pair[0], 4326), 8, fullCover)));
+        assertFalse(pair[1], expected.isEmpty());
+        assertEquals(pair[0], expected, actual);
+      }
+    }
   }
 
   /** Test H3CellDistance */
@@ -2508,6 +2704,37 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void triangulatePolygonSkipsEmptyPolygons() throws ParseException {
+    // JTS's triangulator fails on an empty polygon with a NegativeArraySizeException
+    String[] onlyEmpty = {
+      "POLYGON EMPTY",
+      "MULTIPOLYGON (EMPTY, EMPTY)",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POINT (1 1))"
+    };
+    for (String wkt : onlyEmpty) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, "GEOMETRYCOLLECTION EMPTY", Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+
+    // empty polygons and other types are left out, the rest gives the triangles it gives on its own
+    Geometry square = Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 4326);
+    Geometry expected = Functions.triangulatePolygon(square);
+    assertEquals(2, expected.getNumGeometries());
+    String triangles = Functions.asWKT(expected);
+    String[] withOtherMembers = {
+      "MULTIPOLYGON (EMPTY, ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POLYGON EMPTY, POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)))",
+      "GEOMETRYCOLLECTION (POINT (1 1), POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0)), POINT (2 2))"
+    };
+    for (String wkt : withOtherMembers) {
+      Geometry actual = Functions.triangulatePolygon(Constructors.geomFromWKT(wkt, 4326));
+      assertEquals(wkt, triangles, Functions.asWKT(actual));
+      assertEquals(wkt, 4326, actual.getSRID());
+    }
+  }
+
+  @Test
   public void geometricMedianTolerance() throws Exception {
     MultiPoint multiPoint =
         GEOMETRY_FACTORY.createMultiPointFromCoords(coordArray(0, 0, 10, 1, 5, 1, 20, 20));
@@ -2682,10 +2909,20 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void haversineDistanceBetweenAntipodes() {
+    Point a = GEOMETRY_FACTORY.createPoint(new Coordinate(-90, 8));
+    Point b = GEOMETRY_FACTORY.createPoint(new Coordinate(90, -8));
+
+    assertEquals(Math.PI * Haversine.AVG_EARTH_RADIUS, Haversine.distance(a, b), 0.5);
+    assertEquals(Math.PI, Haversine.distance(a, b, 1.0), 1e-7);
+  }
+
+  @Test
   public void haversineDistance() {
     // Basic check
     Point p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(90, 0));
     Point p2 = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 0));
+    assertEquals(0.0, Haversine.distance(p1, p1), 0.0);
     assertEquals(1.00075559643809E7, Haversine.distance(p1, p2), 0.1);
 
     p1 = GEOMETRY_FACTORY.createPoint(new Coordinate(-0.56, 51.3168));
@@ -4762,6 +4999,73 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void testSpheroidalBufferUsesLocalUtmWithUnavailableCrsProvider() throws Exception {
+    // A previous transform must not let a configured provider override the internal UTM zones.
+    Proj4.clearCache();
+    Defs.remove("EPSG:32631");
+    Defs.remove("EPSG:32756");
+    AtomicInteger requests = new AtomicInteger();
+    HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    server.createContext(
+        "/",
+        exchange -> {
+          requests.incrementAndGet();
+          exchange.sendResponseHeaders(503, -1);
+          exchange.close();
+        });
+    server.start();
+    try {
+      FunctionsProj4.registerUrlCrsProvider(
+          "http://127.0.0.1:" + server.getAddress().getPort(), "/epsg/{code}.json", "projjson");
+      Geometry paris = geomFromWKT("POINT (2.3522 48.8566)", 4326);
+      Geometry sydney = geomFromWKT("POINT (151.2093 -33.8688)", 4326);
+      assertEquals(3857, FunctionsProj4.transform(paris, "EPSG:3857").getSRID());
+      for (Geometry point : Arrays.asList(paris, sydney)) {
+        Geometry buffer = Functions.buffer(point, 1000, true);
+        assertEquals(4326, buffer.getSRID());
+        assertTrue(buffer.contains(point));
+      }
+      assertEquals(0, requests.get());
+    } finally {
+      FunctionsProj4.resetUrlCrsProviderForTest();
+      server.stop(0);
+    }
+  }
+
+  @Test
+  public void testUtmBufferMatchesExtendedProjection() throws ParseException {
+    // Check both local and large buffers near the edge of zone 31.
+    String utm = "+proj=utm +zone=31 +datum=WGS84 +units=m";
+    Geometry point = geomFromWKT("POINT (5.99 69)", 4326);
+    // Compare each vertex with the non-mutating converter at both radii.
+    Converter reference = Proj4.cachedConverter("EPSG:4326", utm);
+    double[] xy =
+        reference.forward(new double[] {point.getCoordinate().x, point.getCoordinate().y});
+    Point projected = GEOMETRY_FACTORY.createPoint(new Coordinate(xy[0], xy[1]));
+    for (double radius : new double[] {10000, 1000000}) {
+      Coordinate[] expected = projected.buffer(radius).getCoordinates();
+      Geometry actual = Functions.buffer(point, radius, true);
+      Coordinate[] vertices = actual.getCoordinates();
+      assertEquals(expected.length, vertices.length);
+      for (int i = 0; i < vertices.length; i++) {
+        double[] lonLat = reference.inverse(new double[] {expected[i].x, expected[i].y});
+        assertEquals(lonLat[0], vertices[i].x, 0);
+        assertEquals(lonLat[1], vertices[i].y, 0);
+      }
+      assertEquals(4326, actual.getFactory().getSRID());
+    }
+  }
+
+  @Test
+  public void testBufferSpheroidalPolar() throws ParseException {
+    // PROJ reference latitudes 1 km poleward along the central meridians of EPSG:3574 and 3409.
+    Geometry north = Functions.buffer(geomFromWKT("POINT (-40 80)", 4326), 1000, true);
+    Geometry south = Functions.buffer(geomFromWKT("POINT (0 -80)", 4326), 1000, true);
+    assertEquals(80.0089899373, north.getEnvelopeInternal().getMaxY(), 1e-8);
+    assertEquals(-80.0090272145, south.getEnvelopeInternal().getMinY(), 1e-8);
+  }
+
+  @Test
   public void testBufferSpheroidal() throws ParseException {
     Geometry polygon1 =
         GEOMETRY_FACTORY.createPolygon(
@@ -5001,6 +5305,60 @@ public class FunctionsTest extends TestBase {
         "Expected South Pole Lambert Azimuthal Equal Area projection near the south pole",
         Spheroid.EPSG_SOUTH_LAMBERT,
         actualEPSG);
+  }
+
+  @Test
+  public void testBestSRIDPartsOnBothSidesOfDateLine() throws ParseException {
+    // a polygon cut at the date line, the way GeoJSON (RFC 7946) writes one that crosses it
+    Geometry polygon =
+        geomFromWKT(
+            "MULTIPOLYGON (((177 -19, 180 -19, 180 -16, 177 -16, 177 -19)), ((-180 -19, -178 -19, -178 -16, -180 -16, -180 -19)))",
+            4326);
+    assertEquals(32760, Functions.bestSRID(polygon));
+    assertEquals(
+        32660, Functions.bestSRID(geomFromWKT("MULTIPOINT ((179.5 17), (-179.5 17))", 4326)));
+    // most of it lies east of the date line, in zone 1
+    assertEquals(
+        32601,
+        Functions.bestSRID(
+            geomFromWKT("MULTILINESTRING ((179.5 10, 180 10), (-180 10, -176 10))", 4326)));
+    // too wide for a UTM zone
+    Geometry widePolygon =
+        geomFromWKT(
+            "MULTIPOLYGON (((170 0, 180 0, 180 10, 170 10, 170 0)), ((-180 0, -170 0, -170 10, -180 10, -180 0)))",
+            4326);
+    assertEquals(Spheroid.EPSG_WORLD_MERCATOR, Functions.bestSRID(widePolygon));
+  }
+
+  @Test
+  public void testBestSRIDRoundTheGlobe() throws ParseException {
+    assertEquals(
+        Spheroid.EPSG_WORLD_MERCATOR,
+        Functions.bestSRID(geomFromWKT("LINESTRING (-179 0, -90 0, 0 0, 90 0, 179 0)", 4326)));
+    assertEquals(
+        Spheroid.EPSG_WORLD_MERCATOR,
+        Functions.bestSRID(geomFromWKT("MULTIPOINT ((-178 40), (0 40), (178 40))", 4326)));
+  }
+
+  @Test
+  public void testBufferSpheroidalPartsOnBothSidesOfDateLine() throws ParseException {
+    Geometry drawnAcross =
+        geomFromWKT("POLYGON ((177 -19, -178 -19, -178 -16, 177 -16, 177 -19))", 4326);
+    Geometry cutAtDateLine =
+        geomFromWKT(
+            "MULTIPOLYGON (((177 -19, 180 -19, 180 -16, 177 -16, 177 -19)), ((-180 -19, -178 -19, -178 -16, -180 -16, -180 -19)))",
+            4326);
+
+    // compare with longitudes from 0 to 360, where both results are in one piece
+    Envelope expected =
+        Functions.shiftLongitude(Functions.buffer(drawnAcross, 1000, true)).getEnvelopeInternal();
+    Envelope actual =
+        Functions.shiftLongitude(Functions.buffer(cutAtDateLine, 1000, true)).getEnvelopeInternal();
+
+    assertEquals(expected.getMinX(), actual.getMinX(), 1e-5);
+    assertEquals(expected.getMaxX(), actual.getMaxX(), 1e-5);
+    assertEquals(expected.getMinY(), actual.getMinY(), 1e-5);
+    assertEquals(expected.getMaxY(), actual.getMaxY(), 1e-5);
   }
 
   @Test
@@ -5246,6 +5604,19 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void boundingDiagonalKeepsMeasures() throws ParseException {
+    Geometry xym = Constructors.geomFromWKT("LINESTRING M (0 0 30, 5 5 10, 10 0 20)", 4326);
+    Geometry diagonal = Functions.boundingDiagonal(xym);
+    assertEquals("LINESTRING M(0 0 10, 10 5 30)", new WKTWriter(4).write(diagonal));
+    assertEquals(4326, diagonal.getSRID());
+
+    Geometry xyzm = Constructors.geomFromWKT("LINESTRING ZM (0 0 7 30, 5 5 9 10, 10 0 8 20)", 0);
+    assertEquals(
+        "LINESTRING ZM(0 0 7 10, 10 5 9 30)",
+        new WKTWriter(4).write(Functions.boundingDiagonal(xyzm)));
+  }
+
+  @Test
   public void boundingDiagonalSingleVertex() {
     Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(10, 5));
     String expected = "LINESTRING (10 5, 10 5)";
@@ -5277,6 +5648,23 @@ public class FunctionsTest extends TestBase {
     Point b = GEOMETRY_FACTORY.createPoint(new Coordinate(0, 25));
     Double result = Functions.azimuth(a, b);
     assertNull(result);
+  }
+
+  @Test
+  public void azimuthEmptyGeometry() {
+    Point point = GEOMETRY_FACTORY.createPoint(new Coordinate(1, 1));
+    Geometry[] empties = {
+      GEOMETRY_FACTORY.createPoint(),
+      GEOMETRY_FACTORY.createMultiPoint(),
+      GEOMETRY_FACTORY.createLineString()
+    };
+    for (Geometry empty : empties) {
+      assertNull(Functions.azimuth(empty, point));
+      assertNull(Functions.azimuth(point, empty));
+      for (Geometry otherEmpty : empties) {
+        assertNull(Functions.azimuth(empty, otherEmpty));
+      }
+    }
   }
 
   @Test
@@ -6558,6 +6946,54 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void locateAlongNeedsMeasures() throws ParseException {
+    // without M the first line used to give MULTIPOINT M((NaN NaN 0), (NaN NaN 0))
+    String[] noMeasure = {
+      "LINESTRING (0 0, 1 1, 2 0)",
+      "LINESTRING Z (0 0 0, 1 1 1)",
+      "MULTILINESTRING ((0 0, 1 1), (1 1, 2 0))",
+      "POINT (1 2)",
+      "MULTIPOINT ((1 2), (3 4))"
+    };
+    for (String wkt : noMeasure) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      Exception e =
+          assertThrows(wkt, IllegalArgumentException.class, () -> Functions.locateAlong(geom, 0));
+      assertEquals("Input geometry does not have a measure dimension", e.getMessage());
+    }
+
+    // an empty input still gives an empty result
+    Geometry empty = Constructors.geomFromWKT("LINESTRING EMPTY", 0);
+    assertTrue(Functions.locateAlong(empty, 0).isEmpty());
+  }
+
+  @Test
+  public void locateAlongWithNaNMeasure() throws ParseException {
+    // the input has M and one value is NaN: the point at measure 5 is found in either order
+    String[] wkts = {"MULTIPOINT M ((0 0 NaN), (1 1 5))", "MULTIPOINT M ((1 1 5), (0 0 NaN))"};
+    for (String wkt : wkts) {
+      Geometry geom = Constructors.geomFromWKT(wkt, 0);
+      assertEquals(wkt, "MULTIPOINT M((1 1 5))", Functions.asWKT(Functions.locateAlong(geom, 5)));
+    }
+  }
+
+  @Test
+  public void locateAlongLeavesOutEmptyPoints() throws ParseException {
+    assertNull(Functions.locateAlong(Constructors.geomFromWKT("POINT EMPTY", 0), 5));
+
+    // {input, points at measure 5}
+    String[][] cases = {
+      {"MULTIPOINT M (EMPTY, (1 1 5))", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M ((1 1 5), EMPTY)", "MULTIPOINT M((1 1 5))"},
+      {"MULTIPOINT M (EMPTY, (1 1 6))", "MULTIPOINT EMPTY"}
+    };
+    for (String[] c : cases) {
+      Geometry geom = Constructors.geomFromWKT(c[0], 0);
+      assertEquals(c[0], c[1], Functions.asWKT(Functions.locateAlong(geom, 5)));
+    }
+  }
+
+  @Test
   public void maximumInscribedCircle() throws ParseException {
     Geometry geom =
         Constructors.geomFromEWKT(
@@ -6953,6 +7389,16 @@ public class FunctionsTest extends TestBase {
   }
 
   @Test
+  public void subdividePreservesAreaWithFixedPrecision() throws ParseException {
+    GeometryFactory factory = new GeometryFactory(new PrecisionModel(1), 4326);
+    Geometry polygon = new WKTReader(factory).read("POLYGON ((0 0, 2 -1, 5 0, 5 1, 0 2, 0 0))");
+    // The cut at x = 2 meets the upper edge at y = 1.6. Rounding it to 2 adds a unit of area.
+    Geometry[] parts = Functions.subDivide(polygon, 5);
+    assertEquals(2, parts.length);
+    assertEquals(10.0, parts[0].getArea() + parts[1].getArea(), FP_TOLERANCE);
+  }
+
+  @Test
   public void subdivideInvalidMaxVertices() {
     LineString lineString = GEOMETRY_FACTORY.createLineString(coordArray(0, 0, 99, 99));
     IllegalArgumentException e =
@@ -6996,6 +7442,45 @@ public class FunctionsTest extends TestBase {
     IllegalArgumentException e =
         assertThrows(IllegalArgumentException.class, () -> Functions.segmentize(lineString, 0));
     assertEquals("maxSegmentLength must be greater than 0", e.getMessage());
+  }
+
+  @Test
+  public void segmentizeInterpolatesMeasures() throws ParseException {
+    WKTWriter writer = new WKTWriter(4);
+    Geometry line = Constructors.geomFromWKT("LINESTRING M (0 0 10, 10 0 110, 10 4 150)", 4326);
+    Geometry actual = Functions.segmentize(line, 5);
+    assertEquals("LINESTRING M(0 0 10, 5 0 60, 10 0 110, 10 4 150)", writer.write(actual));
+    assertEquals(4326, actual.getSRID());
+    assertEquals("LINESTRING M(0 0 10, 10 0 110, 10 4 150)", writer.write(line));
+
+    Geometry lineZM = Constructors.geomFromWKT("LINESTRING ZM (0 0 1 10, 10 0 2 110)", 0);
+    assertEquals(
+        "LINESTRING ZM(0 0 1 10, 2.5 0 1.25 35, 5 0 1.5 60, 7.5 0 1.75 85, 10 0 2 110)",
+        writer.write(Functions.segmentize(lineZM, 2.5)));
+
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON M ((0 0 1, 4 0 3, 4 4 5, 0 4 7, 0 0 1))", 0);
+    assertEquals(
+        "POLYGON M((0 0 1, 2 0 2, 4 0 3, 4 2 4, 4 4 5, 2 4 6, 0 4 7, 0 2 4, 0 0 1))",
+        writer.write(Functions.segmentize(polygon, 2)));
+
+    Geometry collection =
+        Constructors.geomFromWKT(
+            "GEOMETRYCOLLECTION M (POINT M (1 1 5), MULTILINESTRING M ((0 0 0, 4 0 8), (9 0 3, 9 2 3)))",
+            0);
+    assertEquals(
+        "GEOMETRYCOLLECTION M(POINT M(1 1 5), MULTILINESTRING M((0 0 0, 2 0 4, 4 0 8), (9 0 3, 9 2 3)))",
+        writer.write(Functions.segmentize(collection, 2)));
+
+    // a repeated point is left out, as before, and the next segment starts at its measure
+    Geometry repeated = Constructors.geomFromWKT("LINESTRING M (0 0 1, 0 0 5, 4 0 9)", 0);
+    assertEquals(
+        "LINESTRING M(0 0 1, 2 0 7, 4 0 9)", writer.write(Functions.segmentize(repeated, 2)));
+    assertEquals("LINESTRING M(0 0 1, 0 0 5, 4 0 9)", writer.write(repeated));
+
+    Geometry stop = Constructors.geomFromWKT("LINESTRING M (0 0 0, 0 0 100, 4 0 104)", 0);
+    assertEquals(
+        "LINESTRING M(0 0 0, 2 0 102, 4 0 104)", writer.write(Functions.segmentize(stop, 2)));
   }
 
   /**
@@ -7862,6 +8347,56 @@ public class FunctionsTest extends TestBase {
         new String[] {"12303012300", "12303012302", "12303012301", "12303012303"}, tiles);
   }
 
+  @Test
+  public void testBingTileCellIDsOnTileBoundaries() {
+    for (int zoom : new int[] {1, 11}) {
+      for (double[] lonLat :
+          new double[][] {
+            {0.0, 0.0},
+            {-180.0, 10.0},
+            {-90.0, 10.0},
+            {10.0, 0.0},
+            {0.0, 10.0},
+            {0.0, 85.05112877980659}
+          }) {
+        Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(lonLat[0], lonLat[1]));
+        String[] tiles = Functions.bingTileCellIDs(point, zoom);
+        assertArrayEquals(new String[] {Functions.bingTileAt(lonLat[0], lonLat[1], zoom)}, tiles);
+      }
+
+      Geometry verticalMeridian =
+          GEOMETRY_FACTORY.createLineString(coordArray(0.0, 10.0, 0.0, 20.0));
+      String[] verticalTiles = Functions.bingTileCellIDs(verticalMeridian, zoom);
+      assertTrue(verticalTiles.length > 0);
+      for (String tile : verticalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(verticalMeridian));
+      }
+
+      Geometry westEdgeLine =
+          GEOMETRY_FACTORY.createLineString(coordArray(-180.0, 10.0, -180.0, 20.0));
+      String[] westEdgeTiles = Functions.bingTileCellIDs(westEdgeLine, zoom);
+      assertTrue(westEdgeTiles.length > 0);
+      for (String tile : westEdgeTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(westEdgeLine));
+      }
+
+      Geometry horizontalEquator =
+          GEOMETRY_FACTORY.createLineString(coordArray(10.0, 0.0, 20.0, 0.0));
+      String[] horizontalTiles = Functions.bingTileCellIDs(horizontalEquator, zoom);
+      assertTrue(horizontalTiles.length > 0);
+      for (String tile : horizontalTiles) {
+        assertFalse(Functions.bingTilePolygon(tile).disjoint(horizontalEquator));
+      }
+    }
+
+    Geometry boundarySliver =
+        GEOMETRY_FACTORY.createPolygon(
+            coordArray(-1e-15, 0.0, 0.0, 0.0, 0.0, 10.0, -1e-15, 10.0, -1e-15, 0.0));
+    String[] sliverTiles = Functions.bingTileCellIDs(boundarySliver, 1);
+    assertArrayEquals(new String[] {"0"}, sliverTiles);
+    assertTrue(Functions.bingTilePolygon(sliverTiles[0]).covers(boundarySliver));
+  }
+
   @Test(expected = IllegalArgumentException.class)
   public void testBingTileCellIDsZoomTooSmall() {
     // zoom=0 is invalid
@@ -7886,6 +8421,30 @@ public class FunctionsTest extends TestBase {
     for (Geometry g : polygons) {
       assertTrue(g instanceof Polygon);
       assertEquals(5, g.getCoordinates().length);
+    }
+  }
+
+  @Test
+  public void intersectionRejectsMixedSrids() throws ParseException {
+    Geometry polygon =
+        Functions.setSRID(
+            Constructors.geomFromWKT("POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))", 0), 3857);
+    // a point inside, a point on the boundary, a point outside and a line crossing the boundary
+    String[] others = {"POINT (5 5)", "POINT (10 5)", "POINT (20 20)", "LINESTRING (5 5, 20 5)"};
+    for (String wkt : others) {
+      for (int srid : new int[] {4326, 0}) {
+        Geometry other = Functions.setSRID(Constructors.geomFromWKT(wkt, 0), srid);
+        IllegalArgumentException e =
+            assertThrows(
+                wkt, IllegalArgumentException.class, () -> Functions.intersection(polygon, other));
+        assertEquals("Operation on mixed SRID geometries (3857 != " + srid + ")", e.getMessage());
+        e =
+            assertThrows(
+                wkt, IllegalArgumentException.class, () -> Functions.intersection(other, polygon));
+        assertEquals("Operation on mixed SRID geometries (" + srid + " != 3857)", e.getMessage());
+      }
+      Geometry sameSrid = Functions.setSRID(Constructors.geomFromWKT(wkt, 0), 3857);
+      assertEquals(wkt, 3857, Functions.intersection(polygon, sameSrid).getSRID());
     }
   }
 }

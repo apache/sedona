@@ -20,6 +20,7 @@ package org.apache.sedona.flink.expressions;
 
 import org.apache.flink.table.annotation.DataTypeHint;
 import org.apache.flink.table.functions.ScalarFunction;
+import org.apache.sedona.common.annotations.PassNull;
 import org.apache.sedona.flink.GeometryTypeSerializer;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
@@ -53,7 +54,7 @@ public class FunctionsGeoTools {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("String") String sourceCRS,
+        @PassNull @DataTypeHint("String") String sourceCRS,
         @DataTypeHint("String") String targetCRS)
         throws FactoryException, TransformException {
       Geometry geom = (Geometry) o;
@@ -70,7 +71,7 @@ public class FunctionsGeoTools {
                 rawSerializer = GeometryTypeSerializer.class,
                 bridgedTo = Geometry.class)
             Object o,
-        @DataTypeHint("String") String sourceCRS,
+        @PassNull @DataTypeHint("String") String sourceCRS,
         @DataTypeHint("String") String targetCRS,
         @DataTypeHint("Boolean") Boolean lenient)
         throws FactoryException, TransformException {

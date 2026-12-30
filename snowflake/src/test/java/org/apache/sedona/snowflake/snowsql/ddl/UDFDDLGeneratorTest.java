@@ -33,6 +33,21 @@ import org.junit.Test;
 public class UDFDDLGeneratorTest {
 
   @Test
+  public void generatedFunctionsPropagateNullInputs() {
+    // No registered handler currently opts into @CallOnNull. When one does, only that
+    // overload should use CALLED ON NULL INPUT.
+    assertNullPropagation(UDFDDLGenerator.buildAll(configs(), "@ApacheSedona", false, ""));
+    assertNullPropagation(UDTFDDLGenerator.buildAll(configs(), "@ApacheSedona", false, ""));
+  }
+
+  private static void assertNullPropagation(List<String> ddls) {
+    assertFalse(ddls.isEmpty());
+    for (String ddl : ddls) {
+      assertTrue(ddl, ddl.contains("RETURNS NULL ON NULL INPUT"));
+    }
+  }
+
+  @Test
   public void geometryOnlyFunctionsAreNotGeneratedForGeography() {
     String originalGeometryType = Constants.snowflakeTypeMap.put("Geometry", "GEOMETRY");
 

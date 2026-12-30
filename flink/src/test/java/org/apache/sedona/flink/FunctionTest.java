@@ -129,6 +129,20 @@ public class FunctionTest extends TestBase {
   }
 
   @Test
+  public void testAzimuthEmptyGeometries() {
+    Table tbl =
+        tableEnv.sqlQuery(
+            "SELECT ST_Azimuth(ST_GeomFromWKT('POINT EMPTY'), ST_GeomFromWKT('POINT (1 1)')),"
+                + " ST_Azimuth(ST_GeomFromWKT('POINT (1 1)'), ST_GeomFromWKT('MULTIPOINT EMPTY')),"
+                + " ST_Azimuth(ST_GeomFromWKT('LINESTRING EMPTY'), ST_GeomFromWKT('POINT (1 1)')),"
+                + " ST_Azimuth(ST_GeomFromWKT('POINT EMPTY'), ST_GeomFromWKT('POINT EMPTY'))");
+    Row row = first(tbl);
+    for (int i = 0; i < row.getArity(); i++) {
+      assertNull(row.getField(i));
+    }
+  }
+
+  @Test
   public void testBoundary() {
     Table polygonTable =
         tableEnv.sqlQuery("SELECT ST_GeomFromWKT('POLYGON ((1 1, 0 0, -1 1, 1 1))') AS geom");

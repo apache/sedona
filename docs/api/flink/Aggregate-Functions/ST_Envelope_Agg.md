@@ -33,7 +33,7 @@ Since: `v1.3.0`
     This function was previously named `ST_Envelope_Aggr`, which is deprecated since `v1.8.1`.
 
 !!!warning
-    The accumulator of `ST_Envelope_Agg` and `ST_Envelope_Aggr` now also holds the SRID, so a job that uses either name can't restore from a checkpoint or savepoint taken with Sedona 2.0.0 or earlier. Start it without state and replay its input. `ST_Extent` is not affected.
+    In Sedona 2.0, the accumulator of `ST_Envelope_Agg` and `ST_Envelope_Aggr` also holds the SRID. A job that uses either name can't restore from a checkpoint or savepoint saved with the old accumulator format in Sedona 1.x. Start it without state and replay its input. `ST_Extent` is not affected.
 
 Example:
 

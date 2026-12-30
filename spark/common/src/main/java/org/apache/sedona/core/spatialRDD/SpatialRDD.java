@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import org.apache.log4j.Logger;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.FunctionsProj4;
 import org.apache.sedona.common.jts2geojson.GeoJSONWriter;
 import org.apache.sedona.common.utils.GeomUtils;
 import org.apache.sedona.core.enums.GridType;
@@ -37,11 +38,13 @@ import org.apache.sedona.core.spatialPartitioning.quadtree.StandardQuadTree;
 import org.apache.sedona.core.spatialRddTool.IndexBuilder;
 import org.apache.sedona.core.spatialRddTool.StatCalculator;
 import org.apache.sedona.core.utils.RDDSampleUtils;
+import org.apache.sedona.core.utils.SedonaConf.CRSTransformMode;
 import org.apache.spark.api.java.JavaRDD;
 import org.apache.spark.api.java.function.FlatMapFunction;
 import org.apache.spark.api.java.function.Function;
 import org.apache.spark.api.java.function.Function2;
 import org.apache.spark.api.java.function.PairFlatMapFunction;
+import org.apache.spark.sql.SparkSession;
 import org.apache.spark.sql.types.StructType;
 import org.apache.spark.storage.StorageLevel;
 import org.apache.spark.util.random.SamplingUtils;
@@ -94,6 +97,9 @@ public class SpatialRDD<T extends Geometry> implements Serializable {
   /** The target epgsg code. */
   protected String targetEpgsgCode = "";
 
+  // Keep the same transform for query shapes, even when the session configuration changes.
+  protected Function<Geometry, Geometry> crsTransform;
+
   private SpatialPartitioner partitioner;
   /** The sample number. */
   private int sampleNumber = -1;
@@ -128,20 +134,32 @@ public class SpatialRDD<T extends Geometry> implements Serializable {
    *
    * @param sourceEpsgCRSCode the source epsg CRS code
    * @param targetEpsgCRSCode the target epsg CRS code
-   * @param lenient consider the difference of the geodetic datum between the two coordinate
-   *     systems, if {@code true}, never throw an exception "Bursa-Wolf Parameters Required", but
-   *     not recommended for careful analysis work
+   * @param lenient allow missing datum shift parameters in GeoTools mode. The default proj4sedona
+   *     backend ignores this parameter, as in ST_Transform.
    * @return true, if successful
    */
   public boolean CRSTransform(String sourceEpsgCRSCode, String targetEpsgCRSCode, boolean lenient) {
+    String key = "spark.sedona.crs.geotools";
+    String mode =
+        SparkSession.getActiveSession().isDefined() || SparkSession.getDefaultSession().isDefined()
+            ? SparkSession.active().conf().get(key, "raster")
+            : rawSpatialRDD.context().getConf().get(key, "raster");
+    Function<Geometry, Geometry> transform =
+        CRSTransformMode.fromString(mode).useGeoToolsForVector()
+            ? geom ->
+                FunctionsGeoTools.transform(geom, sourceEpsgCRSCode, targetEpsgCRSCode, lenient)
+            : geom -> FunctionsProj4.transform(geom, sourceEpsgCRSCode, targetEpsgCRSCode);
+    this.rawSpatialRDD = this.rawSpatialRDD.map(geom -> (T) transform.call(geom));
+    this.crsTransform = transform;
     this.CRStransformation = true;
     this.sourceEpsgCode = sourceEpsgCRSCode;
     this.targetEpgsgCode = targetEpsgCRSCode;
-    this.rawSpatialRDD =
-        this.rawSpatialRDD.map(
-            (geom) ->
-                (T) FunctionsGeoTools.transform(geom, sourceEpsgCRSCode, targetEpgsgCode, lenient));
     return true;
+  }
+
+  /** Apply this RDD's CRS transformation to a range or nearest-neighbor query, if configured. */
+  public Geometry transformQueryGeometry(Geometry geometry) throws Exception {
+    return crsTransform == null ? geometry : crsTransform.call(geometry);
   }
 
   /**

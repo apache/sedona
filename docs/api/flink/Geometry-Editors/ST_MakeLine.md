@@ -21,6 +21,8 @@
 
 Introduction: Creates a LineString containing the points of Point, MultiPoint, or LineString geometries. Other geometry types cause an error.
 
+Empty inputs contribute no coordinates. If no coordinates remain, the result is `LINESTRING EMPTY`. If only one coordinate remains, the function repeats it to form a two-vertex LineString.
+
 ![ST_MakeLine](../../../image/ST_MakeLine/ST_MakeLine.svg "ST_MakeLine")
 
 Format:

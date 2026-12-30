@@ -23,10 +23,12 @@ import java.util.Arrays;
 import java.util.List;
 import org.apache.commons.lang3.ArrayUtils;
 import org.apache.sedona.common.simplify.GeometrySimplifier;
-import org.geotools.geometry.jts.JTS;
 import org.locationtech.jts.geom.*;
 
 public class GeometrySubDivider {
+
+  // Use floating precision so a cut can meet an edge between points of the input grid.
+  private static final GeometryFactory CLIP_FACTORY = new GeometryFactory();
 
   private static final double FP_TOLERANCE = 1e-12;
 
@@ -145,7 +147,7 @@ public class GeometrySubDivider {
   private static Geometry getIntersectionGeometries(SubDivideExtent extent, Geometry geom) {
     Envelope subBox =
         new Envelope(extent.getxMin(), extent.getxMax(), extent.getyMin(), extent.getyMax());
-    Geometry intersected = geom.intersection(JTS.toGeometry(subBox));
+    Geometry intersected = geom.intersection(CLIP_FACTORY.toGeometry(subBox));
     Geometry res = GeometrySimplifier.simplify(intersected, true, 0.0);
     return res;
   }

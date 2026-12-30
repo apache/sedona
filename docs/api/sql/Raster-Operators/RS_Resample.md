@@ -23,7 +23,7 @@ Introduction:
 Resamples a raster using a given resampling algorithm and new dimensions (width and height), a new grid corner to pivot the raster at (gridX and gridY) and a set of
 georeferencing attributes (scaleX and scaleY).
 
-RS_Resample also provides an option to pass a reference raster to draw the georeferencing attributes out of. However, the SRIDs of the input and reference raster must be same, otherwise RS_Resample throws an IllegalArgumentException.
+RS_Resample also provides an option to pass a reference raster to draw the georeferencing attributes out of. However, the input and reference raster must be in the same CRS, or both have no CRS, otherwise RS_Resample throws an IllegalArgumentException.
 
 For the purpose of resampling, width-height pair and scaleX-scaleY pair are mutually exclusive, meaning any one of them can be used at a time.
 

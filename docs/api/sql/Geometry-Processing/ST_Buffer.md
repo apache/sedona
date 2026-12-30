@@ -23,7 +23,7 @@ Introduction: Returns a geometry/geography that represents all points whose dist
 
 Mode of buffer calculation (Since: `v1.6.0`):
 
-The optional third parameter, `useSpheroid`, controls the mode of buffer calculation.
+For geometry inputs, the optional third parameter, `useSpheroid`, controls the mode of buffer calculation. Geography inputs always use spheroidal buffering.
 
 - Planar Buffering (default): When `useSpheroid` is false, `ST_Buffer` performs standard planar buffering based on the provided parameters.
 - Spheroidal Buffering:
@@ -32,6 +32,8 @@ The optional third parameter, `useSpheroid`, controls the mode of buffer calcula
     - The geometry is then transformed from its original SRID to the selected SRID. If the input geometry does not have a set SRID, `ST_Buffer` defaults to using WGS 84 (SRID 4326) as its original SRID.
     - The standard planar buffer operation is then applied in this coordinate system.
     - Finally, the buffered geometry is transformed back to its original SRID, or to WGS 84 if the original SRID was not set.
+
+Spheroidal buffering uses proj4sedona and works offline for WGS 84 inputs. Other input SRIDs may require a network lookup if their definitions are unavailable locally. Results near the poles may differ from earlier releases that used GeoTools.
 
 !!!note
     As of now, spheroidal buffering only supports lon/lat coordinate systems and will throw an `IllegalArgumentException` for input geometries in meter based coordinate systems.

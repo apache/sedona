@@ -19,7 +19,6 @@
 package org.apache.sedona.core.spatialOperator;
 
 import java.io.Serializable;
-import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.core.rangeJudgement.RangeFilter;
 import org.apache.sedona.core.rangeJudgement.RangeFilterUsingIndex;
 import org.apache.sedona.core.spatialRDD.SpatialRDD;
@@ -52,15 +51,7 @@ public class RangeQuery implements Serializable {
       SpatialPredicate spatialPredicate,
       boolean useIndex)
       throws Exception {
-    U queryGeometry = originalQueryGeometry;
-    if (spatialRDD.getCRStransformation()) {
-      queryGeometry =
-          (U)
-              FunctionsGeoTools.transform(
-                  originalQueryGeometry,
-                  spatialRDD.getSourceEpsgCode(),
-                  spatialRDD.getTargetEpgsgCode());
-    }
+    Geometry queryGeometry = spatialRDD.transformQueryGeometry(originalQueryGeometry);
 
     if (useIndex) {
       if (spatialRDD.indexedRawRDD == null) {

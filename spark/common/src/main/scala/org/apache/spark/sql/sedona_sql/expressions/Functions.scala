@@ -21,13 +21,13 @@ package org.apache.spark.sql.sedona_sql.expressions
 import org.apache.sedona.common.{Functions, FunctionsGeoTools, FunctionsProj4}
 import org.apache.sedona.common.geometryObjects.{Box2D, Box3D}
 import org.apache.sedona.common.sphere.{Haversine, Spheroid}
-import org.apache.sedona.common.utils.{CoverageValidation, HilbertDistance, InscribedCircle, ValidDetail}
+import org.apache.sedona.common.utils.{CoverageValidation, HilbertDistance, InscribedCircle}
 import org.apache.sedona.core.utils.SedonaConf
 import org.apache.sedona.sql.utils.GeometrySerializer
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.codegen.{CodegenContext, CodegenFallback, ExprCode}
 import org.apache.spark.sql.catalyst.expressions.{ExpectsInputTypes, Expression, Generator, ImplicitCastInputTypes, Nondeterministic, UnaryExpression}
-import org.apache.spark.sql.catalyst.util.{ArrayData, GenericArrayData}
+import org.apache.spark.sql.catalyst.util.GenericArrayData
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.sedona_sql.expressions.implicits._
 import org.apache.spark.sql.types._
@@ -499,9 +499,8 @@ private[apache] case class __sedona_internal_coverage_invalid_edges_for_target(
 }
 
 private[apache] case class ST_IsValidDetail(children: Seq[Expression])
-    extends Expression
-    with ExpectsInputTypes
-    with CodegenFallback {
+    extends StrictExpression
+    with ExpectsInputTypes {
 
   private val nArgs = children.length
 
@@ -515,20 +514,14 @@ private[apache] case class ST_IsValidDetail(children: Seq[Expression])
     }
   }
 
-  override def eval(input: InternalRow): Any = {
-    val geometry = children.head.toGeometry(input)
-    if (geometry == null) {
-      return null
-    }
-    var validDetail: ValidDetail = null
-    if (nArgs == 1) {
-      validDetail = Functions.isValidDetail(geometry)
-    } else if (nArgs == 2) {
-      val flag = children(1).eval(input).asInstanceOf[Int]
-      validDetail = Functions.isValidDetail(geometry, flag)
-    } else {
-      throw new IllegalArgumentException(s"Invalid number of arguments: $nArgs")
-    }
+  override protected def evalArgument(index: Int, input: InternalRow): Any =
+    if (index == 0) children.head.toGeometry(input) else super.evalArgument(index, input)
+
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val geometry = values(0).asInstanceOf[Geometry]
+    val validDetail =
+      if (nArgs == 1) Functions.isValidDetail(geometry)
+      else Functions.isValidDetail(geometry, values(1).asInstanceOf[Int])
 
     try {
       // A geometry the validator throws on is invalid with a reason but no location
@@ -549,8 +542,6 @@ private[apache] case class ST_IsValidDetail(children: Seq[Expression])
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]): Expression = {
     copy(children = newChildren)
   }
-
-  override def nullable: Boolean = true
 
   override def dataType: DataType = new StructType()
     .add("valid", BooleanType, nullable = false)
@@ -1194,17 +1185,14 @@ private[apache] case class ST_SubDivideExplode(children: Seq[Expression])
 
   override def eval(input: InternalRow): TraversableOnce[InternalRow] = {
     val geometry = children.head.toGeometry(input)
-    val maxVertices = children(1).toInt(input)
+    if (geometry == null) return Array.empty[InternalRow]
+    val maxVertices = children(1).eval(input)
+    if (maxVertices == null) return Array.empty[InternalRow]
     try {
-      geometry match {
-        case geom: Geometry =>
-          ArrayData.toArrayData(Functions.subDivide(geom, maxVertices).map(_.toGenericArrayData))
-          Functions
-            .subDivide(geom, maxVertices)
-            .map(_.toGenericArrayData)
-            .map(InternalRow(_))
-        case _ => new Array[InternalRow](0)
-      }
+      Functions
+        .subDivide(geometry, maxVertices.asInstanceOf[Int])
+        .map(_.toGenericArrayData)
+        .map(InternalRow(_))
     } catch {
       case e: Exception =>
         InferredExpression.throwExpressionInferenceException(
@@ -1996,8 +1984,7 @@ private[apache] case class ST_ForceRHR(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_GeneratePoints(inputExpressions: Seq[Expression], randomSeed: Long)
-    extends Expression
-    with CodegenFallback
+    extends StrictArguments
     with ExpectsInputTypes
     with Nondeterministic {
 
@@ -2010,23 +1997,20 @@ private[apache] case class ST_GeneratePoints(inputExpressions: Seq[Expression], 
   override protected def initializeInternal(partitionIndex: Int): Unit = random =
     new java.util.Random(randomSeed + partitionIndex)
 
-  override protected def evalInternal(input: InternalRow): Any = {
-    val geom = children.head.toGeometry(input)
-    val numPoints = children(1).eval(input).asInstanceOf[Int]
-    val generatedPoints = if (nArgs == 3) {
-      val seed = children(2).eval(input).asInstanceOf[Int]
-      if (seed > 0) {
-        Functions.generatePoints(geom, numPoints, seed)
-      } else {
-        Functions.generatePoints(geom, numPoints, random)
-      }
-    } else {
-      Functions.generatePoints(geom, numPoints, random)
-    }
+  override protected def evalInternal(input: InternalRow): Any = evalIfNonNull(input)
+
+  override protected def evalArgument(index: Int, input: InternalRow): Any =
+    if (index == 0) children.head.toGeometry(input) else super.evalArgument(index, input)
+
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val geom = values(0).asInstanceOf[Geometry]
+    val numPoints = values(1).asInstanceOf[Int]
+    val seed = if (nArgs == 3) values(2).asInstanceOf[Int] else 0
+    val generatedPoints =
+      if (seed > 0) Functions.generatePoints(geom, numPoints, seed)
+      else Functions.generatePoints(geom, numPoints, random)
     GeometrySerializer.serialize(generatedPoints)
   }
-
-  override def nullable: Boolean = true
 
   override def dataType: DataType = GeometryUDT()
 
@@ -2092,7 +2076,7 @@ private[apache] case class ST_TriangulatePolygon(inputExpressions: Seq[Expressio
 }
 
 private[apache] case class ST_VoronoiPolygons(inputExpressions: Seq[Expression])
-    extends InferredExpression(nullTolerantInferrableFunction3(Functions.voronoiPolygons))
+    extends InferredExpression(InferrableFunction.allowRightNull3(Functions.voronoiPolygons))
     with FoldableExpression {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
@@ -2263,7 +2247,7 @@ private[apache] case class ST_Rotate(inputExpressions: Seq[Expression])
 }
 
 private[apache] case class ST_InterpolatePoint(inputExpressions: Seq[Expression])
-    extends InferredExpression(inferrableFunction2(Functions.interpolatePoint)) {
+    extends InferredExpression(Functions.interpolatePoint _) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) =
     copy(inputExpressions = newChildren)
 }

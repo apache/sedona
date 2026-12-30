@@ -33,7 +33,7 @@ Since: `v1.0.0`
     This function was previously named `ST_Envelope_Aggr`, which is deprecated since `v1.8.1`.
 
 !!!warning
-    The aggregation buffer of `ST_Envelope_Agg` and `ST_Envelope_Aggr` now also holds the SRID, and Spark can't read a buffer saved by Sedona 2.0.0 or earlier. A Structured Streaming query that uses either name can't restart from a checkpoint taken with those versions. Start it with a new checkpoint location and replay its input.
+    In Sedona 2.0, the aggregation buffer of `ST_Envelope_Agg` and `ST_Envelope_Aggr` also holds the SRID. A Structured Streaming query that uses either name can't restart from a checkpoint saved with the old buffer format in Sedona 1.x. Start it with a new checkpoint location and replay its input.
 
 SQL Example
 

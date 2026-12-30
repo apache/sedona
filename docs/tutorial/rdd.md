@@ -85,12 +85,16 @@ To convert Coordinate Reference System of an SpatialRDD, use the following code:
 === "Python"
 
 	```python
-	sourceCrsCode = "epsg:4326" // WGS84, the most common degree-based CRS
-	targetCrsCode = "epsg:3857" // The most common meter-based CRS
-	objectRDD.CRSTransform(sourceCrsCode, targetCrsCode, False)
+	sourceCrsCode = "epsg:4326"  # WGS84, the most common degree-based CRS
+	targetCrsCode = "epsg:3857"  # The most common meter-based CRS
+	objectRDD.CRSTransform(sourceCrsCode, targetCrsCode)
 	```
 
-`false` in CRSTransform(sourceCrsCode, targetCrsCode, false) means that it will not tolerate Datum shift. If you want it to be lenient, use `true` instead.
+By default, `SpatialRDD.CRSTransform` uses the built-in proj4sedona library, just like `ST_Transform`. Range and KNN queries apply the same transformation to the query geometry.
+
+For offline use, choose a bundled CRS such as EPSG:4326 or EPSG:3857, or pass a WKT or PROJ definition. Resolving other EPSG codes may require network access on the driver and executors.
+
+To use the legacy GeoTools backend, install the GeoTools wrapper and set `spark.sedona.crs.geotools=all` before calling `CRSTransform`. The optional `lenient` argument in Java and Scala only affects GeoTools. Set it to `true` to allow missing datum shift parameters.
 
 !!!warning
 	CRS transformation should be done right after creating each SpatialRDD, otherwise it will lead to wrong query results. For instance, use something like this:
@@ -113,7 +117,7 @@ To convert Coordinate Reference System of an SpatialRDD, use the following code:
 
 	```python
 	objectRDD = WktReader.readToGeometryRDD(sedona.sparkContext, inputLocation, wktColumn, allowTopologyInvalidGeometries, skipSyntaxInvalidGeometries)
-	objectRDD.CRSTransform("epsg:4326", "epsg:3857", False)
+	objectRDD.CRSTransform("epsg:4326", "epsg:3857")
 	```
 
 The details CRS information can be found on [EPSG.io](https://epsg.io/)

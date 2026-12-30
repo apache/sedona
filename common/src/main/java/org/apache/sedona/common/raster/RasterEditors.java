@@ -535,9 +535,16 @@ public class RasterEditors {
       throws FactoryException, TransformException {
     int srcSRID = RasterAccessors.srid(raster);
     int destSRID = RasterAccessors.srid(referenceRaster);
-    if (srcSRID != destSRID) {
+    // SRID 0 is no CRS, a CRS without an EPSG code or a local CRS, so compare the CRSs then.
+    if (srcSRID != destSRID
+        || (srcSRID == 0
+            && !sameCRSWithoutSRID(
+                raster.getCoordinateReferenceSystem(),
+                referenceRaster.getCoordinateReferenceSystem()))) {
       throw new IllegalArgumentException(
-          "Provided input raster and reference raster have different SRIDs");
+          "Provided input raster and reference raster have different CRSs. To use the "
+              + "coordinates as they are, remove the CRS of both rasters with "
+              + "RS_SetCRS(raster, '0').");
     }
     double[] refRasterMetadata = RasterAccessors.metadata(referenceRaster);
     int newWidth = (int) refRasterMetadata[2];
@@ -550,6 +557,35 @@ public class RasterEditors {
       return resample(raster, newScaleX, newScaleY, gridX, gridY, useScale, algorithm);
     }
     return resample(raster, newWidth, newHeight, gridX, gridY, useScale, algorithm);
+  }
+
+  /** Whether two CRSs without an EPSG code are the same CRS, or both are no CRS. */
+  private static boolean sameCRSWithoutSRID(
+      CoordinateReferenceSystem crs, CoordinateReferenceSystem otherCRS) throws FactoryException {
+    if (!RasterUtils.hasCRS(crs) || !RasterUtils.hasCRS(otherCRS)) {
+      return RasterUtils.hasCRS(crs) == RasterUtils.hasCRS(otherCRS);
+    }
+    boolean isLocal = RasterUtils.isLocalCRS(crs);
+    boolean otherIsLocal = RasterUtils.isLocalCRS(otherCRS);
+    if (isLocal || otherIsLocal) {
+      // As in CRSSerializer: two sites with the same datum, unit and axes and another name are
+      // equal for GeoTools where it ignores metadata, so compare local CRSs by their definition.
+      return isLocal
+          && otherIsLocal
+          && RasterUtils.definitionOfLocalCRS(crs)
+              .equals(RasterUtils.definitionOfLocalCRS(otherCRS));
+    }
+    if (CRS.equalsIgnoreMetadata(crs, otherCRS)) {
+      return true;
+    }
+    // A CRS read back with an empty CRSSerializer cache is parsed again from its WKT, and GeoTools
+    // can find it different from the original object. So also compare the WKT texts, and then the
+    // CRSs parsed from them. The texts can differ in the name only, for example when a copy of the
+    // CRS is set from RS_CRS(raster, 'proj'), because the copy is named by the new PROJ string.
+    String wkt = RasterUtils.definitionOfLocalCRS(crs);
+    String otherWkt = RasterUtils.definitionOfLocalCRS(otherCRS);
+    return wkt.equals(otherWkt)
+        || CRS.equalsIgnoreMetadata(CRS.parseWKT(wkt), CRS.parseWKT(otherWkt));
   }
 
   private static boolean approximateEquals(double a, double b) {

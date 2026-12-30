@@ -48,7 +48,7 @@ class InferredExpressionException(message: String, cause: Throwable)
  *   the function will be converted to [[InferrableFunction]] by [[InferrableFunctionConverter]]
  *   automatically.
  */
-abstract class InferredExpression(fSeq: InferrableFunction*)
+abstract class InferredExpression(private[expressions] val fSeq: InferrableFunction*)
     extends Expression
     with ImplicitCastInputTypes
     with SerdeAware
@@ -226,7 +226,10 @@ object InferredTypes {
     } else if (InferredRasterExpression.isRasterType(t)) {
       InferredRasterExpression.rasterExtractor
     } else if (t =:= typeOf[Array[Double]]) { expr => input =>
-      expr.eval(input).asInstanceOf[ArrayData].toDoubleArray()
+      expr.eval(input).asInstanceOf[ArrayData] match {
+        case null => null
+        case arrayData: ArrayData => arrayData.toDoubleArray()
+      }
     } else if (t =:= typeOf[String]) { expr => input =>
       expr.asString(input)
     } else if (t =:= typeOf[Array[Long]]) { expr => input =>
@@ -405,7 +408,37 @@ case class InferrableFunction(
     sparkReturnType: DataType,
     serializer: Any => Any,
     argExtractorBuilders: Seq[Expression => InternalRow => Any],
-    evaluatorBuilder: Array[InternalRow => Any] => InternalRow => Any)
+    evaluatorBuilder: Array[InternalRow => Any] => InternalRow => Any) {
+
+  private[expressions] def requireNonNullExceptLast: InferrableFunction =
+    requireNonNullAt(sparkInputTypes.indices.dropRight(1): _*)
+
+  /**
+   * Restrict a null-tolerant overload by checking required arguments (zero-based) before invoking
+   * the Scala function, which can unbox null numeric values as zero.
+   */
+  private[expressions] def requireNonNullAt(indices: Int*): InferrableFunction =
+    copy(evaluatorBuilder = extractors => {
+      // Evaluate each child once. Reuse the argument slots across rows without retaining rasters.
+      val required = Array.tabulate(extractors.length)(i => indices.contains(i))
+      val args = new Array[AnyRef](extractors.length)
+      val evaluate = evaluatorBuilder(Array.tabulate(args.length)(i => _ => args(i)))
+      input => {
+        try {
+          var i = 0
+          var missing = false
+          while (i < args.length) {
+            args(i) = extractors(i)(input).asInstanceOf[AnyRef]
+            if (required(i) && args(i) == null) missing = true
+            i += 1
+          }
+          if (missing) null else evaluate(input)
+        } finally {
+          java.util.Arrays.fill(args, null)
+        }
+      }
+    })
+}
 
 object InferrableFunction {
 

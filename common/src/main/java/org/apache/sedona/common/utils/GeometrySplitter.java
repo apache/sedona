@@ -34,6 +34,8 @@ import org.locationtech.jts.geom.MultiPoint;
 import org.locationtech.jts.geom.MultiPolygon;
 import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
+import org.locationtech.jts.geom.util.LineStringExtracter;
+import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.linearref.LinearGeometryBuilder;
 import org.locationtech.jts.operation.polygonize.Polygonizer;
 
@@ -136,7 +138,7 @@ public final class GeometrySplitter {
     MultiLineString result = null;
 
     if (GeomUtils.geometryIsPolygonal(blade)) {
-      blade = blade.getBoundary();
+      blade = getPolygonalBoundary(blade);
     }
 
     if (GeomUtils.geometryIsPuntal(blade)) {
@@ -162,7 +164,7 @@ public final class GeometrySplitter {
     MultiPolygon result = null;
 
     if (GeomUtils.geometryIsPolygonal(blade)) {
-      blade = blade.getBoundary();
+      blade = getPolygonalBoundary(blade);
     }
 
     if (GeomUtils.geometryIsLineal(blade)) {
@@ -170,6 +172,15 @@ public final class GeometrySplitter {
     }
 
     return result;
+  }
+
+  private Geometry getPolygonalBoundary(Geometry blade) {
+    if (blade instanceof GeometryCollection && !(blade instanceof MultiPolygon)) {
+      // JTS does not support getBoundary() on a generic GeometryCollection.
+      List<Polygon> polygons = PolygonExtracter.getPolygons(blade);
+      blade = geometryFactory.createMultiPolygon(polygons.toArray(new Polygon[0]));
+    }
+    return blade.getBoundary();
   }
 
   private MultiLineString splitLinesByPoints(Geometry lines, Geometry points) {
@@ -181,9 +192,9 @@ public final class GeometrySplitter {
     LinearGeometryBuilder lineBuilder = new LinearGeometryBuilder(geometryFactory);
     lineBuilder.setIgnoreInvalidLines(true);
 
-    for (int lineIndex = 0; lineIndex < lines.getNumGeometries(); lineIndex++) {
-      splitLineStringAtCoordinates(
-          (LineString) lines.getGeometryN(lineIndex), pointCoords, lineBuilder);
+    List<LineString> lineStrings = LineStringExtracter.getLines(lines);
+    for (LineString line : lineStrings) {
+      splitLineStringAtCoordinates(line, pointCoords, lineBuilder);
     }
 
     MultiLineString result =
@@ -286,7 +297,12 @@ public final class GeometrySplitter {
       Coordinate pointCoord = coordIterator.next();
       Coordinate lastCoord = lineBuilder.getLastCoordinate();
 
-      if (coordIsOnLineSegment(pointCoord, lastCoord, endCoord)) {
+      // Match vertices before checking the slope and keep the line's Z and M.
+      if (pointCoord.equals2D(lastCoord)) {
+        splitOnCoord(lineBuilder, lastCoord);
+      } else if (pointCoord.equals2D(endCoord)) {
+        splitOnCoord(lineBuilder, endCoord);
+      } else if (coordIsOnLineSegment(pointCoord, lastCoord, endCoord)) {
         splitOnCoord(lineBuilder, pointCoord);
       }
     }

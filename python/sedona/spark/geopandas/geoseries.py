@@ -530,6 +530,15 @@ def _not_implemented_error(method_name: str, additional_info: str = "") -> str:
     return base_message + workaround
 
 
+def _right_with_left_srid() -> PySparkColumn:
+    """The right geometry of a row-wise operation, given the left one's SRID.
+
+    GeoPandas evaluates the coordinates as they are, whatever the two CRSs, and
+    Sedona's overlay functions take no mixed SRIDs.
+    """
+    return stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
+
+
 def _geometry_literal(value):
     """Construct scalar geometry with Spark's public native WKB contract."""
     if USES_NATIVE_SPATIAL_TYPES:
@@ -1924,6 +1933,8 @@ class GeoSeries(GeoFrame, pspd.Series):
         rect = stc.ST_PolygonFromEnvelope(
             float(xmin), float(ymin), float(xmax), float(ymax)
         )
+        # The rectangle has no SRID, and ST_Intersection takes no mixed SRIDs.
+        rect = stf.ST_SetSRID(rect, stf.ST_SRID(self.spark.column))
         spark_expr = stf.ST_Intersection(self.spark.column, rect)
         return self._query_geometry_column(
             spark_expr,
@@ -1934,7 +1945,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Difference(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_Difference(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -1946,7 +1957,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_SymDifference(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_SymDifference(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -1958,7 +1969,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Union(F.col("L"), F.col("R"))
+        spark_expr = stf.ST_Union(F.col("L"), _right_with_left_srid())
         return self._row_wise_operation(
             spark_expr,
             other_series,
@@ -2164,13 +2175,23 @@ class GeoSeries(GeoFrame, pspd.Series):
                 ),
             ),
         ).getItem(0)
-        requested_extent = _geometry_literal(extend_to.envelope)
+        requested_envelope = extend_to.envelope
+        requested_extent = _geometry_literal(requested_envelope)
         # JTS treats extendTo as a hard clip. GeoPandas only enlarges the
         # default Voronoi extent, so combine both envelopes before calling it.
         effective_extent = stf.ST_Envelope(
             stf.ST_Collect(F.array(default_extent, requested_extent))
         )
         spark_expr = stf.ST_VoronoiPolygons(geometry, tolerance, effective_extent)
+        if not requested_envelope.is_empty and requested_envelope.area == 0:
+            # For a single site aligned with the requested extent, GeoPandas
+            # keeps the resulting line. SQL returns no cells for a zero-area clip.
+            spark_expr = F.when(
+                (stf.ST_Dimension(effective_extent) == 1)
+                & ~stf.ST_IsEmpty(geometry)
+                & stf.ST_IsEmpty(spark_expr),
+                stf.ST_ForceCollection(effective_extent),
+            ).otherwise(spark_expr)
         return self._query_geometry_column(
             spark_expr,
             returns_geom=True,
@@ -3487,7 +3508,10 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Intersection(F.col("L"), F.col("R"))
+        # GeoPandas evaluates the coordinates as they are, whatever the two CRSs,
+        # and ST_Intersection takes no mixed SRIDs: the right side gets the left's.
+        right_geometry = stf.ST_SetSRID(F.col("R"), stf.ST_SRID(F.col("L")))
+        spark_expr = stf.ST_Intersection(F.col("L"), right_geometry)
         result = self._row_wise_operation(
             spark_expr,
             other_series,
@@ -3574,7 +3598,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         other_series, extended = self._make_series_of_val(other)
         align = False if extended else align
 
-        spark_expr = stf.ST_Snap(F.col("L"), F.col("R"), tolerance)
+        spark_expr = stf.ST_Snap(F.col("L"), _right_with_left_srid(), tolerance)
         result = self._row_wise_operation(
             spark_expr,
             other_series,
@@ -4283,7 +4307,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         **kwargs,
     ) -> "GeoSeries":
         if single_sided:
-            # Reverse the following logic in common/src/main/java/org/apache/sedona/common/Functions.java buffer() to avoid negating the distance.
+            # Reverse the logic in org.apache.sedona.common.Functions.buffer() to avoid negating the distance.
             #   if (bufferParameters.isSingleSided()
             #       && (params.toLowerCase().contains("left") && radius < 0
             #           || params.toLowerCase().contains("right") && radius > 0)) {

@@ -33,6 +33,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.datasyslab.proj4sedona.Proj4;
+import org.datasyslab.proj4sedona.transform.Converter;
 import org.junit.Test;
 import org.locationtech.jts.geom.*;
 import org.locationtech.jts.io.WKTReader;
@@ -119,6 +121,157 @@ public class FunctionsProj4Test extends TestBase {
     // UTM coordinates for San Francisco
     assertTrue(result.getCoordinate().x > 540000 && result.getCoordinate().x < 560000);
     assertTrue(result.getCoordinate().y > 4170000 && result.getCoordinate().y < 4190000);
+  }
+
+  @Test
+  public void testUtmAcrossZoneBoundaries() {
+    // Compare each vertex with proj4sedona's extended transverse Mercator. Include both
+    // hemispheres and the end zones so that false northing and longitude wrapping are covered.
+    for (int zone : new int[] {1, 18, 60}) {
+      for (boolean south : new boolean[] {false, true}) {
+        int srid = (south ? 32700 : 32600) + zone;
+        double center = 6 * zone - 183;
+        double limit = south ? -80 : 84;
+        double latitude = south ? -33 : 41;
+        Coordinate[] vertices = {
+          new CoordinateXYZM(center - 2.99, Math.copySign(0.01, limit), 75, 345),
+          new CoordinateXYZM(center, limit, 76, 346),
+          new CoordinateXYZM(center + 2.995, latitude, 77, 347),
+          new CoordinateXYZM(center + 1, latitude, 78, 348),
+          // Outside the zone by longitude, latitude, or hemisphere.
+          new CoordinateXYZM(center + 12, latitude, 79, 349),
+          new CoordinateXYZM(center - 2, Math.copySign(88, limit), 80, 350),
+          new CoordinateXYZM(center + 2, -latitude, 81, 351)
+        };
+        LineString line = GEOMETRY_FACTORY.createLineString(vertices);
+        line.setSRID(4326);
+        String target = "EPSG:" + srid;
+        Geometry result = FunctionsProj4.transform(line, target);
+        assertEquals(srid, result.getSRID());
+        Converter reference = Proj4.cachedConverter("EPSG:4326", target);
+        Coordinate[] projected = result.getCoordinates();
+        assertEquals(vertices.length, projected.length);
+        for (int i = 0; i < vertices.length; i++) {
+          Coordinate input = vertices[i];
+          double[] expected = reference.forward(new double[] {input.x, input.y});
+          Coordinate actual = projected[i];
+          assertEquals(target + " easting " + input, expected[0], actual.x, 0);
+          assertEquals(target + " northing " + input, expected[1], actual.y, 0);
+          assertEquals(input.getZ(), actual.getZ(), 0);
+          assertEquals(input.getM(), actual.getM(), 0);
+        }
+      }
+    }
+  }
+
+  @Test
+  public void testUtmContinuousAtZoneEdge() {
+    // A single representable step across a zone boundary must preserve continuity.
+    Coordinate[] vertices = {
+      new Coordinate(Math.nextDown(-72.0), 40),
+      new Coordinate(-72, 40),
+      new Coordinate(Math.nextUp(-72.0), 40)
+    };
+    LineString line = GEOMETRY_FACTORY.createLineString(vertices);
+    Coordinate[] result =
+        FunctionsProj4.transform(line, "EPSG:4326", "EPSG:32618").getCoordinates();
+    assertEquals(result[0].x, result[1].x, 1e-8);
+    assertEquals(result[1].x, result[2].x, 1e-8);
+
+    LineString dateline =
+        GEOMETRY_FACTORY.createLineString(
+            new Coordinate[] {new Coordinate(180, 0), new Coordinate(-180, 0)});
+    result = FunctionsProj4.transform(dateline, "EPSG:4326", "EPSG:32660").getCoordinates();
+    assertEquals(result[0].x, result[1].x, 1e-8);
+  }
+
+  @Test
+  public void testInverseUtmAcrossZoneBoundaries() {
+    for (int zone : new int[] {1, 18, 60}) {
+      for (boolean south : new boolean[] {false, true}) {
+        int srid = (south ? 32700 : 32600) + zone;
+        double center = 6 * zone - 183;
+        double sign = south ? -1 : 1;
+        double limit = south ? -80 : 84;
+        double[][] positions = {
+          {center + 1, sign * 40.72},
+          {center - 2.99, sign * 0.01},
+          {center + 2.995, limit - sign * 0.005},
+          {center - 3, sign * 69},
+          {center + 3, sign * 69},
+          {center + 4, sign * 70},
+          {center + 1, sign * 88},
+          {center - 1, -sign * 40}
+        };
+        // Prepare projected coordinates independently of Sedona's geometry transformation.
+        Converter reference = Proj4.cachedConverter("EPSG:4326", "EPSG:" + srid);
+        Coordinate[] input = new Coordinate[positions.length];
+        for (int i = 0; i < input.length; i++) {
+          double[] xy = reference.forward(positions[i]);
+          input[i] = new CoordinateXYZM(xy[0], xy[1], 10 + i, 100 + i);
+        }
+        LineString line = GEOMETRY_FACTORY.createLineString(input);
+        line.setSRID(srid);
+        Geometry result = FunctionsProj4.transform(line, "EPSG:4326");
+        assertEquals(4326, result.getSRID());
+        Coordinate[] output = result.getCoordinates();
+        assertEquals(input.length, output.length);
+        for (int i = 0; i < input.length; i++) {
+          double[] expected = reference.inverse(new double[] {input[i].x, input[i].y});
+          // Include the sign of longitude at the date line.
+          assertEquals(srid + " longitude " + i, expected[0], output[i].x, 0);
+          assertEquals(srid + " latitude " + i, expected[1], output[i].y, 0);
+          assertEquals(input[i].getZ(), output[i].getZ(), 0);
+          assertEquals(input[i].getM(), output[i].getM(), 0);
+        }
+      }
+    }
+  }
+
+  @Test
+  public void testInverseUtmUsesResolvedDatum() {
+    // NAD83 uses the same zone and metre ranges, but must go through the full converter.
+    Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(536000, 4500000));
+    Coordinate result = FunctionsProj4.transform(point, "EPSG:26918", "EPSG:4326").getCoordinate();
+    double[] expected =
+        Proj4.cachedConverter("EPSG:26918", "EPSG:4326").forward(new double[] {536000, 4500000});
+    assertEquals(expected[0], result.x, 0);
+    assertEquals(expected[1], result.y, 0);
+  }
+
+  @Test
+  public void testCustomUtmUnitsUseFullConverter() {
+    Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(-74, 40.72));
+    String target = "+proj=utm +zone=18 +datum=WGS84 +units=km";
+    Coordinate result = FunctionsProj4.transform(point, "EPSG:4326", target).getCoordinate();
+    double[] expected =
+        Proj4.cachedConverter("EPSG:4326", target).forward(new double[] {-74, 40.72});
+    assertEquals(expected[0], result.x, 0);
+    assertEquals(expected[1], result.y, 0);
+
+    // These feet would also be plausible UTM coordinates in metres.
+    String source = "+proj=utm +zone=18 +datum=WGS84 +units=ft";
+    Geometry projected = GEOMETRY_FACTORY.createPoint(new Coordinate(600000, 4500000));
+    Coordinate inverse = FunctionsProj4.transform(projected, source, "EPSG:4326").getCoordinate();
+    double[] degrees =
+        Proj4.cachedConverter(source, "EPSG:4326").forward(new double[] {600000, 4500000});
+    assertEquals(degrees[0], inverse.x, 0);
+    assertEquals(degrees[1], inverse.y, 0);
+  }
+
+  @Test
+  public void testInverseWebMercatorPreservesMeasuresAndWrapsLongitude() throws Exception {
+    Geometry line = WKT_READER.read("LINESTRING ZM (1000 5000 75 345, 20100000 -4000 76 346)");
+    Coordinate[] result = FunctionsProj4.transform(line, "EPSG:3857", "EPSG:4326").getCoordinates();
+    Converter reference = Proj4.cachedConverter("EPSG:3857", "EPSG:4326");
+    for (int i = 0; i < result.length; i++) {
+      Coordinate input = line.getCoordinates()[i];
+      double[] expected = reference.forward(new double[] {input.x, input.y});
+      assertEquals(expected[0], result[i].x, 0);
+      assertEquals(expected[1], result[i].y, 0);
+      assertEquals(input.getZ(), result[i].getZ(), 0);
+      assertEquals(input.getM(), result[i].getM(), 0);
+    }
   }
 
   @Test
@@ -674,6 +827,46 @@ public class FunctionsProj4Test extends TestBase {
   }
 
   // ==================== Edge Cases ====================
+
+  @Test
+  public void testTransformPreservesMeasures() throws Exception {
+    for (Geometry input :
+        new Geometry[] {
+          WKT_READER.read("POINT M (10 20 345)"),
+          WKT_READER.read("POINT ZM (10 20 75 345)"),
+          WKT_READER.read("LINESTRING M (10 20 345, 12 21 678)"),
+          WKT_READER.read("LINESTRING ZM (10 20 75 345, 12 21 80 678)")
+        }) {
+      Geometry result = FunctionsProj4.transform(input, "EPSG:4326", "EPSG:3857");
+      assertEquals(1113194.907933, result.getCoordinate().x, FP_TOLERANCE);
+      assertEquals(10, input.getCoordinate().x, 0);
+      Coordinate[] original = input.getCoordinates();
+      Coordinate[] projected = result.getCoordinates();
+      assertEquals(original.length, projected.length);
+      for (int i = 0; i < projected.length; i++) {
+        assertEquals(original[i].getM(), projected[i].getM(), 0);
+        assertEquals(original[i].getZ(), projected[i].getZ(), 0);
+      }
+    }
+  }
+
+  @Test
+  public void testTransformPreservesEmptyCollectionMembers() throws Exception {
+    for (String wkt :
+        new String[] {
+          "MULTIPOINT (EMPTY, EMPTY)", "GEOMETRYCOLLECTION (POINT EMPTY, POLYGON EMPTY)"
+        }) {
+      Geometry input = WKT_READER.read(wkt);
+      Geometry result = FunctionsProj4.transform(input, "EPSG:4326", "EPSG:3857");
+      assertEquals(2, result.getNumGeometries());
+      assertTrue(result.isEmpty());
+      for (int i = 0; i < 2; i++) {
+        Geometry child = result.getGeometryN(i);
+        assertEquals(input.getGeometryN(i).getGeometryType(), child.getGeometryType());
+        assertEquals(3857, child.getFactory().getSRID());
+      }
+    }
+  }
 
   @Test
   public void testTransformNullGeometry() {

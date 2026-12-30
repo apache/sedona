@@ -20,15 +20,19 @@ package org.apache.sedona.common;
 
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import org.datasyslab.proj4sedona.core.Proj;
+import org.datasyslab.jts.geom.util.GeometryCopier;
+import org.datasyslab.proj4sedona.Proj4;
+import org.datasyslab.proj4sedona.core.Point;
 import org.datasyslab.proj4sedona.defs.CRSResult;
 import org.datasyslab.proj4sedona.defs.Defs;
 import org.datasyslab.proj4sedona.defs.UrlCRSProvider;
-import org.datasyslab.proj4sedona.jts.JTSGeometryTransformer;
 import org.datasyslab.proj4sedona.parser.CRSSerializer;
+import org.datasyslab.proj4sedona.transform.Converter;
+import org.locationtech.jts.geom.CoordinateSequence;
+import org.locationtech.jts.geom.CoordinateSequenceFilter;
 import org.locationtech.jts.geom.Geometry;
+import org.locationtech.jts.geom.GeometryFactory;
+import org.locationtech.jts.geom.PrecisionModel;
 
 /**
  * CRS transformation functions using proj4sedona library.
@@ -67,10 +71,6 @@ import org.locationtech.jts.geom.Geometry;
  * @since 1.9.0
  */
 public class FunctionsProj4 {
-
-  /** Pattern to match EPSG codes (e.g., "EPSG:4326", "epsg:2154") */
-  private static final Pattern EPSG_PATTERN =
-      Pattern.compile("^EPSG:(\\d+)$", Pattern.CASE_INSENSITIVE);
 
   /** Name used for the registered URL CRS provider. */
   private static final String URL_CRS_PROVIDER_NAME = "sedona-url-crs";
@@ -238,67 +238,101 @@ public class FunctionsProj4 {
     if (sourceSRID != null && sourceSRID.equals(targetSRID)) {
       // Same CRS, just update SRID if needed
       if (geometry.getSRID() != targetSRID) {
-        Geometry result = geometry.copy();
-        result = Functions.setSRID(result, targetSRID);
+        Geometry result = Functions.setSRID(geometry, targetSRID);
         result.setUserData(geometry.getUserData());
         return result;
       }
       return geometry;
     }
 
-    // Perform transformation using cached projections to avoid per-row overhead.
-    // JTSGeometryTransformer.cached() uses Proj4.cachedConverter() internally,
-    // which caches parsed Proj objects for repeated transformations.
-    JTSGeometryTransformer transformer =
-        JTSGeometryTransformer.cached(effectiveSourceCRS, targetCRS);
-    Geometry transformed = transformer.transform(geometry);
-
-    // Set SRID on result
+    Converter converter = Proj4.cachedConverter(effectiveSourceCRS, targetCRS);
     if (targetSRID == null) {
       try {
-        Proj targetProj = new Proj(targetCRS);
-        String epsgCode = CRSSerializer.toEpsgCode(targetProj);
-        if (epsgCode != null) {
-          Integer epsg = extractEpsgCode(epsgCode);
-          if (epsg != null) {
-            targetSRID = epsg;
-          }
-        }
+        targetSRID = extractEpsgCode(CRSSerializer.toEpsgCode(converter.getTo()));
       } catch (Exception e) {
         // Could not identify EPSG code, leave SRID as 0
       }
     }
-
-    if (targetSRID == null) {
-      targetSRID = 0;
-    }
-    transformed = Functions.setSRID(transformed, targetSRID);
-
-    // Preserve user data
-    transformed.setUserData(geometry.getUserData());
-
-    return transformed;
+    Geometry output = copyForProjection(geometry, targetSRID == null ? 0 : targetSRID);
+    projectInPlace(output, converter);
+    return output;
   }
 
-  /**
-   * Extract EPSG code from a CRS string if it's in EPSG format.
-   *
-   * @param crs CRS string (may be EPSG code, WKT, PROJ string, etc.)
-   * @return EPSG code as integer, or null if not an EPSG code format
-   */
+  static Geometry transformForBuffer(
+      Geometry geometry, String sourceCRS, String targetCRS, boolean inverse) {
+    // BufferOp inherits its input factory and produces a new geometry. Give the working
+    // copy the final SRID up front so the inverse projection can reuse the buffer.
+    if (!inverse) {
+      geometry = copyForProjection(geometry, geometry.getSRID() == 0 ? 4326 : geometry.getSRID());
+    }
+    projectInPlace(geometry, Proj4.cachedConverter(sourceCRS, targetCRS));
+    return geometry;
+  }
+
+  private static Geometry copyForProjection(Geometry geometry, int srid) {
+    // Copy directly into the target factory, preserving empty members and measured sequences.
+    Geometry output =
+        GeometryCopier.copy(geometry, new GeometryFactory(new PrecisionModel(), srid));
+    output.setUserData(geometry.getUserData());
+    return output;
+  }
+
+  private static void projectInPlace(Geometry geometry, Converter converter) {
+    geometry.apply(
+        new CoordinateSequenceFilter() {
+          private final Point point = new Point(0, 0);
+
+          @Override
+          public void filter(CoordinateSequence sequence, int i) {
+            double z = sequence.getZ(i);
+            point.x = sequence.getX(i);
+            point.y = sequence.getY(i);
+            point.z = Double.isNaN(z) ? 0 : z;
+            if (converter.forwardInPlace(point) == null) {
+              throw new IllegalArgumentException(
+                  "Cannot transform coordinate ("
+                      + sequence.getX(i)
+                      + ", "
+                      + sequence.getY(i)
+                      + ") from "
+                      + converter.getFrom().getParams().srsCode
+                      + " to "
+                      + converter.getTo().getParams().srsCode
+                      + ": the point may lie outside every loaded datum grid or outside the valid area of the projection");
+            }
+            sequence.setOrdinate(i, CoordinateSequence.X, point.x);
+            sequence.setOrdinate(i, CoordinateSequence.Y, point.y);
+            // M is never projected. In XYM, ordinate 2 is the measure, not a height.
+            if (!Double.isNaN(z)) {
+              sequence.setOrdinate(i, CoordinateSequence.Z, point.z);
+            }
+          }
+
+          @Override
+          public boolean isDone() {
+            return false;
+          }
+
+          @Override
+          public boolean isGeometryChanged() {
+            return true;
+          }
+        });
+  }
+
+  // Avoid a Matcher and a substring for every input row.
   private static Integer extractEpsgCode(String crs) {
-    if (crs == null || crs.isEmpty()) {
+    if (crs == null) return null;
+    String code = crs.trim();
+    if (code.length() <= 5
+        || !code.regionMatches(true, 0, "EPSG:", 0, 5)
+        || !Character.isDigit(code.charAt(5))) {
       return null;
     }
-
-    Matcher matcher = EPSG_PATTERN.matcher(crs.trim());
-    if (matcher.matches()) {
-      try {
-        return Integer.parseInt(matcher.group(1));
-      } catch (NumberFormatException e) {
-        return null;
-      }
+    try {
+      return Integer.parseInt(code, 5, code.length(), 10);
+    } catch (NumberFormatException e) {
+      return null;
     }
-    return null;
   }
 }

@@ -21,7 +21,7 @@
 
 Introduction: Returns a modified geometry having no segment longer than the given max_segment_length.
 
-The length calculation is performed in 2D. When a segment is longer than the specified maximum length, it is split into multiple, equal-length subsegments.
+The length calculation is performed in 2D. When a segment is longer than the specified maximum length, it is split into multiple, equal-length subsegments. The Z and M values of the added points are interpolated between the two ends of the segment.
 
 ![ST_Segmentize](../../../../image/ST_Segmentize/ST_Segmentize.svg "ST_Segmentize")
 

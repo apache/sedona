@@ -19,9 +19,7 @@
 package org.apache.spark.sql.sedona_sql.expressions.raster
 
 import org.apache.sedona.common.raster.MapAlgebra
-import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.Expression
-import org.apache.spark.sql.catalyst.util.{ArrayData, GenericArrayData}
 import org.apache.spark.sql.sedona_sql.expressions.InferrableFunctionConverter._
 import org.apache.spark.sql.sedona_sql.expressions.InferrableRasterTypes._
 import org.apache.spark.sql.sedona_sql.expressions.InferredExpression
@@ -53,14 +51,6 @@ case class RS_Mode(inputExpressions: Seq[Expression])
 // fetch a particular region from a raster image given particular indexes(Array[minx...maxX][minY...maxY])
 case class RS_FetchRegion(inputExpressions: Seq[Expression])
     extends InferredExpression(MapAlgebra.fetchRegion _) {
-
-  override def eval(inputRow: InternalRow): Any = {
-    val band = inputExpressions(0).eval(inputRow).asInstanceOf[ArrayData].toDoubleArray()
-    val coordinates = inputExpressions(1).eval(inputRow).asInstanceOf[ArrayData].toIntArray()
-    val dim = inputExpressions(2).eval(inputRow).asInstanceOf[ArrayData].toIntArray()
-    new GenericArrayData(MapAlgebra.fetchRegion(band, coordinates, dim))
-
-  }
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }
@@ -203,8 +193,8 @@ case class RS_Normalize(inputExpressions: Seq[Expression])
 
 case class RS_AddBandFromArray(inputExpressions: Seq[Expression])
     extends InferredExpression(
-      nullTolerantInferrableFunction3(MapAlgebra.addBandFromArray),
-      nullTolerantInferrableFunction4(MapAlgebra.addBandFromArray),
+      inferrableFunction3(MapAlgebra.addBandFromArray),
+      nullTolerantInferrableFunction4(MapAlgebra.addBandFromArray).requireNonNullExceptLast,
       inferrableFunction2(MapAlgebra.addBandFromArray)) {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)

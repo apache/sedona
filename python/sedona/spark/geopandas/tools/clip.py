@@ -461,7 +461,11 @@ def clip(gdf, mask, keep_geom_type: bool = False, sort: bool = False):
     geometry_type = stf.ST_GeometryType(source_geometry)
     clipped_geometry = F.when(geometry_type == "ST_Point", source_geometry).otherwise(
         stf.ST_SetSRID(
-            stf.ST_Intersection(source_geometry, mask_geometry),
+            # The mask gets the source's SRID: ST_Intersection takes no mixed SRIDs.
+            stf.ST_Intersection(
+                source_geometry,
+                stf.ST_SetSRID(mask_geometry, stf.ST_SRID(source_geometry)),
+            ),
             stf.ST_SRID(source_geometry),
         )
     )

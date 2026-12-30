@@ -69,6 +69,8 @@ SELECT ST_Transform(
 ) AS transformed_polygon
 ```
 
+For built-in WGS 84 UTM zones (EPSG:32601–32660 and EPSG:32701–32760), the default proj4sedona backend uses the extended transverse Mercator calculation for every vertex in both directions.
+
 You can browse available CRS codes at [spatialreference.org](https://spatialreference.org/projjson_index.json) or [EPSG.io](https://epsg.io/).
 
 ### WKT1 (OGC Well-Known Text)

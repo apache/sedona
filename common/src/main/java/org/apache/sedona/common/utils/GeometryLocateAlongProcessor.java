@@ -48,6 +48,10 @@ public class GeometryLocateAlongProcessor {
     BiFunction<Geometry, double[], Geometry> function =
         processor.geometryFunctions.get(geometry.getClass());
     if (function != null) {
+      // without M every measure is NaN, and the line case would return NaN points
+      if (!hasMeasures(geometry)) {
+        throw new IllegalArgumentException("Input geometry does not have a measure dimension");
+      }
       return function.apply(geometry, new double[] {measure, offset});
     }
     throw new IllegalArgumentException(
@@ -56,8 +60,31 @@ public class GeometryLocateAlongProcessor {
             geometry.getGeometryType()));
   }
 
+  /**
+   * Whether every non-empty point or line of the geometry has an M dimension. It reads the
+   * dimension of the coordinate sequence and not the values, so a measure that is NaN does not make
+   * the geometry look as if it had no M.
+   */
+  private static boolean hasMeasures(Geometry geometry) {
+    for (int i = 0; i < geometry.getNumGeometries(); i++) {
+      Geometry part = geometry.getGeometryN(i);
+      if (part.isEmpty()) {
+        continue;
+      }
+      CoordinateSequence coordinates =
+          part instanceof Point
+              ? ((Point) part).getCoordinateSequence()
+              : ((LineString) part).getCoordinateSequence();
+      if (!coordinates.hasM()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   private Geometry locateAlongPoint(Point point, double measure, double offset) {
-    if (measure == point.getCoordinate().getM()) {
+    // an empty point has no coordinate, and so no measure
+    if (!point.isEmpty() && measure == point.getCoordinate().getM()) {
       return point;
     }
     return null;

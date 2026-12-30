@@ -20,8 +20,10 @@ package org.apache.sedona.sql
 
 import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.commons.io.FileUtils
+import org.apache.hadoop.fs.{FSDataInputStream, LocalFileSystem, Path}
 import org.apache.log4j.{AppenderSkeleton, Level, Logger}
 import org.apache.log4j.spi.LoggingEvent
+import org.apache.sedona.sql.datasources.shapefile.ShapefilePartitionReader
 import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
 import org.apache.spark.sql.types.{DateType, DecimalType, LongType, StringType, StructField, StructType, TimestampType}
 import org.locationtech.jts.geom.{Geometry, MultiPolygon, Point, Polygon}
@@ -31,6 +33,7 @@ import org.scalatest.BeforeAndAfterAll
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Files
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.{ArrayList => JList}
 import scala.collection.mutable
 
@@ -69,6 +72,70 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
   }
 
   describe("Shapefile read tests") {
+    it("skips the projection file when the geometry column is pruned") {
+      val df = sparkSession.read
+        .format("shapefile")
+        .option("fs.file.impl", classOf[CountingPrjFileSystem].getName)
+        .option("fs.file.impl.disable.cache", "true")
+        .load(resourceFolder + "shapefiles/datatypes/datatypes1.shp")
+
+      CountingPrjFileSystem.opens.set(0)
+      assert(df.select("aInt").collect().length == 5)
+      assert(CountingPrjFileSystem.opens.get() == 0)
+      assert(df.count() == 5)
+      assert(CountingPrjFileSystem.opens.get() == 0)
+
+      val rows = df.select("geometry").collect()
+      assert(rows.head.getJtsGeometry("geometry").getSRID == 4269)
+      assert(CountingPrjFileSystem.opens.get() == 1)
+    }
+
+    it("identifies ESRI projection files without an authority code using proj4sedona") {
+      def srid(path: String): Int = {
+        val prj = new File(resourceFolder + "shapefiles/" + path)
+        ShapefilePartitionReader.proj4Srid(FileUtils.readFileToString(prj, "UTF-8"))
+      }
+      assert(srid("gis_osm_pois_free_1/gis_osm_pois_free_1.prj") == 4326)
+      assert(srid("datatypes/datatypes1.prj") == 4269)
+    }
+
+    it("leaves the SRID unknown when a custom CRS has an EPSG-like display name") {
+      val wkt =
+        """GEOGCS["EPSG:12345",DATUM["D_Custom",SPHEROID["Custom",6300000,300]],
+          |PRIMEM["Greenwich",0],UNIT["Degree",0.0174532925199433]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 0)
+    }
+
+    it("uses the CRS authority rather than a nested datum authority") {
+      val wkt =
+        """GEOGCS["NAD83(HARN)",DATUM["NAD83_High_Accuracy_Reference_Network",
+          |SPHEROID["GRS 1980",6378137,298.257222101],AUTHORITY["EPSG","6152"]],
+          |PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433],AUTHORITY["EPSG","4152"]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 4152)
+      assert(ShapefilePartitionReader.proj4Srid(wkt.replace("AUTHORITY", "Authority")) == 4152)
+    }
+
+    it("recognizes a lowercase WKT2 id for three-dimensional WGS 84") {
+      val wkt =
+        """GEOGCRS["WGS 84",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],
+          |CS[ellipsoidal,3],AXIS["Latitude",north,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Longitude",east,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Height",up,LENGTHUNIT["metre",1]],id["EPSG",4979]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt) == 4979)
+    }
+
+    it("does not infer a degree-based CRS for geographic coordinates in radians") {
+      val wkt1 =
+        """GEOGCS["Custom_WGS_Radians",DATUM["D_WGS_1984",SPHEROID["WGS_1984",6378137,298.257223563]],
+          |PRIMEM["Greenwich",0],UNIT["Radian",1]]""".stripMargin
+      val wkt2 =
+        """GEOGCRS["Custom WGS",DATUM["World Geodetic System 1984",ELLIPSOID["WGS 84",6378137,298.257223563]],
+          |CS[ellipsoidal,2],AXIS["Latitude",north,ANGLEUNIT["degree",0.0174532925199433]],
+          |AXIS["Longitude",east,ANGLEUNIT["radian",1]]]""".stripMargin
+      assert(ShapefilePartitionReader.proj4Srid(wkt1) == 0)
+      assert(ShapefilePartitionReader.proj4Srid(wkt2) == 0)
+    }
+
     it("read gis_osm_pois_free_1") {
       val shapefileDf = sparkSession.read
         .format("shapefile")
@@ -1037,4 +1104,15 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       }
     }
   }
+}
+
+private class CountingPrjFileSystem extends LocalFileSystem {
+  override def open(path: Path, bufferSize: Int): FSDataInputStream = {
+    if (path.getName.endsWith(".prj")) CountingPrjFileSystem.opens.incrementAndGet()
+    super.open(path, bufferSize)
+  }
+}
+
+private object CountingPrjFileSystem {
+  val opens = new AtomicInteger()
 }
