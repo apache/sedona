@@ -66,6 +66,18 @@ public class GenerateFunctionsTest {
   }
 
   @Test
+  public void namesTheTemplateWithForwardSlashes() throws IOException {
+    // On Windows, a backslash before utils would start an invalid unicode escape.
+    Path output =
+        generate(
+            "COMMON",
+            "function-templates/example/utils/Functions.java",
+            "package example.utils; class Functions { Double x(Geometry a) { return 1d; } }");
+    String code = Files.readString(output.resolve("example/utils/Functions.java"));
+    assertTrue(code, code.startsWith("// Generated from example/utils/Functions.java. "));
+  }
+
+  @Test
   public void rejectsAnIncompatibleEmptyPolicyAtBuildTime() {
     for (String method :
         new String[] {
