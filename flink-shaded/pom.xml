@@ -132,6 +132,18 @@
                                         <exclude>org/twak/utils/triangulate/**</exclude>
                                     </excludes>
                                 </filter>
+                                <!-- Three tinspin-indexes source files (PointArray, RectArray and TestDraw) say
+                                     they are proprietary to ETH Zurich, unlike the rest of the library, which is
+                                     under the Apache License 2.0. The straight skeleton code does not use them. The
+                                     phtree package wraps the excluded phtree library and cannot work without it. -->
+                                <filter>
+                                    <artifact>org.tinspin:tinspin-indexes</artifact>
+                                    <excludes>
+                                        <exclude>org/tinspin/index/array/**</exclude>
+                                        <exclude>org/tinspin/index/rtree/TestDraw*</exclude>
+                                        <exclude>org/tinspin/index/phtree/**</exclude>
+                                    </excludes>
+                                </filter>
                             </filters>
                         </configuration>
                     </execution>
