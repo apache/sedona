@@ -18,6 +18,8 @@
 
 Each test mirrors one code block from that page so the documentation cannot
 drift from what actually runs. When an example changes there, change it here.
+test_migration_guide_ndvi_udf mirrors the UDF of docs/setup/migration-2.0.md
+in the same way.
 """
 
 import math
@@ -183,6 +185,61 @@ class TestRasterUdfDocExamples(TestBase):
             # The UDF adds 1e-10 to the denominator to guard against 0/0; that
             # is the only difference from the plain formula.
             assert got == pytest.approx((nir - red) / (nir + red), abs=1e-6)
+
+    # ---- docs/setup/migration-2.0.md, "RS_MapAlgebra is removed" ----------
+
+    def test_migration_guide_ndvi_udf(self):
+        """The UDF that the migration guide gives in place of an RS_MapAlgebra script.
+
+        Checks what the guide says about it on a raster whose red band declares
+        NODATA: as_numpy() reads the stored value at the NODATA pixel,
+        as_numpy_masked() reads NaN there, and nodata=float("nan") gives a
+        result with no NODATA value.
+        """
+        # Red is band 1 and runs 0..11, so with NODATA 0 its first pixel is the
+        # NODATA pixel. Near-infrared is band 4 and runs 3..14.
+        df = self.spark.range(1).withColumn(
+            "rast", expr(f"RS_SetBandNoDataValue({FOUR_BAND}, 1, 0.0)")
+        )
+
+        @udf(returnType=RasterType())
+        def ndvi(raster):
+            a = raster.as_numpy().astype(np.float64)
+            return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]), nodata=float("nan"))
+
+        @udf(returnType=RasterType())
+        def ndvi_masked(raster):
+            a = raster.as_numpy_masked().astype(np.float64)
+            return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]), nodata=float("nan"))
+
+        result = (
+            df.select(
+                ndvi(col("rast")).alias("ndvi"),
+                ndvi_masked(col("rast")).alias("masked"),
+            )
+            .selectExpr(
+                "RS_BandPixelType(ndvi, 1) AS pixel_type",
+                "RS_BandNoDataValue(ndvi, 1) AS nodata",
+                "RS_Count(ndvi, 1, true) AS counted",
+                "RS_BandAsArray(ndvi, 1) AS band",
+                "RS_BandNoDataValue(masked, 1) AS masked_nodata",
+                "RS_BandAsArray(masked, 1) AS masked_band",
+            )
+            .first()
+        )
+        # With red = k and near-infrared = k + 3, NDVI is 3 / (2k + 3).
+        expected = [3 / (2 * k + 3) for k in range(12)]
+
+        assert result["pixel_type"] == "REAL_64BITS"
+        assert result["nodata"] is None
+        assert result["counted"] == 12  # no pixel is skipped
+        # The NODATA pixel is read as its stored 0: (3 - 0) / (3 + 0).
+        assert result["band"] == pytest.approx(expected)
+        assert result["band"][0] == 1.0
+
+        assert result["masked_nodata"] is None
+        assert math.isnan(result["masked_band"][0])
+        assert result["masked_band"][1:] == pytest.approx(expected[1:])
 
     # ---- "Two rasters" ----------------------------------------------------
 
