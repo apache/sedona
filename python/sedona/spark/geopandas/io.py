@@ -26,6 +26,7 @@ from pyspark.pandas.utils import default_session, scol_for
 from pyspark.pandas.internal import SPARK_DEFAULT_INDEX_NAME, NATURAL_ORDER_COLUMN_NAME
 from pyspark.pandas.frame import InternalFrame
 from pyspark.pandas.utils import validate_mode, log_advice
+from pyspark.sql import functions as F
 from pandas.api.types import is_integer_dtype
 from sedona.spark.sql.types import GeometryType
 
@@ -300,7 +301,7 @@ def read_file(filename: str, format: Union[str, None] = None, **kwargs):
             )
         if filename.lower().endswith(".shp"):
             format = "shapefile"
-        elif filename.lower().endswith(".json"):
+        elif filename.lower().endswith((".json", ".geojson")):
             format = "geojson"
         elif filename.lower().endswith(".parquet"):
             format = "geoparquet"
@@ -315,14 +316,12 @@ def read_file(filename: str, format: Union[str, None] = None, **kwargs):
         sdf = spark.read.format("shapefile").load(filename)
         return GeoDataFrame(sdf)
     elif format == "geojson":
-        sdf = (
-            spark.read.format("geojson")
-            .option("multiLine", "true")
-            .load(filename)
-            .select(
-                "geometry", f"properties.*"
-            )  # select all non-geometry columns (which are under properties)
-        )
+        sdf = spark.read.format("geojson").option("multiLine", "true").load(filename)
+        if "features" in sdf.columns:
+            # A FeatureCollection is read as one row that holds all of its features.
+            sdf = sdf.select(F.explode("features").alias("feature")).select("feature.*")
+        # select all non-geometry columns (which are under properties)
+        sdf = sdf.select("geometry", "properties.*")
         # GeoJSON also has a 'type' field, but we ignore it.
 
     elif format == "geopackage":

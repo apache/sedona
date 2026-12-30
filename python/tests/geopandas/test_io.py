@@ -324,6 +324,23 @@ class TestIO(TestGeopandasBase):
         df = read_func(datafile)
         assert (df.count() == 1).all()
 
+    @pytest.mark.parametrize("filename", ["points.json", "points.geojson"])
+    @pytest.mark.parametrize("read_func", [GeoDataFrame.from_file, read_file])
+    def test_read_geojson_feature_collection(self, tmp_path, read_func, filename):
+        expected = gpd.GeoDataFrame(
+            {"name": ["a", "b"], "size": [1.5, None]},
+            geometry=[Point(0, 1), Point(2, 3)],
+        )
+        path = tmp_path / filename
+        path.write_text(expected.to_json())
+        result = read_func(str(path))
+        assert type(result) is GeoDataFrame
+        assert list(result.columns) == ["geometry", "name", "size"]
+        pd.testing.assert_frame_equal(
+            pd.DataFrame(result.to_geopandas().sort_values("name").to_wkt()),
+            pd.DataFrame(expected[["geometry", "name", "size"]].to_wkt()),
+        )
+
     @pytest.mark.parametrize(
         "read_func",
         [
