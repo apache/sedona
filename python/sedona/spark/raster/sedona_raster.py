@@ -481,8 +481,8 @@ class InDbSedonaRaster(SedonaRaster):
 
         The colorModel blob is replayed unchanged even if band count or dtype changes.
         The JVM tolerates this: all analytical operations use the SampleModel (which
-        is rebuilt correctly), and self-healing mechanisms in RasterEditors, MapAlgebra,
-        and RasterUtils rebuild the colorModel when needed for rendering operations.
+        is rebuilt correctly), and self-healing mechanisms in RasterEditors and
+        RasterUtils rebuild the colorModel when needed for rendering operations.
 
         The returned raster uses BandedSampleModel (BSQ layout) regardless of the
         source raster's SampleModel type. The JVM accepts any valid SampleModel

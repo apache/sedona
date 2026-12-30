@@ -148,10 +148,10 @@ class TestRasterUdfDocExamples(TestBase):
         assert result["nodata1"] == -9999.0
         assert result["nodata2"] is None
 
-    # ---- "NDVI, as map algebra and as a UDF" ------------------------------
+    # ---- "NDVI" -----------------------------------------------------------
 
-    def test_ndvi_udf_matches_map_algebra(self):
-        """Both NDVI forms on the page must produce the same raster."""
+    def test_ndvi_udf(self):
+        """The NDVI UDF returns a single-band double raster on the input's grid."""
         df = self._four_band_df()
 
         @udf(returnType=RasterType())
@@ -160,24 +160,29 @@ class TestRasterUdfDocExamples(TestBase):
             red, nir = a[0], a[3]
             return raster.with_bands((nir - red) / (nir + red + 1e-10))
 
-        from_udf = (
-            df.select(ndvi(col("rast")).alias("ndvi"))
-            .selectExpr("RS_BandAsArray(ndvi, 1) AS band")
-            .first()["band"]
+        result = (
+            df.select(col("rast"), ndvi(col("rast")).alias("ndvi"))
+            .selectExpr(
+                "RS_NumBands(ndvi) AS num_bands",
+                "RS_BandPixelType(ndvi, 1) AS pixel_type",
+                "RS_Width(ndvi) AS width",
+                "RS_Height(ndvi) AS height",
+                "RS_BandAsArray(ndvi, 1) AS band",
+                "RS_BandAsArray(rast, 1) AS red",
+                "RS_BandAsArray(rast, 4) AS nir",
+            )
+            .first()
         )
-        from_map_algebra = df.selectExpr(
-            "RS_BandAsArray("
-            "  RS_MapAlgebra(rast, 'D', "
-            "                'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);'), 1"
-            ") AS band"
-        ).first()["band"]
 
-        assert len(from_udf) == len(from_map_algebra) == 12
-        for got, want in zip(from_udf, from_map_algebra):
+        assert result["num_bands"] == 1
+        assert result["pixel_type"] == "REAL_64BITS"
+        assert (result["width"], result["height"]) == (4, 3)
+        assert len(result["band"]) == 12
+        for got, red, nir in zip(result["band"], result["red"], result["nir"]):
             assert math.isfinite(got)
-            # The UDF adds 1e-10 to the denominator to guard against 0/0, which
-            # the Jiffle script does not; that is the only difference.
-            assert got == pytest.approx(want, abs=1e-6)
+            # The UDF adds 1e-10 to the denominator to guard against 0/0; that
+            # is the only difference from the plain formula.
+            assert got == pytest.approx((nir - red) / (nir + red), abs=1e-6)
 
     # ---- "Two rasters" ----------------------------------------------------
 

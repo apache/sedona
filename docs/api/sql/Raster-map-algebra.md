@@ -19,70 +19,23 @@
 
 ## Map Algebra
 
-!!!warning
-    `RS_MapAlgebra` is deprecated since `v1.9.1` and **will be removed in a future version**, in favour of
-    [Raster UDFs](Raster-UDF.md), which cover the same per-pixel calculations in Python and additionally
-    reach NumPy, SciPy, scikit-learn, and rasterio. It still works for now, but existing scripts should be
-    migrated. The [NDVI example below](#ndvi) is written both ways on the Raster UDF page.
+Map algebra is a way to perform raster calculations using mathematical expressions. The expression can be a simple arithmetic operation or a complex combination of multiple operations. The expression can be applied to a single raster band or multiple raster bands. The result of the expression is a new band.
 
-    The array-based functions described on this page — `RS_BandAsArray`, `RS_Add`, `RS_NormalizedDifference`
-    and friends — are not deprecated.
-
-Map algebra is a way to perform raster calculations using mathematical expressions. The expression can be a simple arithmetic operation or a complex combination of multiple operations. The expression can be applied to a single raster band or multiple raster bands. The result of the expression is a new raster.
+!!!note
+    The script-based `RS_MapAlgebra` function has been removed. See the
+    [migration guide](../../setup/migration-2.0.md#rs_mapalgebra-removed) for how to rewrite a script with the
+    functions on this page or as a [Raster UDF](Raster-UDF.md).
 
 !!!tip
     To visually inspect the result of a map algebra operation in a Jupyter notebook, use `SedonaUtils.display_image(df)`. It automatically detects raster columns and renders them as images. See [Raster Output docs](Raster-Functions.md#raster-output) for details.
 
-Apache Sedona provides two ways to perform map algebra operations:
+In Sedona SQL, map algebra works on arrays of band values, in three steps:
 
-1. Using the `RS_MapAlgebra` function.
-2. Using `RS_BandAsArray` and array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc.
+1. [`RS_BandAsArray`](Raster-Map-Algebra-Operators/RS_BandAsArray.md) extracts a band of a raster as an array of doubles, one value per pixel, row by row. Bands are numbered from 1.
+2. The array based map algebra functions, such as `RS_Add`, `RS_Subtract`, `RS_Multiply`, `RS_Divide`, `RS_MultiplyFactor` and `RS_NormalizedDifference`, calculate a new array from one or two arrays, pixel by pixel. [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) lists all of them.
+3. [`RS_AddBandFromArray`](Raster-Map-Algebra-Operators/RS_AddBandFromArray.md) writes an array into a raster as a band.
 
-Generally, the `RS_MapAlgebra` function is more flexible and can be used to perform more complex operations. The function takes three to four arguments:
-
-```sql
-RS_MapAlgebra(rast: Raster, pixelType: String, script: String, [noDataValue: Double])
-```
-
-* `rast`: The raster to apply the map algebra expression to.
-* `pixelType`: The data type of the output raster. This can be one of `D` (double), `F` (float), `I` (integer), `S` (short), `US` (unsigned short) or `B` (byte). If specified `NULL`, the output raster will have the same data type as the input raster.
-* `script`: The map algebra script. [Refer here for more details on the format.](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`: (Optional) The nodata value of the output raster.
-
-As of version `v1.5.1`, the `RS_MapAlgebra` function allows two raster column inputs, with multi-band rasters supported. The function accepts 5 parameters:
-
-```sql
-RS_MapAlgebra(rast0: Raster, rast1: Raster, pixelType: String, script: String, noDataValue: Double)
-```
-
-* `rast0`: The first raster to apply the map algebra expression to.
-* `rast1`: The second raster to apply the map algebra expression to.
-* `pixelType`: The data type of the output raster. This can be one of `D` (double), `F` (float), `I` (integer), `S` (short), `US` (unsigned short) or `B` (byte). If specified `NULL`, the output raster will have the same data type as the input raster.
-* `script`: The map algebra script. [Refer here for more details on the format.](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`: (Not optional) The nodata value of the output raster, `null` is allowed.
-
-Spark SQL Example for two raster input `RS_MapAlgebra`:
-
-```sql
-RS_MapAlgebra(rast0, rast1, 'D', 'out = rast0[0] * 0.5 + rast1[0] * 0.5;', null)
-```
-
-`RS_MapAlgebra` also has good performance, since it is backed by [Jiffle](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle) and can be compiled to Java bytecode for
-execution. We'll demonstrate both approaches to implementing commonly used map algebra operations.
-
-!!!Note
-    The `RS_MapAlgebra` function can cast the output raster to a different data type specified by `pixelType`:
-
-    - If `pixelType` is smaller than the input raster data type, narrowing casts will be performed, which may result in loss of data.
-
-    - If `pixelType` is larger, widening casts will retain data accuracy.
-
-    - If `pixelType` matches the input raster data type, no casting occurs.
-
-    This allows controlling the output pixel data type. Users should consider potential precision impacts when coercing to a smaller type.
-
-!!!Note
-    Jiffle limits scripts to 200 loop iterations per pixel by default, so a runaway `while` loop fails fast instead of hanging the executor. If a script legitimately needs more iterations per pixel, raise (or disable) the limit with the JVM system property `it.geosolutions.jaiext.jiffle.maxIterations` (a negative value disables the limit), e.g. `--conf "spark.executor.extraJavaOptions=-Dit.geosolutions.jaiext.jiffle.maxIterations=10000"`.
+For a calculation that these functions do not cover, write a [Raster UDF](Raster-UDF.md). A UDF receives the pixels as a NumPy array, so it can run any calculation that NumPy, SciPy, scikit-learn or rasterio can express.
 
 ### NDVI
 
@@ -94,19 +47,7 @@ NDVI = (NIR - Red) / (NIR + Red)
 
 where NIR is the near-infrared band and Red is the red band.
 
-Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use the `RS_MapAlgebra` function to do this:
-
-```sql
-SELECT RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') as ndvi FROM raster_table
-```
-
-The Jiffle script is `out = (rast[3] - rast[0]) / (rast[3] + rast[0]);`. The `rast` variable is always bound to the input raster, and
-the `out` variable is bound to the output raster. Jiffle iterates over all the pixels in the input raster and executes the script for each pixel. the `rast[3]` and `rast[0]`
-refers to the current pixel values of the near-infrared and red bands, respectively. The `out` variable is the current output pixel value.
-
-The result of the `RS_MapAlgebra` function is a raster with a single band. The band is of type double, since we specified `D` as the `pixelType` argument.
-
-We can implement the same NDVI calculation using the array based map algebra functions:
+Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use the array based map algebra functions to do this:
 
 ```sql
 SELECT RS_Divide(
@@ -114,13 +55,13 @@ SELECT RS_Divide(
         RS_Add(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4))) as ndvi FROM raster_table
 ```
 
-The `RS_BandAsArray` function extracts the specified band of the input raster to an array of double, and the `RS_Add`, `RS_Subtract`, and `RS_Divide` functions perform the arithmetic operations on the arrays. The code using the array based map algebra functions is more verbose. However, there is a `RS_NormalizedDifference` function that can be used to calculate the NDVI more concisely:
+The `RS_BandAsArray` function extracts the specified band of the input raster to an array of double, and the `RS_Add`, `RS_Subtract`, and `RS_Divide` functions perform the arithmetic operations on the arrays. Note that `RS_Subtract(band1, band2)` returns `band2 - band1`. There is also a `RS_NormalizedDifference` function that can be used to calculate the NDVI more concisely:
 
 ```sql
 SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)) as ndvi FROM raster_table
 ```
 
-The result of array based map algebra functions is an array of double. User can use `RS_AddBandFromArray` to add the array to a raster as a new band.
+`RS_Divide` and `RS_NormalizedDifference` round each value to two decimal places, and `RS_NormalizedDifference` reads a band value of `0` as `-1`. The result of array based map algebra functions is an array of double. User can use `RS_AddBandFromArray` to add the array to a raster as a new band, as shown [below](#writing-the-result-into-a-raster).
 
 ### AWEI
 
@@ -130,16 +71,10 @@ The Automated Water Extraction Index (AWEI) is a spectral index that can be used
 AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
 ```
 
-AWEI can be implemented easily using `RS_MapAlgebra`:
+AWEI can be implemented using the array based map algebra functions:
 
 ```sql
 -- Assume that the raster includes all 13 Sentinel-2 bands
-SELECT RS_MapAlgebra(rast, 'D', 'out = 4 * (rast[2] - rast[11]) - (0.25 * rast[7] + 2.75 * rast[12]);') as awei FROM raster_table
-```
-
-We can also implement the same AWEI calculation using array based map algebra functions. The code looks more verbose:
-
-```sql
 SELECT RS_Subtract(
     RS_Add(RS_MultiplyFactor(band_nir, 0.25), RS_MultiplyFactor(band_swir1, 2.75)),
     RS_MultiplyFactor(RS_Subtract(band_swir2, band_green), 4)) as awei
@@ -151,8 +86,35 @@ SELECT RS_BandAsArray(rast, 3) AS band_green,
 FROM raster_table) t
 ```
 
+### Other expressions
+
+The arrays are ordinary Spark arrays, so Spark's own array functions work on them as well. `transform` applies an expression to every pixel of a band, and `zip_with` applies one to every pair of pixels of two bands. Both keep the full precision of the result:
+
+```sql
+SELECT zip_with(RS_BandAsArray(rast, 4), RS_BandAsArray(rast, 1),
+                (nir, red) -> (nir - red) / (nir + red + 1e-6)) as ndvi FROM raster_table
+```
+
+Spark returns `NULL` for a division by zero, or raises an error in ANSI mode, so the expression adds a small constant to the denominator.
+
+### Writing the result into a raster
+
+`RS_AddBandFromArray(raster, array)` appends the array to the raster as a new band, and `RS_AddBandFromArray(raster, array, bandIndex)` replaces the band at `bandIndex`. The values are cast to the pixel type of the raster, so an index such as NDVI, which lies between -1 and 1, loses its fraction in a raster of integers. Convert the raster with `RS_SetPixelType` first. The following query returns the NDVI as a raster with a single band of type double, on the same grid as the input raster:
+
+```sql
+SELECT RS_Band(
+         RS_AddBandFromArray(
+           RS_SetPixelType(rast, 'D'),
+           RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)),
+           1),
+         ARRAY(1)) AS ndvi
+FROM raster_table
+```
+
+`RS_SetPixelType` returns a copy of the raster whose bands are of type double, `RS_AddBandFromArray` replaces band 1 of that copy with the NDVI values, and `RS_Band` keeps only that band. A fourth argument to `RS_AddBandFromArray` sets the nodata value of the band.
+
 ### Further Reading
 
-* [Jiffle language summary](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle---language-summary)
+* [Map Algebra Operators](Raster-Functions.md#map-algebra-operators)
 * [Raster UDFs](Raster-UDF.md) — the same operations in Python, with NumPy and rasterio
 * [Raster operators](Raster-Functions.md#raster-operators)

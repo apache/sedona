@@ -47,7 +47,11 @@ SQL Example
 
 ```sql
 WITH t AS (
-    SELECT RS_MapAlgebra(RS_MakeEmptyRaster(1, 500, 500, 308736,4091167, 1000, -1000, 0, 0, 32611), 'D', 'out = sin(x() * 0.2);') rast1,
-        RS_MapAlgebra(RS_MakeEmptyRaster(1, 500, 500, 16536,4185970, 1000, -1000, 0, 0, 32612), 'D', 'out = sin(y() * 0.2);') rast2
+    SELECT RS_AddBandFromArray(
+               RS_MakeEmptyRaster(1, 500, 500, 308736, 4091167, 1000, -1000, 0, 0, 32611),
+               transform(sequence(0, 249999), i -> sin((i % 500) * 0.2D)), 1) rast1,
+           RS_AddBandFromArray(
+               RS_MakeEmptyRaster(1, 500, 500, 16536, 4185970, 1000, -1000, 0, 0, 32612),
+               transform(sequence(0, 249999), i -> sin((i div 500) * 0.2D)), 1) rast2
 ) SELECT t.rast1, t.rast2, RS_ReprojectMatch(rast1, rast2) rast12, RS_ReprojectMatch(rast2, rast1) rast21 FROM t
 ```

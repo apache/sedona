@@ -19,65 +19,22 @@
 
 ## 地图代数（Map Algebra）
 
-!!!warning
-    `RS_MapAlgebra` 自 `v1.9.1` 起弃用，并将在**未来版本中移除**，请改用[栅格 UDF](Raster-UDF.md)：它同样能
-    完成这些逐像素计算，而且还能直接使用 NumPy、SciPy、scikit-learn 与 rasterio。该函数目前仍然可用，但已有
-    脚本应尽早迁移。下面的 [NDVI 示例](#ndvi)在栅格 UDF 页面上给出了两种写法的对照。
+地图代数是一种使用数学表达式来执行栅格计算的方法。表达式可以是简单的算术运算，也可以是多种运算的复杂组合。该表达式可以作用在单个栅格波段，也可以作用在多个栅格波段上。表达式的结果是一个新的波段。
 
-    本页介绍的基于数组的函数 —— `RS_BandAsArray`、`RS_Add`、`RS_NormalizedDifference` 等 —— 未被弃用。
-
-地图代数是一种使用数学表达式来执行栅格计算的方法。表达式可以是简单的算术运算，也可以是多种运算的复杂组合。该表达式可以作用在单个栅格波段，也可以作用在多个栅格波段上。表达式的结果是一个新的栅格。
+!!!note
+    基于脚本的 `RS_MapAlgebra` 函数已被移除。如何用本页介绍的函数或[栅格 UDF](Raster-UDF.md) 改写原有脚本，请参阅
+    [迁移指南](../../setup/migration-2.0.md#rs_mapalgebra-removed)。
 
 !!!tip
     要在 Jupyter notebook 中直观地查看地图代数运算的结果，可以使用 `SedonaUtils.display_image(df)`。它会自动识别栅格列并以图像形式渲染。详情请参阅 [Raster Output 文档](Raster-Functions.md#raster-output)。
 
-Apache Sedona 提供了两种执行地图代数运算的方法：
+在 Sedona SQL 中，地图代数作用于波段值数组，分为三步：
 
-1. 使用 `RS_MapAlgebra` 函数。
-2. 使用 `RS_BandAsArray` 及基于数组的地图代数函数，例如 `RS_Add`、`RS_Multiply` 等。
+1. [`RS_BandAsArray`](Raster-Map-Algebra-Operators/RS_BandAsArray.md) 将栅格的一个波段提取为 double 数组，每个像素对应一个值，按行排列。波段编号从 1 开始。
+2. 基于数组的地图代数函数，例如 `RS_Add`、`RS_Subtract`、`RS_Multiply`、`RS_Divide`、`RS_MultiplyFactor` 与 `RS_NormalizedDifference`，逐像素地由一个或两个数组计算出新的数组。全部函数见 [Map Algebra Operators](Raster-Functions.md#map-algebra-operators)。
+3. [`RS_AddBandFromArray`](Raster-Map-Algebra-Operators/RS_AddBandFromArray.md) 将数组作为一个波段写入栅格。
 
-一般来说，`RS_MapAlgebra` 函数更灵活，可用于执行更复杂的运算。该函数接收 3 到 4 个参数：
-
-```sql
-RS_MapAlgebra(rast: Raster, pixelType: String, script: String, [noDataValue: Double])
-```
-
-* `rast`：要应用地图代数表达式的栅格。
-* `pixelType`：输出栅格的数据类型。可选值为 `D`（double）、`F`（float）、`I`（integer）、`S`（short）、`US`（unsigned short）或 `B`（byte）。如果指定为 `NULL`，则输出栅格与输入栅格使用相同的数据类型。
-* `script`：地图代数脚本。[格式的更多说明请参见此处。](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`：（可选）输出栅格的 nodata 值。
-
-从 `v1.5.1` 版本起，`RS_MapAlgebra` 函数支持两个栅格列输入，并支持多波段栅格。该函数接受 5 个参数：
-
-```sql
-RS_MapAlgebra(rast0: Raster, rast1: Raster, pixelType: String, script: String, noDataValue: Double)
-```
-
-* `rast0`：第一个要应用地图代数表达式的栅格。
-* `rast1`：第二个要应用地图代数表达式的栅格。
-* `pixelType`：输出栅格的数据类型。可选值为 `D`（double）、`F`（float）、`I`（integer）、`S`（short）、`US`（unsigned short）或 `B`（byte）。如果指定为 `NULL`，则输出栅格与输入栅格使用相同的数据类型。
-* `script`：地图代数脚本。[格式的更多说明请参见此处。](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`：（非可选）输出栅格的 nodata 值，允许传 `null`。
-
-双栅格输入的 `RS_MapAlgebra` 的 Spark SQL 示例：
-
-```sql
-RS_MapAlgebra(rast0, rast1, 'D', 'out = rast0[0] * 0.5 + rast1[0] * 0.5;', null)
-```
-
-`RS_MapAlgebra` 的性能也很不错，因为它由 [Jiffle](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle) 提供支持，可以被编译为 Java 字节码以
-执行。下面我们将演示如何用这两种方式实现常见的地图代数运算。
-
-!!!Note
-    `RS_MapAlgebra` 函数可以将输出栅格转换为 `pixelType` 指定的另一种数据类型：
-
-    - 如果 `pixelType` 比输入栅格的数据类型更小，会执行窄化转换，可能导致数据丢失。
-
-    - 如果 `pixelType` 更大，会执行扩宽转换，从而保留数据精度。
-
-    - 如果 `pixelType` 与输入栅格的数据类型一致，则不进行任何转换。
-
-    这使得用户可以控制输出像素的数据类型。在强制转换为较小类型时，应注意可能带来的精度影响。
+如果这些函数无法表达所需的计算，请编写[栅格 UDF](Raster-UDF.md)。UDF 以 NumPy 数组的形式获得像素，因此可以执行 NumPy、SciPy、scikit-learn 或 rasterio 能够表达的任何计算。
 
 ### NDVI
 
@@ -89,19 +46,7 @@ NDVI = (NIR - Red) / (NIR + Red)
 
 其中 NIR 表示近红外波段，Red 表示红光波段。
 
-假设我们有若干个 4 波段的栅格，分别对应红、绿、蓝、近红外四个波段。我们希望为每个栅格计算 NDVI。可以使用 `RS_MapAlgebra` 函数来实现：
-
-```sql
-SELECT RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') as ndvi FROM raster_table
-```
-
-这里的 Jiffle 脚本是 `out = (rast[3] - rast[0]) / (rast[3] + rast[0]);`。`rast` 变量始终绑定到输入栅格，
-而 `out` 变量绑定到输出栅格。Jiffle 会迭代输入栅格的每个像素，并为每个像素执行该脚本。`rast[3]` 与 `rast[0]`
-分别指代当前像素中近红外波段和红光波段的取值，`out` 变量则是当前的输出像素值。
-
-`RS_MapAlgebra` 函数的结果是一个单波段栅格。由于我们将 `pixelType` 指定为 `D`，该波段的类型为 double。
-
-也可以使用基于数组的地图代数函数实现相同的 NDVI 计算：
+假设我们有若干个 4 波段的栅格，分别对应红、绿、蓝、近红外四个波段。我们希望为每个栅格计算 NDVI。可以使用基于数组的地图代数函数来实现：
 
 ```sql
 SELECT RS_Divide(
@@ -109,13 +54,13 @@ SELECT RS_Divide(
         RS_Add(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4))) as ndvi FROM raster_table
 ```
 
-`RS_BandAsArray` 函数会将输入栅格中指定的波段提取为一个 double 数组，而 `RS_Add`、`RS_Subtract` 与 `RS_Divide` 函数则在数组上执行算术运算。使用基于数组的地图代数函数的代码相对更冗长。不过，还有一个 `RS_NormalizedDifference` 函数可以更简洁地计算 NDVI：
+`RS_BandAsArray` 函数会将输入栅格中指定的波段提取为一个 double 数组，而 `RS_Add`、`RS_Subtract` 与 `RS_Divide` 函数则在数组上执行算术运算。注意 `RS_Subtract(band1, band2)` 返回 `band2 - band1`。此外，还有一个 `RS_NormalizedDifference` 函数可以更简洁地计算 NDVI：
 
 ```sql
 SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)) as ndvi FROM raster_table
 ```
 
-基于数组的地图代数函数的结果是一个 double 数组。用户可以使用 `RS_AddBandFromArray` 将该数组作为新的波段添加到栅格中。
+`RS_Divide` 与 `RS_NormalizedDifference` 会将每个值四舍五入到两位小数，并且 `RS_NormalizedDifference` 会把值为 `0` 的波段值当作 `-1`。基于数组的地图代数函数的结果是一个 double 数组。用户可以使用 `RS_AddBandFromArray` 将该数组作为新的波段添加到栅格中，详见[下文](#writing-the-result-into-a-raster)。
 
 ### AWEI
 
@@ -125,16 +70,10 @@ SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4))
 AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
 ```
 
-使用 `RS_MapAlgebra` 可以很容易地实现 AWEI：
+可以使用基于数组的地图代数函数实现 AWEI：
 
 ```sql
 -- Assume that the raster includes all 13 Sentinel-2 bands
-SELECT RS_MapAlgebra(rast, 'D', 'out = 4 * (rast[2] - rast[11]) - (0.25 * rast[7] + 2.75 * rast[12]);') as awei FROM raster_table
-```
-
-也可以使用基于数组的地图代数函数实现同样的 AWEI 计算，代码看起来更冗长：
-
-```sql
 SELECT RS_Subtract(
     RS_Add(RS_MultiplyFactor(band_nir, 0.25), RS_MultiplyFactor(band_swir1, 2.75)),
     RS_MultiplyFactor(RS_Subtract(band_swir2, band_green), 4)) as awei
@@ -146,8 +85,35 @@ SELECT RS_BandAsArray(rast, 3) AS band_green,
 FROM raster_table) t
 ```
 
+### 其他表达式
+
+这些数组就是普通的 Spark 数组，因此 Spark 自带的数组函数同样适用。`transform` 对一个波段的每个像素应用一个表达式，`zip_with` 则对两个波段中每一对像素应用一个表达式。两者都保留结果的完整精度：
+
+```sql
+SELECT zip_with(RS_BandAsArray(rast, 4), RS_BandAsArray(rast, 1),
+                (nir, red) -> (nir - red) / (nir + red + 1e-6)) as ndvi FROM raster_table
+```
+
+在 Spark 中，除以零会返回 `NULL`，在 ANSI 模式下则会报错，因此该表达式在分母上加了一个很小的常数。
+
+### 将结果写入栅格 { #writing-the-result-into-a-raster }
+
+`RS_AddBandFromArray(raster, array)` 会把数组作为新的波段追加到栅格末尾，而 `RS_AddBandFromArray(raster, array, bandIndex)` 会替换 `bandIndex` 处的波段。数组中的值会被转换为栅格的像素类型，因此像 NDVI 这样取值在 -1 到 1 之间的指数，写入整数类型的栅格时会丢失小数部分。请先用 `RS_SetPixelType` 转换栅格。下面的查询返回一个单波段、类型为 double 的 NDVI 栅格，其网格与输入栅格相同：
+
+```sql
+SELECT RS_Band(
+         RS_AddBandFromArray(
+           RS_SetPixelType(rast, 'D'),
+           RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)),
+           1),
+         ARRAY(1)) AS ndvi
+FROM raster_table
+```
+
+`RS_SetPixelType` 返回一个波段类型为 double 的栅格副本，`RS_AddBandFromArray` 用 NDVI 值替换该副本的第 1 个波段，`RS_Band` 则只保留这一个波段。`RS_AddBandFromArray` 的第四个参数用于设置该波段的 nodata 值。
+
 ### 延伸阅读
 
-* [Jiffle language summary](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle---language-summary)
+* [Map Algebra Operators](Raster-Functions.md#map-algebra-operators)
 * [栅格 UDF](Raster-UDF.md) —— 用 Python、NumPy 与 rasterio 实现同样的运算
 * [Raster operators](Raster-Functions.md#raster-operators)

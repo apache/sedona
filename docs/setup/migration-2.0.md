@@ -108,6 +108,41 @@ so queries that use it fail until rewritten:
   `RS_SetBandNoDataValue(raster, band, value)`, which declares the new value and leaves the pixels
   as they are.
 
+## `RS_MapAlgebra` is removed { #rs_mapalgebra-removed }
+
+`RS_MapAlgebra`, deprecated since 1.9.1, is removed together with the Jiffle script library it
+ran on, so queries that use it fail until rewritten. Sedona's jars no longer contain Jiffle, or
+the ANTLR and Janino classes that were bundled for it. Replace a script in one of two ways:
+
+* **A [Raster UDF](../api/sql/Raster-UDF.md)** in Python. It receives the pixels as a NumPy
+  array and returns a raster, and it takes one raster or several, so it covers both forms of
+  `RS_MapAlgebra`.
+* **The array functions** in SQL. Read each band with `RS_BandAsArray`, combine the arrays with
+  the [map algebra operators](../api/sql/Raster-Functions.md#map-algebra-operators) or with
+  Spark's `transform` and `zip_with`, and write the result with `RS_AddBandFromArray`.
+  [Map algebra](../api/sql/Raster-map-algebra.md) has worked examples.
+
+For example, NDVI from a raster whose first band is red and fourth band is near-infrared:
+
+```python
+# Sedona 1.x
+df.selectExpr(
+    "RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') AS ndvi"
+)
+
+
+# Sedona 2.0
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)
+    return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]))
+
+
+df.select(ndvi(col("rast")).alias("ndvi"))
+```
+
+The NumPy array numbers bands from 0, as the script did. `RS_BandAsArray` numbers them from 1.
+
 ## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
 
 The `use_spheroid` argument of `ST_KNN(a, b, k, use_spheroid)` is removed. `ST_KNN` ranks

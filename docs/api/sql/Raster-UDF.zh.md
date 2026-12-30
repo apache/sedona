@@ -25,8 +25,8 @@ Python UDF 可以接收栅格列作为输入，并返回普通的 Spark 值或�
 
 Python UDF 接收栅格**输入**从 `v1.6.0` 起支持；从 UDF **返回**栅格从 `v1.9.1` 起支持。
 
-在 Sedona 中处理栅格，推荐使用 UDF。[`RS_MapAlgebra`](Raster-map-algebra.md) 自 `v1.9.1` 起弃用，并将在未来
-版本中移除；[下面的 NDVI 示例](#ndvi-as-map-algebra-and-as-a-udf)给出了两种写法的对照，便于迁移。
+在 Sedona 中处理栅格，推荐使用 UDF。如果想不借助 Python、直接在 SQL 中做逐像素运算，请参阅
+[地图代数](Raster-map-algebra.md)。
 
 {% raw %}
 
@@ -118,7 +118,7 @@ NODATA。对派生栅格来说这通常并不合适，因为输出的含义与�
 [`RS_ZonalStats`](Raster-Band-Accessors/RS_ZonalStats.md)、
 [`RS_Count`](Raster-Band-Accessors/RS_Count.md) 以及其他遵循 NODATA 的函数当作 NODATA 跳过。
 
-用 `nodata=` 明确表达输出的含义。它等价于 `RS_MapAlgebra` 的 `noDataValue` 参数：
+用 `nodata=` 明确表达输出的含义：
 
 ```python
 NODATA = -9999.0
@@ -148,24 +148,17 @@ return raster.with_bands(stacked, nodata=[-9999.0, float("nan")])
 
 {% raw %}
 
-### NDVI：地图代数写法与 UDF 写法 {#ndvi-as-map-algebra-and-as-a-udf}
+### NDVI {#ndvi}
 
 {% endraw %}
 
-同一个计算的两种写法。用 `RS_MapAlgebra`：
-
-```sql
-SELECT RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') AS ndvi
-FROM raster_table
-```
-
-用 UDF：
+对单个栅格的各波段做逐像素计算：
 
 ```python
 @udf(returnType=RasterType())
 def ndvi(raster):
-    # 和上面的 Jiffle 脚本一样读取原始值。如果场景携带 NODATA，
-    # 请改用 as_numpy_masked() 并重新标记空洞 —— 见下文"双栅格"。
+    # 读取原始值。如果场景携带 NODATA，请改用 as_numpy_masked()
+    # 并重新标记空洞 —— 见下文"双栅格"。
     a = raster.as_numpy().astype(np.float64)
     red, nir = a[0], a[3]
     return raster.with_bands((nir - red) / (nir + red + 1e-10))
@@ -174,8 +167,8 @@ def ndvi(raster):
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-两者都会在输入的网格上产生一个单波段 `double` 栅格。注意波段下标的差异：Jiffle 的 `rast[0]` 和 NumPy 的
-`a[0]` 都表示第一个波段，但消费结果的 SQL 函数（`RS_BandAsArray`、`RS_BandNoDataValue` 等）的波段编号从 1 开始。
+结果是输入网格上的一个单波段 `double` 栅格。注意波段下标的差异：NumPy 的 `a[0]` 表示第一个波段，但消费结果的
+SQL 函数（`RS_BandAsArray`、`RS_BandNoDataValue` 等）的波段编号从 1 开始。
 
 {% raw %}
 
@@ -183,8 +176,7 @@ df.select(ndvi(col("rast")).alias("ndvi"))
 
 {% endraw %}
 
-UDF 可以接收任意多个栅格列，这覆盖了 `RS_MapAlgebra` 五参数形式的用途。元数据由你调用 `with_bands()` 的那个
-栅格提供，因此要选结果所属网格对应的那一个：
+UDF 可以接收任意多个栅格列。元数据由你调用 `with_bands()` 的那个栅格提供，因此要选结果所属网格对应的那一个：
 
 ```python
 NODATA = -9999.0
@@ -263,8 +255,6 @@ ValueError: Spatial dimensions (2, 2) don't match raster (3, 4)
 [`RS_ReprojectMatch`](Raster-Operators/RS_ReprojectMatch.md) 或
 [`RS_Clip`](Raster-Operators/RS_Clip.md)，或者用 [Scala](#scala-and-java) 编写 UDF —— 该限制对 Scala 不适用。
 
-`RS_MapAlgebra` 同样是保持网格不变的，所以这一点并不是两者之间的差异。
-
 #### 并非所有 NumPy dtype 都能保留
 
 传给 `with_bands()` 的数组会被映射到 Java 的 data buffer 类型，其中有三种情况需要注意：
@@ -314,6 +304,6 @@ df.select(process(col("rast")).alias("rast"))
 
 ### 延伸阅读
 
-* [地图代数](Raster-map-algebra.md) —— `RS_MapAlgebra` 方案及其 Jiffle 脚本语法
+* [地图代数](Raster-map-algebra.md) —— 在 SQL 中对波段值数组做逐像素运算
 * [在 Python 中处理栅格 DataFrame](../../tutorial/raster.md#working-with-raster-dataframes-in-python) —— 把栅格收集到 driver 端
 * [栅格函数](Raster-Functions.md) —— 完整的 `RS_` 算子清单
