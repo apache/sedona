@@ -116,6 +116,15 @@ public class GeometricMedianTest extends TestBase {
   }
 
   @Test
+  public void documentedExample() throws Exception {
+    // The function documentation shows this call with this result, digit for digit.
+    Geometry points = multiPoint(0, 0, 1, 1, 2, 2, 200, 200);
+    Geometry actual = Functions.geometricMedian(points, 1e-6, 1000, false);
+    assertPoint(1.9761550281255, 1.9761550281255, actual, 0);
+    assertEquals("POINT (1.9761550281255 1.9761550281255)", actual.toText());
+  }
+
+  @Test
   public void singlePoint() throws Exception {
     Geometry point = GEOMETRY_FACTORY.createPoint(new Coordinate(7, 6));
     assertPoint(7, 6, Functions.geometricMedian(point, 1e-6), 0);
@@ -276,6 +285,238 @@ public class GeometricMedianTest extends TestBase {
     // The mean of three copies of 0.1 is not exactly 0.1 in floating point.
     Geometry inexact = multiPoint(0.1, 0.2, 0.1, 0.2, 0.1, 0.2);
     assertPoint(0.1, 0.2, Functions.geometricMedian(inexact, 0, 1000, true), FP_TOLERANCE);
+  }
+
+  @Test
+  public void largeSharedOrdinateDoesNotHideOtherAxes() throws Exception {
+    // Two of the three points are in the same place, which makes it the median. All three share
+    // the ordinate 1e16 on one axis, where adjacent doubles are 2 apart, and they are 10 apart on
+    // another axis. However coarse the doubles are around the shared ordinate, the points are well
+    // separated and must not be taken to coincide with the centroid between them.
+    GeometricMedian.Result result =
+        GeometricMedian.compute(coordArray(0, 1e16, 0, 1e16, 10, 1e16), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(0, result.getX(), 1e-5);
+    assertEquals(1e16, result.getY(), 0);
+    assertEquals(0, result.getZ(), 0);
+
+    // The shared ordinate on the X axis.
+    result = GeometricMedian.compute(coordArray(1e16, 0, 1e16, 0, 1e16, 10), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(1e16, result.getX(), 0);
+    assertEquals(0, result.getY(), 1e-5);
+    assertEquals(0, result.getZ(), 0);
+
+    // The shared ordinate on the Z axis.
+    result = GeometricMedian.compute(coordArray3d(0, 0, 1e16, 0, 0, 1e16, 10, 0, 1e16), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(0, result.getX(), 1e-5);
+    assertEquals(0, result.getY(), 0);
+    assertEquals(1e16, result.getZ(), 0);
+
+    // With a zero tolerance the estimate has to settle on the two points.
+    Geometry points = multiPoint(0, 1e16, 0, 1e16, 10, 1e16);
+    Coordinate median = Functions.geometricMedian(points, 0, 1000, true).getCoordinate();
+    assertEquals(0, median.getX(), 1e-13);
+    assertEquals(1e16, median.getY(), 0);
+  }
+
+  @Test
+  public void sharedOrdinateIsExact() throws Exception {
+    // An average of equal values does not always come out as that value in floating point. Were
+    // the shared ordinate 1e12 to come out one ulp off, about 1.2e-4, the estimate would be at
+    // least that far from every point and could not close in on the two points at x = 0.
+    GeometricMedian.Result result =
+        GeometricMedian.compute(coordArray(0, 1e12, 0, 1e12, 10, 1e12), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(0, result.getX(), 1e-4);
+    assertEquals(1e12, result.getY(), 0);
+    assertEquals(0, result.getZ(), 0);
+
+    // Four points on a line parallel to the X axis, far from it. Every location between the two
+    // middle points is a median, so the estimate stops moving once it is between them. If the
+    // shared ordinate changed by an ulp from one iteration to the next, a zero tolerance would
+    // never be met.
+    Coordinate[] line = coordArray(0, 4649776.1, 12, 4649776.1, 9, 4649776.1, 10, 4649776.1);
+    result = GeometricMedian.compute(line, 0, 1000);
+    assertTrue(result.isConverged());
+    assertTrue(result.getIterations() < 10);
+    assertTrue(result.getX() >= 9 && result.getX() <= 10);
+    assertEquals(4649776.1, result.getY(), 0);
+
+    // The convex quadrilateral standing upright in the plane y = 0.1.
+    Geometry upright = multiPoint3d(10, 0.1, 40, 40, 0.1, 30, 20, 0.1, 20, 30, 0.1, 10);
+    Geometry actual = Functions.geometricMedian(upright, 1e-15);
+    assertPoint(22.5, 0.1, 21.25, actual, FP_TOLERANCE);
+    assertEquals(0.1, actual.getCoordinate().getY(), 0);
+
+    // Points that are all the same share every ordinate, also where their mean is inexact. Both
+    // the centroid and the median are exactly that point.
+    Geometry inexact = multiPoint(0.1, 0.2, 0.1, 0.2, 0.1, 0.2);
+    assertPoint(0.1, 0.2, Functions.geometricMedian(inexact, 1e-6, 0), 0);
+    assertPoint(0.1, 0.2, Functions.geometricMedian(inexact, 0, 1000, true), 0);
+  }
+
+  @Test
+  public void centroidDoesNotOverflow() throws Exception {
+    // The sum of these ordinates is beyond the largest double. Their mean is not.
+    Geometry two = multiPoint(1e308, 0, 1e308, 0);
+    Geometry three = multiPoint(1e308, 0, 1e308, 0, 1e308, 0);
+    for (Geometry points : new Geometry[] {two, three}) {
+      GeometricMedian.Result result = GeometricMedian.compute(points.getCoordinates(), 1e-6, 1000);
+      assertTrue(result.isConverged());
+      assertEquals(1e308, result.getX(), 0);
+      assertEquals(0, result.getY(), 0);
+      assertEquals(0, result.getZ(), 0);
+      assertPoint(1e308, 0, Functions.geometricMedian(points, 1e-6, 1000, true), 0);
+    }
+    Geometry negative = multiPoint(-1e308, 0, -1e308, 0, -1e308, 0);
+    assertPoint(-1e308, 0, Functions.geometricMedian(negative, 1e-6, 1000, true), 0);
+
+    // Without an iteration the result is the centroid, here of points that are not all the same.
+    Geometry different = multiPoint(1e308, 0, 1.5e308, 0);
+    assertPoint(1.25e308, 0, Functions.geometricMedian(different, 1e-6, 0), 1e293);
+
+    // The largest double as a shared ordinate. Multiplied by a weight above one it overflows in
+    // the weighted sum, and the estimate still has exactly that ordinate.
+    Coordinate[] extreme =
+        coordArray(Double.MAX_VALUE, 0, Double.MAX_VALUE, 0, Double.MAX_VALUE, 1);
+    GeometricMedian.Result result = GeometricMedian.compute(extreme, 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(Double.MAX_VALUE, result.getX(), 0);
+    assertEquals(0, result.getY(), 1e-5);
+  }
+
+  @Test
+  public void distancesWhoseSquaresOverflow() throws Exception {
+    // A distance above about 1.3e154 is a double, but its square is not. Points that far apart
+    // take part in the iteration like any others. Here the centroid is the middle point, which is
+    // the median, and the other two points are 1e200 from it.
+    Geometry line = multiPoint(1e200, 0, 2e200, 0, 3e200, 0);
+    GeometricMedian.Result result = GeometricMedian.compute(line.getCoordinates(), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(2e200, result.getX(), 0);
+    assertEquals(0, result.getY(), 0);
+    assertEquals(0, result.getZ(), 0);
+    assertPoint(2e200, 0, Functions.geometricMedian(line, 1e-6, 1000, true), 0);
+
+    // Three points at the origin, which is therefore the median, and one at x = 1.7e154. The
+    // first iteration squares nothing that overflows. The second does: it starts 1.53e154 from
+    // the far point. The estimate then approaches the origin until it is within rounding error of
+    // it, as it does for such points at any scale. Doubles near 1.7e154 are about 3e138 apart.
+    double far = 1.7e154;
+    Coordinate[] majority = coordArray(0, 0, 0, 0, 0, 0, far, 0);
+    result = GeometricMedian.compute(majority, 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(0, result.getX(), 1e-14 * far);
+    assertEquals(0, result.getY(), 0);
+
+    // The points of leavesInputPointThatIsNotTheMedian, times 2^700. The square of every distance
+    // between two of them overflows. Multiplying by a power of two is exact, so the run takes the
+    // same steps as the run on the points themselves. At this scale adjacent doubles are far more
+    // than 1e-6 apart, so it is the run at tolerance 0 that it mirrors.
+    double scale = Math.pow(2, 700);
+    Coordinate[] unscaled = coordArray(-3, 0, 0, 0, 1, 0, 1, 0.1, 1, -0.1);
+    Coordinate[] scaled =
+        coordArray(-3 * scale, 0, 0, 0, scale, 0, scale, 0.1 * scale, scale, -0.1 * scale);
+    GeometricMedian.Result mirrored = GeometricMedian.compute(unscaled, 0, 1000);
+    result = GeometricMedian.compute(scaled, 1e-6, 1000);
+    assertTrue(mirrored.isConverged());
+    assertTrue(result.isConverged());
+    assertEquals((1 - 0.1 / Math.sqrt(3)) * scale, result.getX(), 1e-9 * scale);
+    assertEquals(0, result.getY(), 1e-9 * scale);
+    assertEquals(mirrored.getX() * scale, result.getX(), 0);
+    assertEquals(mirrored.getY() * scale, result.getY(), 0);
+    assertEquals(mirrored.getIterations(), result.getIterations());
+    Geometry scaledPoints = GEOMETRY_FACTORY.createMultiPointFromCoords(scaled);
+    assertPoint(
+        (1 - 0.1 / Math.sqrt(3)) * scale,
+        0,
+        Functions.geometricMedian(scaledPoints, 1e-6, 1000, true),
+        1e-9 * scale);
+
+    // Two points 2e308 apart. Their offset from each other is beyond the largest double, but the
+    // iteration never forms it. It only uses offsets from the estimate. The estimate starts at
+    // the centroid (0 0), which is 1e308 from either point and is a median of the two.
+    Geometry apart = multiPoint(1e308, 0, -1e308, 0);
+    result = GeometricMedian.compute(apart.getCoordinates(), 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(0, result.getX(), 0);
+    assertEquals(0, result.getY(), 0);
+    assertEquals(0, result.getZ(), 0);
+    assertPoint(0, 0, Functions.geometricMedian(apart, 1e-6, 1000, true), 0);
+
+    // A distance that had to be computed again is still compared with rounding error. The first
+    // two points are four units in the last place apart, about 6e284, the square of which
+    // overflows. Both count as sitting on an estimate that close to them, and the run settles
+    // there: the middle one of three points on a line is their median.
+    double large = 1e300;
+    Coordinate[] near = coordArray(large, 0, large + 4 * Math.ulp(large), 0, 0, 0);
+    result = GeometricMedian.compute(near, 1e-6, 1000);
+    assertTrue(result.isConverged());
+    assertEquals(large, result.getX(), 1e-14 * large);
+    assertEquals(0, result.getY(), 0);
+  }
+
+  @Test
+  public void neverConvergesOnNonFiniteEstimate() throws Exception {
+    // The centroid of these three points is at x = -1.7e308 / 3. The first point is more than
+    // 2.2e308 from it, which is beyond the largest double, so the first iteration cannot produce
+    // an estimate. The run then has not converged, and it returns the centroid instead of a
+    // location that is not a number.
+    Geometry apart = multiPoint(1.7e308, 0, -1.7e308, 0, -1.7e308, 0);
+    GeometricMedian.Result result = GeometricMedian.compute(apart.getCoordinates(), 1e-6, 1000);
+    assertFalse(result.isConverged());
+    assertEquals(1, result.getIterations());
+    assertEquals(-1.7e308 / 3, result.getX(), 0);
+    assertEquals(0, result.getY(), 0);
+    assertEquals(0, result.getZ(), 0);
+    assertPoint(-1.7e308 / 3, 0, Functions.geometricMedian(apart, 1e-6, 1000, false), 0);
+    Exception e =
+        assertThrows(Exception.class, () -> Functions.geometricMedian(apart, 1e-6, 1000, true));
+    assertEquals("Median failed to converge within 1.0E-06 after 1000 iterations.", e.getMessage());
+
+    // The offset from the centroid (3.4e307 3.4e307) to the first point is 1.36e308 along either
+    // axis, which is a double. Their distance, 1.36e308 * sqrt(2), is not.
+    Coordinate[] diagonal = coordArray(1.7e308, 1.7e308, 0, 0, 0, 0, 0, 0, 0, 0);
+    result = GeometricMedian.compute(diagonal, 1e-6, 1000);
+    assertFalse(result.isConverged());
+    assertEquals(1, result.getIterations());
+    assertEquals(1.7e308 / 5, result.getX(), 0);
+    assertEquals(1.7e308 / 5, result.getY(), 0);
+
+    // A run can also fail after some iterations. The median of these points is the double point
+    // at x = -1e308. The estimate starts at the centroid, x = -1e308 / 3, and moves towards the
+    // median until it is too far from the first point for their offset to be a double. The run
+    // ends there with the last estimate it had.
+    Coordinate[] drifting = coordArray(1e308, 0, -1e308, 0, -1e308, 0);
+    result = GeometricMedian.compute(drifting, 1e-6, 1000);
+    assertFalse(result.isConverged());
+    assertTrue(result.getIterations() > 1);
+    assertTrue(result.getX() < -1e308 / 3);
+    assertTrue(result.getX() >= -1e308);
+    assertEquals(0, result.getY(), 0);
+
+    // An ordinate that is not finite leaves no finite estimate to return. The run has not
+    // converged then either.
+    Coordinate[] infinite = coordArray(Double.POSITIVE_INFINITY, 0, 0, 0, 1, 1);
+    Coordinate[] notNumber = coordArray(Double.NaN, 0, 0, 0, 1, 1);
+    assertFalse(GeometricMedian.compute(infinite, 1e-6, 1000).isConverged());
+    assertFalse(GeometricMedian.compute(notNumber, 1e-6, 1000).isConverged());
+
+    // Whatever the tolerance, a run that has converged has a finite estimate.
+    Coordinate[][] inputs = {apart.getCoordinates(), diagonal, drifting, infinite, notNumber};
+    double[] tolerances = {0, 1e-6, Double.POSITIVE_INFINITY, Double.NaN};
+    for (Coordinate[] input : inputs) {
+      for (double tolerance : tolerances) {
+        result = GeometricMedian.compute(input, tolerance, 1000);
+        boolean finite =
+            Double.isFinite(result.getX())
+                && Double.isFinite(result.getY())
+                && Double.isFinite(result.getZ());
+        assertTrue(finite || !result.isConverged());
+      }
+    }
   }
 
   @Test
