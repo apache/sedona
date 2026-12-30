@@ -29,7 +29,8 @@ skip = [
     "site/*",
     "spark/common/src/main/java/org/apache/sedona/sql/datasources/osmpbf/build/*",
     "spark/common/src/test/resources/*",
-    "tools/maven/scalafmt.conf"
+    "tools/maven/scalafmt.conf",
+    "spark-shaded/src/main/appended-resources/META-INF/*",
 ]
 # ---------------------------------------------------------------------------
 # Root pyproject.toml used only for documentation & dev dependency management.

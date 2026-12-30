@@ -426,6 +426,12 @@ cp apache-sedona-${SEDONA_VERSION}-src/spark-shaded/target/sedona-*${SEDONA_VERS
 # Clean up Maven wrappers
 rm -f /tmp/mvn-java11 /tmp/mvn-java17
 
+# Add LICENSE and NOTICE to the binary package. The jars already contain both, including the
+# entries for bundled third-party components (spark-shaded/src/main/appended-resources).
+LICENSE_JAR=apache-sedona-${SEDONA_VERSION}-bin/sedona-spark-shaded-4.1_2.13-${SEDONA_VERSION}.jar
+unzip -p "$LICENSE_JAR" META-INF/LICENSE > apache-sedona-${SEDONA_VERSION}-bin/LICENSE
+unzip -p "$LICENSE_JAR" META-INF/NOTICE | sed 's/^org.apache.sedona:.*/Apache Sedona/' > apache-sedona-${SEDONA_VERSION}-bin/NOTICE
+
 tar czf apache-sedona-${SEDONA_VERSION}-bin.tar.gz apache-sedona-${SEDONA_VERSION}-bin
 
 # Create checksums and signatures for binary files

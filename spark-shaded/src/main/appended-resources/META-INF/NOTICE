@@ -1,0 +1,55 @@
+
+This product was derived from the GeoSpark project.
+GeoSpark development team
+Copyright 2015-2020
+
+This product bundles the components below. Their notices are reproduced here.
+
+Apache Batik
+Copyright 1999-2023 The Apache Software Foundation
+
+  This software contains code from the World Wide Web Consortium (W3C) for the
+  Document Object Model API (DOM API) and SVG Document Type Definition (DTD).
+
+Apache DataSketches Java
+Copyright 2015-2024 The Apache Software Foundation
+
+Apache DataSketches Memory
+Copyright 2024 - The Apache Software Foundation
+
+  Copyright 2015-2018 Yahoo Inc.
+  Copyright 2019-2020 Verizon Media
+  Copyright 2021 Yahoo Inc.
+
+  Prior to moving to ASF, the software for this project was developed at
+  Yahoo Inc. (https://developer.yahoo.com).
+
+Apache HttpClient Mime
+Copyright 1999-2022 The Apache Software Foundation
+
+Apache XML Commons XML APIs
+Copyright 1999-2009 The Apache Software Foundation.
+
+  Portions of this software were originally based on the following:
+    - software copyright (c) 1999, IBM Corporation., http://www.ibm.com.
+    - software copyright (c) 1999, Sun Microsystems., http://www.sun.com.
+    - software copyright (c) 2000 World Wide Web Consortium, http://www.w3.org
+
+Apache XML Graphics Commons
+Copyright 2006-2023 The Apache Software Foundation
+
+Joda-Time
+
+  This product includes software developed by
+  Joda.org (https://www.joda.org/).
+
+Proj4Sedona
+
+  This product includes an index of coordinate system names and codes derived from the
+  Esri projection engine database documentation (https://github.com/Esri/projection-engine-db-doc),
+  Copyright Esri, licensed under the Apache License, Version 2.0.
+
+MXParser
+
+  This product includes software developed by the Indiana University Extreme! Lab.
+  For further information please visit http://www.extreme.indiana.edu/

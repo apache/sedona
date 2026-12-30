@@ -252,6 +252,9 @@
                                     <exclude>commons-pool:commons-pool</exclude>
                                     <exclude>commons-io:commons-io</exclude>
                                     <exclude>commons-logging:commons-logging</exclude>
+                                    <!-- Some phtree source files have a GPL-3.0-or-later header. phtree comes in
+                                         through campskeleton and tinspin-indexes, and Sedona does not use it. -->
+                                    <exclude>ch.ethz.globis.phtree:phtree</exclude>
                                 </excludes>
                             </artifactSet>
                             <relocations>
@@ -283,6 +286,14 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- These classes are derived from j3d.org code under LGPL-2.1, which an ASF
+                                     release must not contain. The straight skeleton code does not use them. -->
+                                <filter>
+                                    <artifact>org.datasyslab:campskeleton</artifact>
+                                    <excludes>
+                                        <exclude>org/twak/utils/triangulate/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>
