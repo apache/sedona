@@ -25,8 +25,8 @@ Python UDF 可以接收栅格列作为输入，并返回普通的 Spark 值或�
 
 Python UDF 接收栅格**输入**从 `v1.6.0` 起支持；从 UDF **返回**栅格从 `v1.9.1` 起支持。
 
-在 Sedona 中处理栅格，推荐使用 UDF。如果想不借助 Python、直接在 SQL 中做逐像素运算，请参阅
-[地图代数](Raster-map-algebra.md)。
+在 Sedona 中处理栅格，推荐使用 UDF。UDF 也取代了已被移除的 `RS_MapAlgebra` 函数：
+[迁移指南](../../setup/migration-2.0.md#rs_mapalgebra-removed)说明了如何把脚本改写为 UDF。
 
 {% raw %}
 
@@ -304,6 +304,6 @@ df.select(process(col("rast")).alias("rast"))
 
 ### 延伸阅读
 
-* [地图代数](Raster-map-algebra.md) —— 在 SQL 中对波段值数组做逐像素运算
+* [地图代数](Raster-map-algebra.md) —— 用栅格 UDF 实现 NDVI 与 AWEI
 * [在 Python 中处理栅格 DataFrame](../../tutorial/raster.md#working-with-raster-dataframes-in-python) —— 把栅格收集到 driver 端
 * [栅格函数](Raster-Functions.md) —— 完整的 `RS_` 算子清单

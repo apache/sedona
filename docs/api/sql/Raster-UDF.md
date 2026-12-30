@@ -26,8 +26,9 @@ scikit-learn, rasterio, or any other library in your Python environment.
 Raster **input** to Python UDFs has been supported since `v1.6.0`. Returning a raster **from** a UDF is
 supported since `v1.9.1`.
 
-UDFs are the recommended way to process rasters in Sedona. For per-pixel arithmetic in SQL, without
-Python, see [Map algebra](Raster-map-algebra.md).
+UDFs are the recommended way to process rasters in Sedona. They replace the `RS_MapAlgebra` function,
+which has been removed: the [migration guide](../../setup/migration-2.0.md#rs_mapalgebra-removed) shows
+how to rewrite a script as a UDF.
 
 ### Reading pixel data
 
@@ -302,6 +303,6 @@ to write it today.
 
 ### Further reading
 
-* [Map algebra](Raster-map-algebra.md) — per-pixel arithmetic in SQL, on arrays of band values
+* [Map algebra](Raster-map-algebra.md) — NDVI and AWEI written as raster UDFs
 * [Raster DataFrames in Python](../../tutorial/raster.md#working-with-raster-dataframes-in-python) — collecting rasters to the driver
 * [Raster functions](Raster-Functions.md) — the full `RS_` operator surface

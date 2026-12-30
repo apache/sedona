@@ -103,7 +103,7 @@ The walkthrough uses a single 2-band GeoTIFF — red and near-infrared reflectan
     | :--- | :--- |
     | ![Multi-band](../image/raster-tutorial/real-rgb.png) | ![Single-band](../image/raster-tutorial/real-singleband.png) |
 
-    `RS_NumBands(rast)` would return `3` and `1` respectively. Band-level functions like `RS_Band(rast, ARRAY(1,2,3))` and `RS_BandAsArray` work the same way on both.
+    `RS_NumBands(rast)` would return `3` and `1` respectively. Band-level functions like `RS_Band(rast, ARRAY(1,2,3))` work the same way on both, and so do [Raster UDFs](../api/sql/Raster-UDF.md).
 
 ### 1. Create the input scene
 
@@ -267,46 +267,27 @@ NDVI = (NIR − Red) / (NIR + Red)
 
 A [Raster UDF](../api/sql/Raster-UDF.md) runs a per-pixel calculation over one or more bands. It receives the pixels as a NumPy array and returns a new raster on the same grid. Converting to `float64` (double) preserves the negative side of the NDVI range:
 
-=== "Python"
+```python
+import numpy as np
+from pyspark.sql.functions import col, udf
 
-	```python
-	import numpy as np
-	from pyspark.sql.functions import col, udf
-
-	from sedona.spark.sql.types import RasterType
+from sedona.spark.sql.types import RasterType
 
 
-	@udf(returnType=RasterType())
-	def ndvi(raster):
-	    a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
-	    red, nir = a[0], a[1]
-	    return raster.with_bands((nir - red) / (nir + red + 1e-6))
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
+    red, nir = a[0], a[1]
+    return raster.with_bands((nir - red) / (nir + red + 1e-6))
 
 
-	ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
-	ndviDf.createOrReplaceTempView("ndviDf")
-	```
-
-=== "SQL"
-
-	```sql
-	-- The same calculation without Python: RS_BandAsArray reads a band as an array,
-	-- Spark's zip_with combines two arrays pixel by pixel, and RS_AddBandFromArray
-	-- writes the result into a copy of the raster whose pixels are doubles.
-	CREATE OR REPLACE TEMP VIEW ndviDf AS
-	SELECT RS_Band(
-	         RS_AddBandFromArray(
-	           RS_SetPixelType(rast, 'D'),
-	           zip_with(RS_BandAsArray(rast, 2), RS_BandAsArray(rast, 1),
-	                    (nir, red) -> (nir - red) / (nir + red + 1e-6)),
-	           1),
-	         ARRAY(1)) AS rast
-	FROM rasterDf
-	```
+ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
+ndviDf.createOrReplaceTempView("ndviDf")
+```
 
 ![NDVI detail](../image/raster-tutorial/ndvi-math.svg)
 
-A Raster UDF is the most general processing primitive — masking, thresholding, and arithmetic between bands or between rasters all fit the same shape, and the pixels are available to NumPy, SciPy, scikit-learn, and rasterio. See [Raster UDFs](../api/sql/Raster-UDF.md) for the details, [Map algebra](../api/sql/Raster-map-algebra.md) for the SQL functions that work on arrays of band values, and [Raster processing](#raster-processing-reference) below for alternatives (`RS_Clip`, `RS_Resample`, `RS_SetValues`).
+A Raster UDF is the most general processing primitive — masking, thresholding, and arithmetic between bands or between rasters all fit the same shape, and the pixels are available to NumPy, SciPy, scikit-learn, and rasterio. See [Raster UDFs](../api/sql/Raster-UDF.md) for the details, [Map algebra](../api/sql/Raster-map-algebra.md) for more indices written as UDFs, and [Raster processing](#raster-processing-reference) below for alternatives (`RS_Clip`, `RS_Resample`, `RS_SetValues`).
 
 ### 6. Visualize the processed raster
 
@@ -609,8 +590,7 @@ def delta(after, before):
 )
 ```
 
-See [Raster UDFs](../api/sql/Raster-UDF.md) for the details and the limits to be aware of, and
-[Map algebra](../api/sql/Raster-map-algebra.md) for per-pixel arithmetic in SQL, on arrays of band values.
+See [Raster UDFs](../api/sql/Raster-UDF.md) for the details and the limits to be aware of.
 
 ## Raster–vector interop
 

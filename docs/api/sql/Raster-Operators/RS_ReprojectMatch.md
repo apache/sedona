@@ -45,13 +45,29 @@ Since: `v1.6.0`
 
 SQL Example
 
+The example reprojects two test rasters that lie in different UTM zones onto each other's grid. A
+[Raster UDF](../Raster-UDF.md), registered under the name `wave`, draws the test pattern:
+
+```python
+import numpy as np
+from pyspark.sql.functions import udf
+
+from sedona.spark.sql.types import RasterType
+
+
+@udf(returnType=RasterType())
+def wave(raster, axis):
+    # sin(0.2 * column) when axis is 'x', sin(0.2 * row) when axis is 'y'
+    rows, cols = np.indices((raster.height, raster.width))
+    return raster.with_bands(np.sin((cols if axis == "x" else rows) * 0.2))
+
+
+sedona.udf.register("wave", wave)
+```
+
 ```sql
 WITH t AS (
-    SELECT RS_AddBandFromArray(
-               RS_MakeEmptyRaster(1, 500, 500, 308736, 4091167, 1000, -1000, 0, 0, 32611),
-               transform(sequence(0, 249999), i -> sin((i % 500) * 0.2D)), 1) rast1,
-           RS_AddBandFromArray(
-               RS_MakeEmptyRaster(1, 500, 500, 16536, 4185970, 1000, -1000, 0, 0, 32612),
-               transform(sequence(0, 249999), i -> sin((i div 500) * 0.2D)), 1) rast2
+    SELECT wave(RS_MakeEmptyRaster(1, 500, 500, 308736, 4091167, 1000, -1000, 0, 0, 32611), 'x') rast1,
+           wave(RS_MakeEmptyRaster(1, 500, 500, 16536, 4185970, 1000, -1000, 0, 0, 32612), 'y') rast2
 ) SELECT t.rast1, t.rast2, RS_ReprojectMatch(rast1, rast2) rast12, RS_ReprojectMatch(rast2, rast1) rast21 FROM t
 ```

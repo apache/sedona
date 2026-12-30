@@ -103,7 +103,7 @@ Scala、Java、Python、R 等所有 Sedona 语言绑定都已支持栅格能力�
     | :--- | :--- |
     | ![多波段](../image/raster-tutorial/real-rgb.png) | ![单波段](../image/raster-tutorial/real-singleband.png) |
 
-    它们的 `RS_NumBands(rast)` 分别返回 `3` 和 `1`。`RS_Band(rast, ARRAY(1,2,3))`、`RS_BandAsArray` 等波段级函数在两类栅格上用法一致。
+    它们的 `RS_NumBands(rast)` 分别返回 `3` 和 `1`。`RS_Band(rast, ARRAY(1,2,3))` 等波段级函数在两类栅格上用法一致，[栅格 UDF](../api/sql/Raster-UDF.md) 也是如此。
 
 ### 1. 准备输入场景
 
@@ -264,46 +264,27 @@ NDVI = (NIR − Red) / (NIR + Red)
 
 [栅格 UDF](../api/sql/Raster-UDF.md) 在一个或多个波段上执行逐像素计算。它以 NumPy 数组的形式获得像素，并返回同一网格上的新栅格。先转换为 `float64`（double）可以保留 NDVI 的负值范围：
 
-=== "Python"
+```python
+import numpy as np
+from pyspark.sql.functions import col, udf
 
-	```python
-	import numpy as np
-	from pyspark.sql.functions import col, udf
-
-	from sedona.spark.sql.types import RasterType
+from sedona.spark.sql.types import RasterType
 
 
-	@udf(returnType=RasterType())
-	def ndvi(raster):
-	    a = raster.as_numpy().astype(np.float64)  # （波段、高、宽）
-	    red, nir = a[0], a[1]
-	    return raster.with_bands((nir - red) / (nir + red + 1e-6))
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)  # （波段、高、宽）
+    red, nir = a[0], a[1]
+    return raster.with_bands((nir - red) / (nir + red + 1e-6))
 
 
-	ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
-	ndviDf.createOrReplaceTempView("ndviDf")
-	```
-
-=== "SQL"
-
-	```sql
-	-- 不借助 Python 的同一计算：RS_BandAsArray 把波段读成数组，
-	-- Spark 的 zip_with 逐像素合并两个数组，RS_AddBandFromArray
-	-- 再把结果写入像素类型为 double 的栅格副本。
-	CREATE OR REPLACE TEMP VIEW ndviDf AS
-	SELECT RS_Band(
-	         RS_AddBandFromArray(
-	           RS_SetPixelType(rast, 'D'),
-	           zip_with(RS_BandAsArray(rast, 2), RS_BandAsArray(rast, 1),
-	                    (nir, red) -> (nir - red) / (nir + red + 1e-6)),
-	           1),
-	         ARRAY(1)) AS rast
-	FROM rasterDf
-	```
+ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
+ndviDf.createOrReplaceTempView("ndviDf")
+```
 
 ![NDVI 示意](../image/raster-tutorial/ndvi-math.svg)
 
-栅格 UDF 是最通用的处理原语 —— 遮罩、阈值过滤、不同波段或不同栅格之间的算术运算，都可以用同样的形式写出来，而且像素可以直接交给 NumPy、SciPy、scikit-learn 与 rasterio 处理。详情见[栅格 UDF](../api/sql/Raster-UDF.md)；作用于波段值数组的 SQL 函数见 [Map algebra](../api/sql/Raster-map-algebra.md)；其他备选算子（`RS_Clip`、`RS_Resample`、`RS_SetValues`）见下文的 [栅格处理参考](#raster-processing-reference)。
+栅格 UDF 是最通用的处理原语 —— 遮罩、阈值过滤、不同波段或不同栅格之间的算术运算，都可以用同样的形式写出来，而且像素可以直接交给 NumPy、SciPy、scikit-learn 与 rasterio 处理。详情见[栅格 UDF](../api/sql/Raster-UDF.md)；更多用 UDF 实现的指数见 [Map algebra](../api/sql/Raster-map-algebra.md)；其他备选算子（`RS_Clip`、`RS_Resample`、`RS_SetValues`）见下文的 [栅格处理参考](#raster-processing-reference)。
 
 ### 6. 可视化处理结果
 
@@ -576,7 +557,7 @@ def delta(after, before):
 )
 ```
 
-详情以及需要注意的限制见[栅格 UDF](../api/sql/Raster-UDF.md)；在 SQL 中对波段值数组做逐像素运算见 [Map algebra](../api/sql/Raster-map-algebra.md)。
+详情以及需要注意的限制见[栅格 UDF](../api/sql/Raster-UDF.md)。
 
 ## 栅格与矢量互通
 

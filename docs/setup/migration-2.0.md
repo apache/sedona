@@ -112,17 +112,12 @@ so queries that use it fail until rewritten:
 
 `RS_MapAlgebra`, deprecated since 1.9.1, is removed together with the Jiffle script library it
 ran on, so queries that use it fail until rewritten. Sedona's jars no longer contain Jiffle, or
-the ANTLR and Janino classes that were bundled for it. Replace a script in one of two ways:
+the ANTLR and Janino classes that were bundled for it.
 
-* **A [Raster UDF](../api/sql/Raster-UDF.md)** in Python. It receives the pixels as a NumPy
-  array and returns a raster, and it takes one raster or several, so it covers both forms of
-  `RS_MapAlgebra`.
-* **The array functions** in SQL. Read each band with `RS_BandAsArray`, combine the arrays with
-  the [map algebra operators](../api/sql/Raster-Functions.md#map-algebra-operators) or with
-  Spark's `transform` and `zip_with`, and write the result with `RS_AddBandFromArray`.
-  [Map algebra](../api/sql/Raster-map-algebra.md) has worked examples.
-
-For example, NDVI from a raster whose first band is red and fourth band is near-infrared:
+Replace a script with a [Raster UDF](../api/sql/Raster-UDF.md). The UDF receives the pixels as a
+NumPy array and returns a raster, and it takes one raster or several, so it covers both forms of
+`RS_MapAlgebra`. For example, NDVI from a raster whose first band is red and fourth band is
+near-infrared:
 
 ```python
 # Sedona 1.x
@@ -141,7 +136,12 @@ def ndvi(raster):
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-The NumPy array numbers bands from 0, as the script did. `RS_BandAsArray` numbers them from 1.
+The NumPy array numbers bands from 0, as the script did. The array's dtype sets the pixel type
+of the result, which was the `pixelType` argument, and `with_bands(..., nodata=)` replaces the
+`noDataValue` argument. To keep a SQL query, register the UDF with
+`sedona.udf.register("ndvi", ndvi)` and call `ndvi(rast)` in the query.
+[Raster UDFs](../api/sql/Raster-UDF.md) covers UDFs over two rasters, NODATA handling and UDFs
+written in Scala or Java.
 
 ## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
 
