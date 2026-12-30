@@ -169,8 +169,9 @@ def _frame_join(
     # Handle column naming with suffixes.
     final_columns = []
 
-    # Add geometry column (always from left for GeoPandas compatibility).
-    final_columns.append("l_geometry as geometry")
+    # Like GeoPandas, a right join keeps the right geometry, any other join the left one.
+    geometry_col = "r_geometry" if how == "right" else "l_geometry"
+    final_columns.append(f"{geometry_col} as geometry")
 
     # Add other columns with suffix handling.
     left_data_cols = [

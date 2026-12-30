@@ -145,6 +145,22 @@ class TestSpatialJoin(TestGeopandasBase):
             assert type(joined) is GeoDataFrame
             assert "geometry" in joined.columns
 
+    @pytest.mark.parametrize("how", ["inner", "left", "right"])
+    def test_sjoin_keeps_the_geometry_of_the_join_side(self, how):
+        left = {"id": [1, 2], "geometry": [Point(0.5, 0.5), Point(9, 9)]}
+        right = {"id": [3, 4], "geometry": [self.sq, Point(20, 20)]}
+
+        def rows(joined):
+            # -1 stands for the missing side of an unmatched row
+            ids = joined[["id_left", "id_right"]].fillna(-1).astype(int)
+            return sorted(
+                zip(ids["id_left"], ids["id_right"], joined.geometry.to_wkt())
+            )
+
+        actual = sjoin(GeoDataFrame(left), GeoDataFrame(right), how=how)
+        expected = gpd.sjoin(gpd.GeoDataFrame(left), gpd.GeoDataFrame(right), how=how)
+        assert rows(actual.to_geopandas()) == rows(expected)
+
     def test_sjoin_column_suffixes(self):
         """Test column suffix handling"""
         joined = sjoin(self.gdf1, self.gdf2, lsuffix="L", rsuffix="R")
