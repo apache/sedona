@@ -94,7 +94,7 @@ UDF 可以接收多个栅格列，例如用一个场景减去另一个场景，�
 
 ### 基于数组的函数
 
-Sedona 还提供了在波段值数组上进行计算的 SQL 函数：`RS_BandAsArray` 以及基于数组的地图代数函数，如 `RS_Add`、`RS_Multiply` 等。这些函数未被弃用，[Map Algebra Operators](Raster-Functions.md#map-algebra-operators) 列出了全部函数，但在 Sedona 中处理栅格，推荐使用栅格 UDF。
+Sedona 还提供了在波段值数组上进行计算的 SQL 函数：`RS_BandAsArray` 以及基于数组的地图代数函数，如 `RS_Add`、`RS_Multiply` 等，[Map Algebra Operators](Raster-Functions.md#map-algebra-operators) 列出了全部函数。在 Sedona 中处理栅格，推荐使用栅格 UDF。
 
 也可以使用基于数组的地图代数函数实现相同的 NDVI 计算：
 

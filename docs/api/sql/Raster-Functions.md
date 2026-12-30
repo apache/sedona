@@ -148,8 +148,7 @@ These functions split rasters into tiles.
 
 These functions convert between raster bands and arrays for map algebra operations. Note that
 `RS_MapAlgebra` has been removed — see [Raster UDFs](Raster-UDF.md) for the recommended way to process
-rasters, and [Map algebra](Raster-map-algebra.md) for the array-based functions, which are not
-deprecated.
+rasters, and [Map algebra](Raster-map-algebra.md) for examples.
 
 | Function | Return type | Description | Since |
 | :--- | :--- | :--- | :--- |

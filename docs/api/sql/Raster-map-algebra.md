@@ -95,7 +95,7 @@ A UDF can take several raster columns, for example to subtract one scene from an
 
 ### Array based functions
 
-Sedona also has SQL functions that calculate on arrays of band values: `RS_BandAsArray` and the array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc. They are not deprecated, and [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) lists them, but Raster UDFs are the recommended way to process rasters.
+Sedona also has SQL functions that calculate on arrays of band values: `RS_BandAsArray` and the array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc. [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) lists them. Raster UDFs are the recommended way to process rasters.
 
 We can implement the same NDVI calculation using the array based map algebra functions:
 
