@@ -5655,19 +5655,23 @@ class GeoSeries(GeoFrame, pspd.Series):
 
     @property
     def bounds(self) -> pspd.DataFrame:
-        selects = [
-            stf.ST_XMin(self.spark.column).alias("minx"),
-            stf.ST_YMin(self.spark.column).alias("miny"),
-            stf.ST_XMax(self.spark.column).alias("maxx"),
-            stf.ST_YMax(self.spark.column).alias("maxy"),
-        ]
+        source = self._internal.resolved_copy
+        geometry = source.data_spark_columns[0]
+        index_column_names = source.index_spark_column_names
 
-        df = self._internal.spark_frame
-
-        sdf = df.select(*selects)
+        sdf = source.spark_frame.select(
+            *source.index_spark_columns,
+            stf.ST_XMin(geometry).alias("minx"),
+            stf.ST_YMin(geometry).alias("miny"),
+            stf.ST_XMax(geometry).alias("maxx"),
+            stf.ST_YMax(geometry).alias("maxy"),
+            scol_for(source.spark_frame, NATURAL_ORDER_COLUMN_NAME),
+        )
         internal = InternalFrame(
             spark_frame=sdf,
-            index_spark_columns=None,
+            index_spark_columns=[scol_for(sdf, name) for name in index_column_names],
+            index_names=source.index_names,
+            index_fields=source.index_fields,
             column_labels=[("minx",), ("miny",), ("maxx",), ("maxy",)],
             data_spark_columns=[
                 scol_for(sdf, "minx"),

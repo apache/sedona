@@ -2286,6 +2286,35 @@ class TestGeoSeries(TestGeopandasBase):
         df_result = geoseries.to_geoframe().bounds
         pd.testing.assert_frame_equal(df_result.to_pandas(), expected)
 
+    @pytest.mark.parametrize(
+        "index",
+        [
+            pd.Index([30, 10, 20], name="id"),
+            pd.Index(["a", "b", "a"]),
+            pd.MultiIndex.from_tuples(
+                [("a", 1), ("a", 2), ("b", 1)], names=["key", None]
+            ),
+        ],
+    )
+    def test_bounds_preserves_index(self, index):
+        d = [Point(2, 1), None, LineString([(0, 1), (1, 2)])]
+        expected = gpd.GeoSeries(d, index=index).bounds
+
+        geoseries = sgpd.GeoSeries(d, index=index)
+        pd.testing.assert_frame_equal(geoseries.bounds.to_pandas(), expected)
+
+        df_result = geoseries.to_geoframe().bounds
+        pd.testing.assert_frame_equal(df_result.to_pandas(), expected)
+
+    def test_bounds_after_filter(self):
+        gdf = sgpd.GeoDataFrame(
+            {"value": [1, 2, 3], "geometry": [Point(i, i) for i in range(3)]}
+        )
+        filtered = gdf[gdf["value"] > 1]
+        result = filtered.bounds.to_pandas().sort_index()
+        assert result.index.tolist() == [1, 2]
+        assert result["minx"].tolist() == [1.0, 2.0]
+
     def test_total_bounds(self, monkeypatch):
         d = [
             Point(3, -1),
