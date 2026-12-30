@@ -29,6 +29,7 @@ import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import org.apache.commons.lang3.tuple.Pair;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.apache.sedona.common.approximate.StraightSkeleton;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
@@ -52,6 +53,7 @@ import org.locationtech.jts.geom.Point;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.geom.util.AffineTransformation;
 import org.locationtech.jts.geom.util.GeometryFixer;
+import org.locationtech.jts.geom.util.PolygonExtracter;
 import org.locationtech.jts.io.ByteOrderValues;
 import org.locationtech.jts.io.gml2.GMLWriter;
 import org.locationtech.jts.io.kml.KMLWriter;
@@ -211,6 +213,7 @@ public class Functions {
     return Math.sqrt(closest);
   }
 
+  @NullOnEmpty
   public static Double azimuth(Geometry left, Geometry right) {
     Coordinate leftCoordinate = left.getCoordinate();
     Coordinate rightCoordinate = right.getCoordinate();
@@ -502,10 +505,8 @@ public class Functions {
     return offsetCurve(geometry, distance, BufferParameters.DEFAULT_QUADRANT_SEGMENTS);
   }
 
+  @NullOnEmpty
   public static Geometry offsetCurve(Geometry geometry, double distance, int quadrantSegments) {
-    if (geometry.isEmpty()) {
-      return null;
-    }
     BufferParameters bufferParameters = new BufferParameters();
     bufferParameters.setQuadrantSegments(quadrantSegments);
     OffsetCurve oc = new OffsetCurve(geometry, distance, bufferParameters);
@@ -683,17 +684,13 @@ public class Functions {
     return Box3D.fromGeometry(geometry);
   }
 
+  @NullOnEmpty
   public static Double distance(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
     return left.distance(right);
   }
 
+  @NullOnEmpty
   public static Double distance3d(Geometry left, Geometry right) {
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
     return new Distance3DOp(left, right).distance();
   }
 
@@ -724,34 +721,39 @@ public class Functions {
     return geometry;
   }
 
+  @NullOnEmpty
   public static Double x(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().x;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double y(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().y;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double z(Geometry geometry) {
-    if (geometry instanceof Point && geometry.getCoordinate() != null) {
+    if (geometry instanceof Point) {
       return geometry.getCoordinate().z;
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double m(Geometry geom) {
-    if (geom instanceof Point && geom.getCoordinate() != null) {
+    if (geom instanceof Point) {
       return geom.getCoordinate().getM();
     }
     return null;
   }
 
+  @NullOnEmpty
   public static Double mMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -762,6 +764,7 @@ public class Functions {
     return min == Double.MAX_VALUE ? null : min;
   }
 
+  @NullOnEmpty
   public static Double mMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -772,6 +775,7 @@ public class Functions {
     return max == -Double.MAX_VALUE ? null : max;
   }
 
+  @NullOnEmpty
   public static Double xMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -789,6 +793,7 @@ public class Functions {
     return box == null ? null : box.getXMin();
   }
 
+  @NullOnEmpty
   public static Double xMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -806,6 +811,7 @@ public class Functions {
     return box == null ? null : box.getXMax();
   }
 
+  @NullOnEmpty
   public static Double yMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -823,6 +829,7 @@ public class Functions {
     return box == null ? null : box.getYMin();
   }
 
+  @NullOnEmpty
   public static Double yMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -840,6 +847,7 @@ public class Functions {
     return box == null ? null : box.getYMax();
   }
 
+  @NullOnEmpty
   public static Double zMax(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double max = -Double.MAX_VALUE;
@@ -854,6 +862,7 @@ public class Functions {
     return box == null ? null : box.getZMax();
   }
 
+  @NullOnEmpty
   public static Double zMin(Geometry geometry) {
     Coordinate[] points = geometry.getCoordinates();
     double min = Double.MAX_VALUE;
@@ -1136,19 +1145,13 @@ public class Functions {
     return null;
   }
 
+  @NullOnEmpty
   public static String asGML(Geometry geometry) {
-    // As in PostGIS: null for an empty geometry
-    if (geometry.isEmpty()) {
-      return null;
-    }
     return new GMLWriter().write(withoutEmptyPoints(geometry));
   }
 
+  @NullOnEmpty
   public static String asKML(Geometry geometry) {
-    // As in PostGIS: null for an empty geometry
-    if (geometry.isEmpty()) {
-      return null;
-    }
     return new KMLWriter().write(withoutEmptyPoints(geometry));
   }
 
@@ -1326,6 +1329,7 @@ public class Functions {
     return addPoint(linestring, point, -1);
   }
 
+  @NullOnEmpty
   public static Geometry addPoint(Geometry linestring, Geometry point, int position) {
     if (linestring instanceof LineString && point instanceof Point) {
       List<Coordinate> coordinates = new ArrayList<>(Arrays.asList(linestring.getCoordinates()));
@@ -1370,6 +1374,7 @@ public class Functions {
     return removeRepeatedPoints(geom, 0);
   }
 
+  @NullOnEmpty
   public static Geometry setPoint(Geometry linestring, int position, Geometry point) {
     if (linestring instanceof LineString) {
       List<Coordinate> coordinates = new ArrayList<>(Arrays.asList(linestring.getCoordinates()));
@@ -1409,9 +1414,12 @@ public class Functions {
 
   public static Geometry shortestLine(Geometry left, Geometry right) {
     GeomUtils.checkSameSRID(left, right);
-    if (left.isEmpty() || right.isEmpty()) {
-      return null;
-    }
+    return shortestLineInSameSRID(left, right);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Geometry shortestLineInSameSRID(Geometry left, Geometry right) {
     DistanceOp distanceOp = new DistanceOp(left, right);
     Coordinate[] closestPoints = distanceOp.nearestPoints();
     return left.getFactory().createLineString(closestPoints);
@@ -1468,7 +1476,12 @@ public class Functions {
     builder.setSites(geom);
     builder.setTolerance(tolerance);
     if (extendTo != null) {
-      builder.setClipEnvelope(extendTo.getEnvelopeInternal());
+      Envelope extent = extendTo.getEnvelopeInternal();
+      // A zero-area clip cannot contain a Voronoi cell. A null extent uses the default below.
+      if (extent.getArea() == 0) {
+        return geom.getFactory().createGeometryCollection();
+      }
+      builder.setClipEnvelope(extent);
     } else {
       Envelope e = geom.getEnvelopeInternal();
       e.expandBy(Math.max(e.getWidth(), e.getHeight()));
@@ -1608,7 +1621,7 @@ public class Functions {
   }
 
   public static InscribedCircle maximumInscribedCircle(Geometry geometry) {
-    return maximumInscribedCircle(geometry, defaultMaximumInscribedCircleTolerance(geometry));
+    return maximumInscribedCircle(geometry, 0.0);
   }
 
   private static double defaultMaximumInscribedCircleTolerance(Geometry geometry) {
@@ -1617,6 +1630,7 @@ public class Functions {
     return size / 1000.0;
   }
 
+  @NullOnEmpty
   public static InscribedCircle maximumInscribedCircle(Geometry geometry, double tolerance) {
     if (Double.isNaN(tolerance)) {
       return null;
@@ -1629,7 +1643,7 @@ public class Functions {
     // A non-empty zero-extent geometry has no positive automatic tolerance.
     // GEOS returns the coincident center and boundary point for this case,
     // while JTS rejects a zero tolerance before evaluating the geometry.
-    if (tolerance == 0.0 && !geometry.isEmpty()) {
+    if (tolerance == 0.0) {
       Point point = geometry.getFactory().createPoint(geometry.getCoordinate());
       return new InscribedCircle(point, point.copy(), 0.0);
     }
@@ -1852,12 +1866,23 @@ public class Functions {
   }
 
   public static Geometry triangulatePolygon(Geometry geom) {
-    return ConstrainedDelaunayTriangulator.triangulate(geom);
+    // JTS's triangulator fails on an empty polygon (NegativeArraySizeException): leave those out
+    List<Polygon> polygons = new ArrayList<>();
+    PolygonExtracter.getPolygons(geom, polygons);
+    polygons.removeIf(Polygon::isEmpty);
+    // pass on only the polygons, so JTS doesn't go through a mixed collection again
+    return ConstrainedDelaunayTriangulator.triangulate(
+        geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0])));
   }
 
   public static Double lineLocatePoint(Geometry geom, Geometry point) {
     GeomUtils.checkSameSRID(geom, point);
-    if (geom.isEmpty() || point.isEmpty()) return null;
+    return lineLocatePointInSameSRID(geom, point);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Double lineLocatePointInSameSRID(Geometry geom, Geometry point) {
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
     return indexedLine.indexOf(point.getCoordinate()) / length;
@@ -2017,9 +2042,12 @@ public class Functions {
 
   public static Geometry longestLine(Geometry geom1, Geometry geom2) {
     GeomUtils.checkSameSRID(geom1, geom2);
-    if (geom1.isEmpty() || geom2.isEmpty()) {
-      return null;
-    }
+    return longestLineInSameSRID(geom1, geom2);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Geometry longestLineInSameSRID(Geometry geom1, Geometry geom2) {
     double maxLength = -Double.MAX_VALUE;
     Coordinate longestStart = null;
     Coordinate longestEnd = null;
@@ -2064,6 +2092,7 @@ public class Functions {
     return dimension;
   }
 
+  @NullOnEmpty(Point.class)
   public static Geometry project(Geometry point, double distance, double azimuth, boolean lenient) {
     if (!point.getClass().getSimpleName().equals("Point")) {
       if (lenient) {
@@ -2158,6 +2187,10 @@ public class Functions {
     // LineString, Point)
     List<Geometry> geoms = GeomUtils.extractGeometryCollection(input);
     for (Geometry geom : geoms) {
+      if (geom.isEmpty()) {
+        // an empty point or polygon has no coordinate to look up a cell for
+        continue;
+      }
       if (geom instanceof Polygon) {
         cellIds.addAll(H3Utils.polygonToCells((Polygon) geom, level, fullCover));
       } else if (geom instanceof LineString) {
@@ -2601,6 +2634,11 @@ public class Functions {
       }
     }
 
+    // As for geography, empty components contribute no coordinates. JTS needs two vertices
+    // for a nonempty line, so repeat a lone surviving coordinate without losing its Z or M.
+    if (coordinates.size() == 1) {
+      coordinates.add(coordinates.get(0).copy());
+    }
     Coordinate[] coords = coordinates.toArray(new Coordinate[0]);
     GeometryFactory factory = (geoms.length > 0) ? geoms[0].getFactory() : new GeometryFactory();
     return factory.createLineString(coords);
@@ -2870,6 +2908,7 @@ public class Functions {
     return array;
   }
 
+  @NullOnEmpty(Polygonal.class)
   public static Geometry generatePoints(Geometry geom, int numPoints, long seed) {
     return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), seed));
   }
@@ -2878,6 +2917,7 @@ public class Functions {
     return generatePoints(geom, numPoints, 0);
   }
 
+  @NullOnEmpty(Polygonal.class)
   public static Geometry generatePoints(Geometry geom, int numPoints, Random random) {
     return generatePoints(geom, numPoints, new RandomPointsBuilderSeed(geom.getFactory(), random));
   }
@@ -2890,9 +2930,6 @@ public class Functions {
   private static Geometry generatePoints(
       Geometry geom, int numPoints, RandomPointsBuilderSeed pointsBuilder) {
     pointsBuilder.setExtent(geom);
-    if (geom.isEmpty()) {
-      return null;
-    }
     if (numPoints > 0 && geom.getArea() == 0) {
       throw new IllegalArgumentException(
           "Cannot generate points in a polygon with zero area: " + geom.getGeometryType());
@@ -3351,11 +3388,16 @@ public class Functions {
    * This function returns the m coordinate of the closest point in a LineString to the specified
    * Point.
    *
-   * @param geom1 The LineString (with or without M values) to be evaluated.
+   * @param geom1 The measured LineString to be evaluated.
    * @param geom2 The Point object to find the closest point to.
-   * @return The interpolated M value of the closest point on the LineString.
+   * @return The interpolated M value, or null for a null input or an empty, valid input.
+   * @throws IllegalArgumentException if the types or SRIDs are incompatible or the line lacks a
+   *     measure.
    */
-  public static double interpolatePoint(Geometry geom1, Geometry geom2) {
+  public static Double interpolatePoint(Geometry geom1, Geometry geom2) {
+    if (geom1 == null || geom2 == null) {
+      return null;
+    }
     if (!(Geometry.TYPENAME_LINESTRING.equalsIgnoreCase(geom1.getGeometryType()))) {
       throw new IllegalArgumentException(
           String.format(
@@ -3366,10 +3408,6 @@ public class Functions {
           String.format(
               "Second argument is of type %s, should be a Point.", geom2.getGeometryType()));
     }
-    if (Float.isNaN((float) geom1.getCoordinate().getM())) {
-      throw new IllegalArgumentException("The given linestring does not have a measure value.");
-    }
-
     if (geom1.getSRID() != geom2.getSRID()) {
       throw new IllegalArgumentException(
           String.format(
@@ -3377,8 +3415,18 @@ public class Functions {
               geom1.getSRID(), geom2.getSRID()));
     }
 
-    CoordinateSequence coordinates = ((LineString) geom1).getCoordinateSequence();
-    Coordinate target = geom2.getCoordinate();
+    return interpolateMeasure((LineString) geom1, (Point) geom2);
+  }
+
+  // An empty geometry must not mask a type or SRID error in the input pair.
+  @NullOnEmpty
+  private static Double interpolateMeasure(LineString line, Point point) {
+    if (Float.isNaN((float) line.getCoordinate().getM())) {
+      throw new IllegalArgumentException("The given linestring does not have a measure value.");
+    }
+
+    CoordinateSequence coordinates = line.getCoordinateSequence();
+    Coordinate target = point.getCoordinate();
 
     // Find the segment closest to the point, keeping the first one along the line on a tie, so a
     // stationary track (a zero-length segment) keeps the measure of its first vertex
@@ -3438,11 +3486,8 @@ public class Functions {
    *     Recommended: 100-500 for performance
    * @return A MultiLineString representing the straight skeleton, or null if input is null/empty
    */
+  @NullOnEmpty
   public static Geometry straightSkeleton(Geometry geometry, Integer maxVertices) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
-
     // Check if the geometry is areal (Polygon or MultiPolygon)
     if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
       throw new IllegalArgumentException(
@@ -3490,11 +3535,8 @@ public class Functions {
    * @return A MultiLineString representing the approximate medial axis, or null if input is
    *     null/empty
    */
+  @NullOnEmpty
   public static Geometry approximateMedialAxis(Geometry geometry, Integer maxVertices) {
-    if (geometry == null || geometry.isEmpty()) {
-      return null;
-    }
-
     // Check if the geometry is areal (Polygon or MultiPolygon)
     if (!(geometry instanceof Polygon || geometry instanceof MultiPolygon)) {
       throw new IllegalArgumentException(

@@ -4107,6 +4107,25 @@ e": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [3
         assert actual.iloc[3].geom_type == "GeometryCollection"
         assert actual.iloc[3].bounds == pytest.approx((-2.0, -1.0, 3.0, 1.0))
 
+    def test_voronoi_polygons_extend_to_aligned_sites(self):
+        source = GeoSeries([Point(0, 4), Point(0, 1), Point(1, 4)], crs="EPSG:3857")
+        extent = Point(0, 1)
+        result = source.voronoi_polygons(extend_to=extent)
+        actual = result.to_geopandas()
+
+        # The first site extends the requested point to a line, the second
+        # coincides with it, and the third gives a two-dimensional envelope.
+        assert actual.iloc[0].geom_type == "GeometryCollection"
+        assert actual.iloc[0].geoms[0].equals(LineString([(0, 1), (0, 4)]))
+        assert actual.iloc[1].is_empty
+        assert actual.iloc[2].bounds == pytest.approx((0.0, 1.0, 1.0, 4.0))
+        assert result.crs == source.crs
+
+        null_tolerance = source.voronoi_polygons(
+            tolerance=F.lit(None).cast("double"), extend_to=extent
+        )
+        assert null_tolerance.to_geopandas().isna().all()
+
     def test_envelope(self):
         s = sgpd.GeoSeries(
             [

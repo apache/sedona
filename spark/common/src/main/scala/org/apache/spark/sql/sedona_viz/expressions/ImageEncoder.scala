@@ -23,21 +23,17 @@ import java.util.Base64
 
 import javax.imageio.ImageIO
 import org.apache.sedona.viz.core.Serde.ImageWrapperSerializer
-import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.Expression
-import org.apache.spark.sql.catalyst.expressions.codegen.CodegenFallback
 import org.apache.spark.sql.catalyst.util.ArrayData
+import org.apache.spark.sql.sedona_sql.expressions.StrictExpression
 import org.apache.spark.sql.types.{DataType, StringType}
 import org.apache.spark.unsafe.types.UTF8String
 
-case class ST_EncodeImage(inputExpressions: Seq[Expression])
-    extends Expression
-    with CodegenFallback {
+case class ST_EncodeImage(inputExpressions: Seq[Expression]) extends StrictExpression {
   assert(inputExpressions.length == 1)
-  override def nullable: Boolean = false
 
-  override def eval(input: InternalRow): Any = {
-    val inputArray = inputExpressions(0).eval(input).asInstanceOf[ArrayData]
+  override protected def nullSafeEval(values: Array[Any]): Any = {
+    val inputArray = values(0).asInstanceOf[ArrayData]
     val serializer = new ImageWrapperSerializer
     val image = serializer.readImage(inputArray.toByteArray()).getImage
     val os = new ByteArrayOutputStream()

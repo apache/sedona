@@ -27,6 +27,8 @@ Introduction: Finds the largest circle that is contained within a (multi)polygon
 - `nearest` - nearest point from the center of the circle
 - `radius` - radius of the circle
 
+An empty geometry returns `NULL` with or without an explicit tolerance.
+
 For polygonal geometries, the function inscribes the circle within the boundary rings, treating internal rings as additional constraints. When processing linear and point inputs, the algorithm inscribes the circle within the convex hull of the input, utilizing the input lines and points as additional boundary constraints.
 
 Formats:

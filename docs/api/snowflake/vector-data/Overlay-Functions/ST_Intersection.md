@@ -28,7 +28,7 @@ Format: `ST_Intersection (A:geometry, B:geometry)`
 Return type: `Geometry`
 
 !!!warning
-    Sedona 2.0.0 and earlier accepted Geometry inputs with different SRIDs. They are now refused, also when one of them has no SRID (SRID 0). Give both inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+    Sedona 1.x accepted Geometry inputs with different SRIDs. They are now refused, also when one of them has no SRID (SRID 0). Give both inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
 
 !!!note
     If you encounter a `TopologyException` with the message "found non-noded intersection", this is a known issue with the legacy overlay implementation in JTS. The OverlayNG algorithm resolves this. To enable it, add the following JVM flag:

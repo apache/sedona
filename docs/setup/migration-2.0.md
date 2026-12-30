@@ -206,6 +206,23 @@ The same change reaches the other APIs:
 
 ## Other behaviour changes
 
+* **`ST_Envelope_Agg` and its alias `ST_Envelope_Aggr` now store the SRID in the aggregate state.**
+  Jobs using either name cannot restore state written with the old format. In Spark Structured
+  Streaming, use a new checkpoint location. In Flink, start without restoring a checkpoint or
+  savepoint. Replay the input to rebuild the envelopes. `ST_Extent` is unaffected.
+* **Mixed SRIDs.** `ST_Intersection`, `ST_Union`, `ST_Difference`,
+  `ST_SymDifference`, `ST_Split` and `ST_Snap` raise an error when the input SRIDs differ.
+  SRID 0 matches only SRID 0. If one geometry lacks an SRID and you know its coordinates are
+  already in the other geometry's CRS, assign that SRID with `ST_SetSRID`. If the coordinates
+  are in different CRSs, use `ST_Transform` to bring them into the same CRS first.
+* **`ST_LocateAlong` requires an M dimension** on every nonempty point or line in the input.
+  For an unmeasured line, use `ST_AddMeasure(line, startMeasure, endMeasure)` to assign measures
+  before calling `ST_LocateAlong`.
+* **Spark RDD coordinate transformations use proj4sedona by default.** Range and KNN queries
+  use the same transformation as the RDD. To keep using GeoTools, install the GeoTools wrapper
+  and set `spark.sedona.crs.geotools=all` before calling `SpatialRDD.CRSTransform`.
+  Spheroidal `ST_Buffer` uses proj4sedona regardless of this setting. Results near the poles
+  can differ from earlier releases.
 * **WKB output keeps M.** `ST_AsBinary`, `ST_AsEWKB` and `ST_AsHEXEWKB` now write the M
   ordinate of measured geometries, so these inputs produce XYM or XYZM rather than XY or XYZ.
 * **WKT output keeps every digit.** `ST_AsText` and `ST_AsEWKT` write each coordinate with the
@@ -265,6 +282,9 @@ The same change reaches the other APIs:
   with a raster in WGS84. See [RS_Intersects](../api/sql/Raster-Predicates/RS_Intersects.md).
 * **`RS_Resample` and `RS_ReprojectMatch`** raise an error for an unknown algorithm name.
   Previously they silently fell back to nearest neighbour.
+* **`RS_Resample` checks the reference raster's CRS even when both SRIDs are 0.** Two rasters
+  can have different CRSs without EPSG codes. Use `RS_ReprojectMatch` to reproject the input
+  to the reference raster's CRS and grid.
 * **`RS_SetBandNoDataValue(raster, band, NULL)`** now removes that band's no-data value from
   Spark SQL, as documented, and `RS_AsGeoTiff` no longer writes a no-data value of `0` for a
   raster that has none.

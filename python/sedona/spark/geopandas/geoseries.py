@@ -2181,13 +2181,23 @@ class GeoSeries(GeoFrame, pspd.Series):
                 ),
             ),
         ).getItem(0)
-        requested_extent = _geometry_literal(extend_to.envelope)
+        requested_envelope = extend_to.envelope
+        requested_extent = _geometry_literal(requested_envelope)
         # JTS treats extendTo as a hard clip. GeoPandas only enlarges the
         # default Voronoi extent, so combine both envelopes before calling it.
         effective_extent = stf.ST_Envelope(
             stf.ST_Collect(F.array(default_extent, requested_extent))
         )
         spark_expr = stf.ST_VoronoiPolygons(geometry, tolerance, effective_extent)
+        if not requested_envelope.is_empty and requested_envelope.area == 0:
+            # For a single site aligned with the requested extent, GeoPandas
+            # keeps the resulting line. SQL returns no cells for a zero-area clip.
+            spark_expr = F.when(
+                (stf.ST_Dimension(effective_extent) == 1)
+                & ~stf.ST_IsEmpty(geometry)
+                & stf.ST_IsEmpty(spark_expr),
+                stf.ST_ForceCollection(effective_extent),
+            ).otherwise(spark_expr)
         return self._query_geometry_column(
             spark_expr,
             returns_geom=True,
@@ -4318,7 +4328,7 @@ class GeoSeries(GeoFrame, pspd.Series):
         **kwargs,
     ) -> "GeoSeries":
         if single_sided:
-            # Reverse the following logic in common/src/main/java/org/apache/sedona/common/Functions.java buffer() to avoid negating the distance.
+            # Reverse the logic in org.apache.sedona.common.Functions.buffer() to avoid negating the distance.
             #   if (bufferParameters.isSingleSided()
             #       && (params.toLowerCase().contains("left") && radius < 0
             #           || params.toLowerCase().contains("right") && radius > 0)) {

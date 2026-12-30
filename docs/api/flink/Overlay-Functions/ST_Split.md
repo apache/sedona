@@ -35,7 +35,7 @@ Format: `ST_Split (input: Geometry, blade: Geometry)`
 Return type: `Geometry`
 
 !!!warning
-    The inputs must have the same SRID. Different SRIDs raise an error, also when one of them has no SRID (SRID 0). Sedona 2.0.0 and earlier accepted them. Give the inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
+    The inputs must have the same SRID. Different SRIDs raise an error, also when one of them has no SRID (SRID 0). Sedona 1.x accepted them. Give the inputs the same SRID first, with `ST_SetSRID` or `ST_Transform`.
 
 Example:
 
