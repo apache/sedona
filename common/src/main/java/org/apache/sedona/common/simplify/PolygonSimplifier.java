@@ -20,6 +20,7 @@ package org.apache.sedona.common.simplify;
 
 import java.util.ArrayList;
 import java.util.List;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
@@ -27,6 +28,7 @@ import org.locationtech.jts.geom.LinearRing;
 import org.locationtech.jts.geom.Polygon;
 
 public class PolygonSimplifier {
+  @PassEmpty
   public static Geometry simplify(Polygon geom, boolean preserveCollapsed, double epsilon) {
     LinearRing exteriorRing = geom.getExteriorRing();
     int minPointsExternal = preserveCollapsed ? 4 : 0;

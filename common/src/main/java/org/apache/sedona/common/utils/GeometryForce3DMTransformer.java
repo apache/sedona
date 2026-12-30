@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometrySerde.CoordinateType;
 import org.locationtech.jts.geom.Geometry;
 
@@ -26,6 +27,7 @@ public class GeometryForce3DMTransformer extends GeometryForceTransformer {
     super(CoordinateType.XYM, Double.NaN, mValue);
   }
 
+  @PassEmpty
   public static Geometry transform(Geometry geometry, double mValue) {
     return new GeometryForce3DMTransformer(mValue).transformIfNeeded(geometry);
   }

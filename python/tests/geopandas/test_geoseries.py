@@ -1065,7 +1065,7 @@ class TestGeoSeries(TestGeopandasBase):
             [Point(0, -1, 2.5), Point(2.5, 0, -1), Point(-1, 2.5, 0)]
         )
         result = geoseries.m
-        # ST_M returns NaN for points without M coordinate
+        # pandas represents the SQL NULL for a missing M as a floating-point NaN.
         expected = pd.Series([np.nan, np.nan, np.nan])
         self.check_pd_series_equal(result, expected)
 

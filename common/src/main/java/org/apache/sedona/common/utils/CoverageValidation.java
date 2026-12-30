@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.coverage.CoveragePolygonValidator;
 import org.locationtech.jts.geom.Geometry;
 
@@ -39,6 +40,7 @@ public final class CoverageValidation {
    * @return target boundary edges causing coverage invalidity, or an empty line
    * @throws IllegalArgumentException if {@code gapWidth} is negative or non-finite
    */
+  @PassEmpty
   public static Geometry invalidEdges(Geometry target, Geometry[] adjacent, double gapWidth) {
     if (!Double.isFinite(gapWidth) || gapWidth < 0) {
       throw new IllegalArgumentException("gapWidth must be finite and non-negative");
@@ -66,6 +68,7 @@ public final class CoverageValidation {
    * @return target boundary edges causing coverage invalidity, or an empty line
    * @throws IllegalArgumentException if {@code gapWidth} is negative or non-finite
    */
+  @PassEmpty
   public static Geometry invalidEdgesIgnoringOneMatchingTarget(
       Geometry target, Geometry[] adjacent, double gapWidth) {
     if (target == null || adjacent == null) {

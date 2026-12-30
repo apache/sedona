@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.algorithm.Distance;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateSequence;
@@ -93,6 +94,7 @@ public final class SharedPaths {
    * input has Z, the result retains Z only if every returned coordinate resolves to a finite source
    * Z; otherwise the whole result is XY. Like PostGIS, the result does not retain M.
    */
+  @PassEmpty
   public static Geometry compute(Geometry left, Geometry right) {
     // Match null-propagating SQL behavior before attempting type or SRID validation.
     if (left == null || right == null) {

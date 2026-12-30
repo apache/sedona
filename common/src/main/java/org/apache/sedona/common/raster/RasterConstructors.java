@@ -27,6 +27,7 @@ import java.util.Map;
 import javax.imageio.stream.ImageInputStream;
 import javax.media.jai.RasterFactory;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.raster.inputstream.ByteArrayImageInputStream;
 import org.apache.sedona.common.raster.netcdf.NetCdfReader;
 import org.apache.sedona.common.utils.RasterUtils;
@@ -124,6 +125,7 @@ public class RasterConstructors {
    *     crop to
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRaster(
       Geometry geom,
       GridCoverage2D raster,
@@ -199,6 +201,7 @@ public class RasterConstructors {
    * @return Rasterized Geometry
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRaster(
       Geometry geom,
       GridCoverage2D raster,
@@ -222,6 +225,7 @@ public class RasterConstructors {
    * @return Rasterized Geometry
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRaster(Geometry geom, GridCoverage2D raster, String pixelType)
       throws FactoryException {
     return asRaster(
@@ -240,6 +244,7 @@ public class RasterConstructors {
    * @return Rasterized Geometry
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRaster(
       Geometry geom, GridCoverage2D raster, String pixelType, boolean allTouched)
       throws FactoryException {
@@ -260,6 +265,7 @@ public class RasterConstructors {
    * @return Rasterized Geometry
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRaster(
       Geometry geom, GridCoverage2D raster, String pixelType, boolean allTouched, double value)
       throws FactoryException {
@@ -317,6 +323,7 @@ public class RasterConstructors {
    * @return Rasterized Geometry with reference raster's extent
    * @throws FactoryException
    */
+  @PassEmpty
   public static GridCoverage2D asRasterWithRasterExtent(
       Geometry geom,
       GridCoverage2D raster,
@@ -328,6 +335,7 @@ public class RasterConstructors {
     return asRaster(geom, raster, pixelType, allTouched, value, noDataValue, false);
   }
 
+  @PassEmpty
   public static DefaultFeatureCollection getFeatureCollection(
       Geometry geom, CoordinateReferenceSystem crs) {
     SimpleFeatureTypeBuilder simpleFeatureTypeBuilder = new SimpleFeatureTypeBuilder();

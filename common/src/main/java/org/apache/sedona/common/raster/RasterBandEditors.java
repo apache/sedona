@@ -26,6 +26,7 @@ import java.util.Collections;
 import java.util.List;
 import javax.media.jai.RasterFactory;
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.parameter.ParameterValueGroup;
 import org.geotools.api.referencing.FactoryException;
@@ -279,6 +280,7 @@ public class RasterBandEditors {
     }
   }
 
+  @PassEmpty
   public static GridCoverage2D crop(
       GridCoverage2D raster, double noDataValue, Geometry geomExtent, boolean lenient) {
     // Crop the raster
@@ -332,6 +334,7 @@ public class RasterBandEditors {
    *     otherwise will throw an exception
    * @return A clip Raster with defined ROI by the geometry
    */
+  @PassEmpty
   public static GridCoverage2D clip(
       GridCoverage2D raster,
       int band,
@@ -499,6 +502,7 @@ public class RasterBandEditors {
    * @param crop Specifies to keep the original extent or not
    * @return A clip Raster with defined ROI by the geometry
    */
+  @PassEmpty
   public static GridCoverage2D clip(
       GridCoverage2D raster,
       int band,
@@ -520,6 +524,7 @@ public class RasterBandEditors {
    * @param noDataValue no-Data value for empty cells
    * @return A clip Raster with defined ROI by the geometry
    */
+  @PassEmpty
   public static GridCoverage2D clip(
       GridCoverage2D raster, int band, Geometry geometry, boolean allTouched, double noDataValue)
       throws FactoryException, TransformException {
@@ -536,6 +541,7 @@ public class RasterBandEditors {
    * @param allTouched Include all pixels touched by roi geometry
    * @return A clip Raster with defined ROI by the geometry
    */
+  @PassEmpty
   public static GridCoverage2D clip(
       GridCoverage2D raster, int band, Geometry geometry, boolean allTouched)
       throws FactoryException, TransformException {
@@ -561,6 +567,7 @@ public class RasterBandEditors {
    * @param geometry Specify ROI
    * @return A clip Raster with defined ROI by the geometry
    */
+  @PassEmpty
   public static GridCoverage2D clip(GridCoverage2D raster, int band, Geometry geometry)
       throws FactoryException, TransformException {
     return clip(raster, band, geometry, false);

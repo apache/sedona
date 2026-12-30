@@ -19,6 +19,7 @@
 package org.apache.sedona.common;
 
 import java.util.Set;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.NoSuchAuthorityCodeException;
 import org.geotools.api.referencing.ReferenceIdentifier;
@@ -34,16 +35,19 @@ import org.locationtech.jts.operation.buffer.BufferParameters;
 
 public class FunctionsGeoTools {
 
+  @PassEmpty
   public static Geometry transform(Geometry geometry, String targetCRS)
       throws FactoryException, TransformException {
     return transform(geometry, null, targetCRS, true);
   }
 
+  @PassEmpty
   public static Geometry transform(Geometry geometry, String sourceCRS, String targetCRS)
       throws FactoryException, TransformException {
     return transform(geometry, sourceCRS, targetCRS, true);
   }
 
+  @PassEmpty
   public static Geometry transform(
       Geometry geometry, String sourceCRScode, String targetCRScode, boolean lenient)
       throws FactoryException, TransformException {
@@ -64,6 +68,7 @@ public class FunctionsGeoTools {
    * @throws FactoryException
    * @throws TransformException
    */
+  @PassEmpty
   public static Geometry transformToGivenTarget(
       Geometry geometry, String sourceCRScode, CoordinateReferenceSystem targetCRS, boolean lenient)
       throws FactoryException, TransformException {
@@ -171,6 +176,7 @@ public class FunctionsGeoTools {
     }
   }
 
+  @PassEmpty
   public static Geometry bufferSpheroid(Geometry geometry, double radius, BufferParameters params)
       throws IllegalArgumentException {
     return Functions.bufferSpheroid(

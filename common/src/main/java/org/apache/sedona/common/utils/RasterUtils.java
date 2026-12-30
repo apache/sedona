@@ -37,6 +37,7 @@ import javax.media.jai.RasterFactory;
 import javax.media.jai.RenderedImageAdapter;
 import org.apache.commons.math3.stat.descriptive.rank.Median;
 import org.apache.sedona.common.FunctionsGeoTools;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.raster.RasterAccessors;
 import org.apache.sedona.common.raster.RasterPredicates;
 import org.geotools.api.coverage.SampleDimensionType;
@@ -641,6 +642,7 @@ public class RasterUtils {
     return crs.toWKT();
   }
 
+  @PassEmpty
   public static Geometry convertCRSIfNeeded(
       Geometry geometry, CoordinateReferenceSystem targetCRS) {
     int geomSRID = geometry.getSRID();
@@ -673,6 +675,7 @@ public class RasterUtils {
    * @param geometry geometry to transform
    * @return geometry expressed in the raster's coordinate space
    */
+  @PassEmpty
   public static Geometry transformToRasterCRS(GridCoverage2D raster, Geometry geometry) {
     CoordinateReferenceSystem targetCRS = raster.getCoordinateReferenceSystem();
     if (targetCRS == null || targetCRS instanceof DefaultEngineeringCRS) {

@@ -59,6 +59,7 @@
     </scm>
 
     <properties>
+        <common.sources>${project.basedir}/../common/src/main</common.sources>
         <project.scm.id>github</project.scm.id>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <java.version>11</java.version>
@@ -494,12 +495,56 @@
                             <configuration>
                                 <executable>${java.home}/bin/java</executable>
                                 <sourceRoot>${project.build.directory}/generated-sources/functions</sourceRoot>
+                                <classpathScope>compile</classpathScope>
+                                <addOutputToClasspath>false</addOutputToClasspath>
                                 <arguments>
-                                    <argument>${project.basedir}/../common/src/main/codegen/org/apache/sedona/codegen/GenerateFunctions.java</argument>
+                                    <argument>-classpath</argument>
+                                    <classpath/>
+                                    <argument>${common.sources}/codegen/org/apache/sedona/codegen/GenerateFunctions.java</argument>
                                     <argument>${function.generator}</argument>
                                     <argument>${project.basedir}/src/main</argument>
                                     <argument>${project.build.directory}/generated-sources/functions</argument>
+                                    <argument>${common.sources}</argument>
                                 </arguments>
+                            </configuration>
+                        </execution>
+                    </executions>
+                </plugin>
+                <!-- Compile each catalog check against its own engine, outside the shipped JAR.
+                     A fresh directory also catches API changes on incremental builds. -->
+                <plugin>
+                    <groupId>org.apache.maven.plugins</groupId>
+                    <artifactId>maven-antrun-plugin</artifactId>
+                    <version>3.1.0</version>
+                    <executions>
+                        <execution>
+                            <id>check-empty-policies</id>
+                            <phase>process-classes</phase>
+                            <goals>
+                                <goal>run</goal>
+                            </goals>
+                            <configuration>
+                                <target>
+                                    <delete dir="${project.build.directory}/policy-check"/>
+                                    <mkdir dir="${project.build.directory}/policy-check"/>
+                                    <!-- Include engine runtime dependencies such as Spark logging. -->
+                                    <javac destdir="${project.build.directory}/policy-check" classpathref="maven.test.classpath"
+                                           includeantruntime="false" encoding="UTF-8">
+                                        <src path="${common.sources}/codegen"/>
+                                        <src path="${project.basedir}/src/main/codegen"/>
+                                        <include name="**/CheckEmptyPolicies.java"/>
+                                        <include name="**/CheckCatalog.java"/>
+                                        <compilerarg value="-proc:none"/>
+                                    </javac>
+                                    <java classname="org.apache.sedona.codegen.CheckCatalog"
+                                          fork="true" failonerror="true">
+                                        <classpath>
+                                            <pathelement location="${project.build.directory}/policy-check"/>
+                                            <path refid="maven.test.classpath"/>
+                                        </classpath>
+                                        <arg file="${common.sources}/codegen/empty-geometry-policies.txt"/>
+                                    </java>
+                                </target>
                             </configuration>
                         </execution>
                     </executions>
@@ -704,6 +749,11 @@
                 <version>2.35.0</version>
                 <configuration>
                     <java>
+                        <includes>
+                            <include>src/main/java/**/*.java</include>
+                            <include>src/test/java/**/*.java</include>
+                            <include>src/main/codegen/**/*.java</include>
+                        </includes>
                         <googleJavaFormat>
                             <version>1.15.0</version>
                         </googleJavaFormat>

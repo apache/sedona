@@ -22,10 +22,71 @@ import org.apache.sedona.sql.TestBaseScala
 import org.apache.sedona.sql.UDF.Catalog
 import org.apache.spark.sql.catalyst.InternalRow
 import org.apache.spark.sql.catalyst.expressions.{Expression, Literal}
-import org.apache.spark.sql.types.DataType
+import org.apache.spark.sql.sedona_sql.UDT.GeometryUDT
+import org.apache.spark.sql.types.{ArrayType, DataType}
+
+import scala.io.Source
 
 class NullInputSuite extends TestBaseScala {
-  it("propagates SQL NULL through every registered inferred overload") {
+  private lazy val policies = {
+    val source = Source.fromResource("empty-geometry-policies.txt")
+    try {
+      source
+        .getLines()
+        .map(_.trim)
+        .filterNot(line => line.isEmpty || line.startsWith("#"))
+        .map { line =>
+          val Array(name, policy, engines) = line.split("\\s+")
+          (name, policy, engines.split(","))
+        }
+        .collect {
+          case (name, policy, engines) if engines.contains("spark") =>
+            name.toLowerCase(java.util.Locale.ROOT) -> policy
+        }
+        .toMap
+    } finally {
+      source.close()
+    }
+  }
+
+  it("executes every Spark NULL_ON_EMPTY policy with a valid empty input") {
+    val names = policies.collect { case (name, "NULL_ON_EMPTY") => name }.toSeq.sorted
+    assert(names.nonEmpty)
+    val expressions = names.map { name =>
+      val args = name match {
+        case "rs_value" | "rs_worldtorastercoord" | "rs_worldtorastercoordx" |
+            "rs_worldtorastercoordy" =>
+          "rast, p"
+        case "st_3ddistance" | "st_3dmakebox" | "st_azimuth" | "st_distance" |
+            "st_distancesphere" | "st_distancespheroid" | "st_frechetdistance" |
+            "st_hausdorffdistance" | "st_longestline" | "st_makebox2d" | "st_maxdistance" |
+            "st_shortestline" =>
+          "p, q"
+        case "st_approximatemedialaxis" | "st_straightskeleton" => "poly"
+        case "st_generatepoints" => "poly, 1"
+        case "st_geohash" => "p, 5"
+        case "st_addpoint" | "st_linelocatepoint" | "st_interpolatepoint" => "measured, p"
+        case "st_offsetcurve" => "emptyLine, 1.0"
+        case "st_project" => "p, 1.0, 0.0"
+        case "st_setpoint" => "measured, 0, p"
+        case _ => "p"
+      }
+      s"$name($args) IS NULL"
+    }
+    val row = sparkSession
+      .sql(s"""
+      |SELECT ${expressions.mkString(", ")}
+      |FROM (SELECT ST_GeomFromWKT('POINT EMPTY') AS p, ST_Point(1, 2) AS q,
+      |             ST_GeomFromWKT('LINESTRING EMPTY') AS emptyLine,
+      |             ST_GeomFromWKT('LINESTRING M (0 0 10, 2 0 20)') AS measured,
+      |             ST_GeomFromWKT('POLYGON EMPTY') AS poly,
+      |             RS_MakeEmptyRaster(1, 2, 2, 0, 2, 1) AS rast)
+      |""".stripMargin)
+      .head()
+    names.indices.foreach(i => assert(row.getBoolean(i), names(i)))
+  }
+
+  it("checks geometry inputs and SQL NULL propagation across inferred overloads") {
     Catalog.expressions.foreach { case (identifier, info, _) =>
       val cls = Class.forName(info.getClassName)
       if (classOf[InferredExpression].isAssignableFrom(cls)) {
@@ -34,6 +95,12 @@ class NullInputSuite extends TestBaseScala {
           .getConstructor(classOf[Seq[Expression]])
           .newInstance(Seq.empty[Expression])
           .asInstanceOf[InferredExpression]
+        val hasGeometry = expression.fSeq.exists(_.sparkInputTypes.exists {
+          case ArrayType(element, _) => element == GeometryUDT()
+          case t => t == GeometryUDT()
+        })
+        val policy = policies(identifier.funcName.toLowerCase(java.util.Locale.ROOT))
+        assert(hasGeometry == (policy != "NO_GEOMETRY"), identifier.funcName)
         expression.fSeq.foreach { f =>
           withClue(s"${identifier.funcName}${f.sparkInputTypes}") {
             val extractors = f.argExtractorBuilders
@@ -54,7 +121,7 @@ class NullInputSuite extends TestBaseScala {
   it("distinguishes SQL NULL from empty geometries at evaluation time") {
     val rows = sparkSession
       .sql("""
-        |SELECT ST_Azimuth(p, q), ST_Azimuth(q, p), ST_IsEmpty(p), ST_Area(p)
+        |SELECT ST_Azimuth(p, q), ST_Azimuth(q, p), ST_IsEmpty(p), ST_Area(p), ST_GeoHash(p, 5)
         |FROM (
         |  SELECT id, CASE id
         |    WHEN 0 THEN ST_GeomFromWKT('POINT (0 0)')
@@ -65,10 +132,50 @@ class NullInputSuite extends TestBaseScala {
         |""".stripMargin)
       .collect()
     assert(math.abs(rows(0).getDouble(0) - math.Pi / 4) < 1e-12)
+    assert(rows(0).getString(4) == "s0000")
     assert(rows(1).isNullAt(0) && rows(1).isNullAt(1))
     assert(rows(1).getBoolean(2))
     assert(rows(1).getDouble(3) == 0.0)
+    assert(rows(1).isNullAt(4))
     assert(rows(2).toSeq.forall(_ == null))
+  }
+
+  it("ignores empty members when computing Hausdorff distance") {
+    val row = sparkSession
+      .sql("""
+        |SELECT ST_HausdorffDistance(points, origin), ST_HausdorffDistance(origin, points, 0.5),
+        |       ST_HausdorffDistance(ST_GeomFromWKT('MULTIPOINT EMPTY'), origin)
+        |FROM (SELECT ST_GeomFromWKT('MULTIPOINT (EMPTY, (3 4))') AS points,
+        |             ST_Point(0, 0) AS origin)
+        |""".stripMargin)
+      .head()
+    assert(row.getDouble(0) == 5.0 && row.getDouble(1) == 5.0)
+    assert(row.isNullAt(2))
+  }
+
+  it("distinguishes absent ordinates from explicit NaN after Spark serialization") {
+    val rows = sparkSession
+      .sql("""
+        |SELECT ST_Point(id, 2) AS xy, ST_PointZ(id, 2, CAST('NaN' AS DOUBLE)) AS xyz,
+        |       ST_MakePoint(id, 2, CAST('NaN' AS DOUBLE)) AS made,
+        |       ST_GeomFromWKT(concat('POINT M (', id, ' 2 NaN)')) AS xym
+        |FROM range(2)
+        |""".stripMargin)
+      .repartition(2)
+      .selectExpr(
+        "ST_Z(xy)",
+        "ST_M(xy)",
+        "ST_M(xyz)",
+        "ST_Z(xym)",
+        "ST_Z(xyz)",
+        "ST_Z(made)",
+        "ST_M(xym)")
+      .collect()
+    assert(rows.length == 2)
+    rows.foreach { row =>
+      assert((0 until 4).forall(row.isNullAt))
+      assert((4 until 7).forall(i => row.getDouble(i).isNaN))
+    }
   }
 
   it("returns null when projection, interpolation or line editing needs a missing coordinate") {

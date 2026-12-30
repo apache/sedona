@@ -1131,6 +1131,23 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assert(result == null)
     }
 
+    it("returns null for empty sample points and preserves array positions") {
+      val row = sparkSession
+        .sql("""
+          |SELECT RS_WorldToRasterCoord(r, p), RS_WorldToRasterCoordX(r, p),
+          |       RS_WorldToRasterCoordY(r, p), RS_Value(r, p),
+          |       RS_Values(r, array(p, q, p)), RS_WorldToRasterCoordX(r, q),
+          |       RS_WorldToRasterCoordY(r, q)
+          |FROM (SELECT RS_MakeEmptyRaster(1, 2, 2, 0, 2, 1) AS r,
+          |             ST_GeomFromWKT('POINT EMPTY') AS p, ST_Point(0.5, 0.5) AS q)
+          |""".stripMargin)
+        .first()
+      assert((0 until 4).forall(row.isNullAt))
+      assert(row.getSeq[Any](4) == Seq(null, 0d, null))
+      assert(row.getInt(5) == 1)
+      assert(row.getInt(6) == 2)
+    }
+
     it("Passed RS_Values with raster") {
       val df = sparkSession.read.format("binaryFile").load(resourceFolder + "raster/test1.tiff")
       val result = df

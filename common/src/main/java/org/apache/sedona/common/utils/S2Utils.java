@@ -22,6 +22,7 @@ import com.google.common.geometry.*;
 import java.util.*;
 import java.util.stream.Collectors;
 import javax.swing.*;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.algorithm.Orientation;
 import org.locationtech.jts.geom.*;
 
@@ -43,10 +44,12 @@ public class S2Utils {
    * @param line
    * @return
    */
+  @PassEmpty
   public static S2Polyline toS2PolyLine(LineString line) {
     return new S2Polyline(toS2Points(line.getCoordinates()));
   }
 
+  @PassEmpty
   public static S2Loop toS2Loop(LinearRing ring) {
     return new S2Loop(
         Orientation.isCCW(ring.getCoordinates())
@@ -54,6 +57,7 @@ public class S2Utils {
             : toS2Points(ring.reverse().getCoordinates()));
   }
 
+  @PassEmpty
   public static S2Polygon toS2Polygon(Polygon polygon) {
     List<LinearRing> rings = new ArrayList<>();
     rings.add(polygon.getExteriorRing());
@@ -125,6 +129,7 @@ public class S2Utils {
    * buffer turns the line into a polygon corridor; downstream callers therefore see cells in a thin
    * strip around the line rather than only cells the line geometrically traverses.
    */
+  @PassEmpty
   public static S2Region toS2Region(Geometry geom) throws IllegalArgumentException {
     if (!(geom instanceof Polygon) && !(geom instanceof LineString)) {
       throw new IllegalArgumentException(

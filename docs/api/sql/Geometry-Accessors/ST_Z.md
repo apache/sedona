@@ -19,7 +19,8 @@
 
 # ST_Z
 
-Introduction: Returns Z Coordinate of given Point, null otherwise.
+Returns the Z coordinate of a point. Returns `NULL` for a null or empty input, a geometry
+other than a point, or a point without Z. An explicitly stored `NaN` remains `NaN`.
 
 ![ST_Z](../../../image/ST_Z/ST_Z.svg "ST_Z")
 

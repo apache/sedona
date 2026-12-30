@@ -19,7 +19,7 @@
 
 # ST_GeoHash
 
-Introduction: Returns GeoHash of the geometry with given precision
+Returns the geohash of the geometry at the requested precision. A null or empty geometry returns `NULL`.
 
 Format: `ST_GeoHash(geom: geometry, precision: int)`
 

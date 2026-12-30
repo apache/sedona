@@ -268,12 +268,18 @@ public class PredicatesTest extends TestBase {
       assertFalse(Predicates.dWithin(origin, empty, 1000.0));
       assertFalse(Predicates.dWithin(nearOrigin, empty, 1.0));
       assertFalse(Predicates.dWithin(empty, origin, 1000.0, false));
+      assertFalse(Predicates.dWithin3D(origin, empty, 1000.0));
+      assertFalse(Predicates.dWithin3D(empty, origin, 1000.0));
+      assertFalse(Predicates.dWithin3D(empty, empty, 0.0));
     }
 
     // A geometry with an empty component is not empty, so it is still measured
     Geometry partiallyEmpty = geomFromEWKT("GEOMETRYCOLLECTION (POLYGON EMPTY, POINT (0.001 0))");
     assertTrue(Predicates.dWithin(origin, partiallyEmpty, 1000.0, true));
     assertTrue(Predicates.dWithin(origin, partiallyEmpty, 0.01));
+    Geometry multiPoint = geomFromEWKT("MULTIPOINT Z (EMPTY, (1 2 2))");
+    assertTrue(Predicates.dWithin3D(origin, multiPoint, 3.0));
+    assertFalse(Predicates.dWithin3D(multiPoint, origin, 2.99));
   }
 
   @Test

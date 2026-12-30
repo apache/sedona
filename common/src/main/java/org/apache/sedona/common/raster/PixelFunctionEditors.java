@@ -23,6 +23,7 @@ import java.awt.image.Raster;
 import java.awt.image.RenderedImage;
 import java.awt.image.WritableRaster;
 import javax.media.jai.RasterFactory;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
@@ -124,6 +125,7 @@ public class PixelFunctionEditors {
    * @throws FactoryException
    * @throws TransformException
    */
+  @PassEmpty
   public static GridCoverage2D setValues(
       GridCoverage2D raster,
       int band,
@@ -231,6 +233,7 @@ public class PixelFunctionEditors {
    * @throws FactoryException
    * @throws TransformException
    */
+  @PassEmpty
   public static GridCoverage2D setValues(
       GridCoverage2D raster, int band, Geometry geom, double value, boolean allTouched)
       throws FactoryException, TransformException {
@@ -249,6 +252,7 @@ public class PixelFunctionEditors {
    * @throws FactoryException
    * @throws TransformException
    */
+  @PassEmpty
   public static GridCoverage2D setValues(
       GridCoverage2D raster, int band, Geometry geom, double value)
       throws FactoryException, TransformException {

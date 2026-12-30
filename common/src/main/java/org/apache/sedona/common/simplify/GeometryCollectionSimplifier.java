@@ -20,12 +20,14 @@ package org.apache.sedona.common.simplify;
 
 import java.util.Arrays;
 import java.util.Objects;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometryObjects.Circle;
 import org.apache.sedona.common.utils.GeomUtils;
 import org.locationtech.jts.geom.*;
 
 public class GeometryCollectionSimplifier extends BaseSimplifier {
 
+  @PassEmpty
   public static Geometry simplify(
       GeometryCollection geom, boolean preserveCollapsed, double epsilon) {
 

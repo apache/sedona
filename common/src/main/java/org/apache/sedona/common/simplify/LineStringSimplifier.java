@@ -19,12 +19,14 @@
 package org.apache.sedona.common.simplify;
 
 import org.apache.commons.lang3.ArrayUtils;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 
 public class LineStringSimplifier extends BaseSimplifier {
 
+  @PassEmpty
   public static Geometry simplify(Geometry geom, boolean preserveCollapsed, double epsilon) {
     Coordinate[] simplified =
         CoordinatesSimplifier.simplifyInPlace(geom.getCoordinates(), epsilon, 2);

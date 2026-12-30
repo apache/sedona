@@ -19,6 +19,7 @@
 package org.apache.sedona.common.utils;
 
 import java.util.function.BiPredicate;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometrySerde.CoordinateType;
 import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.locationtech.jts.geom.CoordinateSequence;
@@ -48,6 +49,7 @@ public final class GeometryEquality {
    * layout the serializer cannot encode is only identical to another such geometry with the same
    * in-memory dimensions, which keeps the relation transitive.
    */
+  @PassEmpty
   public static boolean equalsIdentical(Geometry left, Geometry right) {
     if (left == null || right == null) {
       return false;

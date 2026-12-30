@@ -153,6 +153,37 @@ public class ScalarNullHandlingTest extends TestBase {
   }
 
   @Test
+  public void emptyMembersDoNotDiscardTheRemainingPoints() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_GeoHash(ep, 5), ST_GeoHash(mixed, 5), ST_GeoHash(p, 5),"
+                    + " ST_HausdorffDistance(ep, p), ST_HausdorffDistance(mixed, ST_Point(0, 0))"
+                    + " FROM (SELECT ST_GeomFromWKT('POINT EMPTY') ep,"
+                    + " ST_GeomFromWKT('MULTIPOINT (EMPTY, (3 4))') mixed,"
+                    + " ST_GeomFromWKT('POINT (3 4)') p) AS inputs"));
+    assertNull(row.getField(0));
+    assertNotNull(row.getField(1));
+    assertEquals(row.getField(2), row.getField(1));
+    assertNull(row.getField(3));
+    assertEquals(5.0, (Double) row.getField(4), 0.0);
+  }
+
+  @Test
+  public void absentOrdinatesAreNullAndExplicitNaNIsPreserved() {
+    Row row =
+        first(
+            tableEnv.sqlQuery(
+                "SELECT ST_Z(xym), ST_M(xyz), ST_Z(xyz), ST_M(xym)"
+                    + " FROM (SELECT ST_GeomFromWKT('POINT Z (1 2 NaN)') xyz,"
+                    + " ST_GeomFromWKT('POINT M (1 2 NaN)') xym) AS inputs"));
+    assertNull(row.getField(0));
+    assertNull(row.getField(1));
+    assertEquals(Double.NaN, row.getField(2));
+    assertEquals(Double.NaN, row.getField(3));
+  }
+
+  @Test
   public void coordinateFunctionsReturnNullForEmptyPointsAndLines() {
     Row row =
         first(

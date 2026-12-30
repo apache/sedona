@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.LineString;
 import org.locationtech.jts.geom.Polygon;
@@ -92,6 +93,7 @@ public class H3Utils {
     return h3.latLngToCell(coordinate.getY(), coordinate.getX(), level);
   }
 
+  @PassEmpty
   public static List<Long> polygonToCells(Polygon polygon, int level, boolean fullCover) {
     try {
       List<LatLng> shell =
@@ -227,6 +229,7 @@ public class H3Utils {
     return new ArrayList<>(cells);
   }
 
+  @PassEmpty
   public static List<Long> lineStringToCells(LineString line, int level, boolean fullCover) {
     try {
       Coordinate[] coordinates = line.getCoordinates();

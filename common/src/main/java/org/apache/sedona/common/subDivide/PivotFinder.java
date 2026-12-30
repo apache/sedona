@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.subDivide;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Geometry;
 import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.LinearRing;
@@ -27,6 +28,7 @@ public class PivotFinder {
 
   private static final double DBL_MAX = Double.MAX_VALUE;
 
+  @PassEmpty
   public static double findPivot(
       Geometry geom, boolean splitOrdinate, double center, int numberOfVertices) {
     double pivot = DBL_MAX;

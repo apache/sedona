@@ -21,6 +21,8 @@
 
 Introduction: Returns the value at the given point in the raster. If no band number is specified it defaults to 1.
 
+The point overload returns `NULL` for `POINT EMPTY`.
+
 !!!Note
     Since `v1.5.1`, if the coordinate reference system (CRS) of the input `point` geometry differs from that of the `raster`, then `point` will be transformed to match the CRS of the `raster`. If the `raster` or `point` doesn't have a CRS then it will default to `4326/WGS84`.
 

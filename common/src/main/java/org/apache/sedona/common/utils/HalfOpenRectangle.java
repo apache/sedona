@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Point;
 
@@ -28,6 +29,7 @@ public class HalfOpenRectangle {
     this.envelope = envelope;
   }
 
+  @PassEmpty
   public boolean contains(Point point) {
     return contains(point.getX(), point.getY());
   }

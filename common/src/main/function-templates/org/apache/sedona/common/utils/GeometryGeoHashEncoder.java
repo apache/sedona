@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.utils;
 
+import org.apache.sedona.common.annotations.NullOnEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -26,6 +27,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 public class GeometryGeoHashEncoder {
   private static GeometryFactory geometryFactory = new GeometryFactory();
 
+  @NullOnEmpty
   public static String calculate(Geometry geom, int precision) {
     Envelope gbox = geom.getEnvelope().getEnvelopeInternal();
     // Latitude can take values in [-90, 90]

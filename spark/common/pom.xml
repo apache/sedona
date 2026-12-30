@@ -33,6 +33,7 @@
     <packaging>jar</packaging>
 
     <properties>
+        <common.sources>${project.basedir}/../../common/src/main</common.sources>
         <maven.deploy.skip>false</maven.deploy.skip>
         <hadoop.minicluster.artifact>hadoop-minicluster</hadoop.minicluster.artifact>
     </properties>
@@ -296,7 +297,22 @@
     </dependencies>
     <build>
         <sourceDirectory>src/main/java</sourceDirectory>
+        <testResources>
+            <testResource>
+                <directory>src/test/resources</directory>
+            </testResource>
+            <testResource>
+                <directory>${common.sources}/codegen</directory>
+                <includes>
+                    <include>empty-geometry-policies.txt</include>
+                </includes>
+            </testResource>
+        </testResources>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
+            </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>
                 <artifactId>build-helper-maven-plugin</artifactId>

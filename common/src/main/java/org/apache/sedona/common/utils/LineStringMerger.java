@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateList;
 import org.locationtech.jts.geom.Geometry;
@@ -44,6 +45,7 @@ import org.locationtech.jts.geom.util.LineStringExtracter;
 public final class LineStringMerger {
   private LineStringMerger() {}
 
+  @PassEmpty
   @SuppressWarnings("unchecked")
   public static Geometry mergeDifferenceSplit(
       Geometry linework, Geometry originalLines, Geometry blade, GeometryFactory factory) {

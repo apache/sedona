@@ -24,6 +24,7 @@ import java.nio.ByteOrder;
 import java.util.*;
 import org.apache.sedona.common.Functions;
 import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometrySerde.GeometrySerializer;
 import org.datasyslab.jts.io.WKTWriter;
 import org.locationtech.jts.algorithm.Angle;
@@ -38,6 +39,7 @@ import org.locationtech.spatial4j.context.jts.JtsSpatialContext;
 import org.locationtech.spatial4j.shape.jts.JtsGeometry;
 
 public class GeomUtils {
+  @PassEmpty
   public static String printGeom(Geometry geom) {
     if (geom.getUserData() != null) return geom.toText() + "\t" + geom.getUserData();
     else return geom.toText();
@@ -48,17 +50,20 @@ public class GeomUtils {
     return printGeom(g);
   }
 
+  @PassEmpty
   public static int hashCode(Geometry geom) {
     return geom.getUserData() == null
         ? geom.hashCode()
         : geom.hashCode() * 31 + geom.getUserData().hashCode();
   }
 
+  @PassEmpty
   public static boolean equalsTopoGeom(Geometry geom1, Geometry geom2) {
     if (Objects.equals(geom1.getUserData(), geom2.getUserData())) return geom1.equals(geom2);
     return false;
   }
 
+  @PassEmpty
   public static boolean equalsExactGeom(Geometry geom1, Object geom2) {
     if (!(geom2 instanceof Geometry)) return false;
     Geometry g = (Geometry) geom2;
@@ -73,6 +78,7 @@ public class GeomUtils {
    * @param geom2
    * @return
    */
+  @PassEmpty
   public static boolean equalsExactGeomUnsortedUserData(Geometry geom1, Object geom2) {
     if (!(geom2 instanceof Geometry)) return false;
     Geometry g = (Geometry) geom2;
@@ -100,6 +106,7 @@ public class GeomUtils {
    * Fails when the geometries do not all have the same SRID, with the message PostGIS and
    * ST_SharedPaths use. SRID 0 only matches SRID 0. Null entries are skipped.
    */
+  @PassEmpty
   public static void checkSameSRID(Geometry... geometries) {
     Geometry first = null;
     for (Geometry geometry : geometries) {
@@ -118,6 +125,7 @@ public class GeomUtils {
   }
 
   /** Swaps the XY coordinates of a geometry. */
+  @PassEmpty
   public static void flipCoordinates(Geometry g) {
     g.apply(
         new CoordinateSequenceFilter() {
@@ -144,6 +152,7 @@ public class GeomUtils {
   /*
    * Returns a POINT that is guaranteed to lie on the surface.
    */
+  @PassEmpty
   public static Geometry getInteriorPoint(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -160,6 +169,7 @@ public class GeomUtils {
    * @param n is the position of the point in the geometry
    * @return a point
    */
+  @PassEmpty
   public static Geometry getNthPoint(LineString lineString, int n) {
     if (lineString == null || n == 0) {
       return null;
@@ -179,6 +189,7 @@ public class GeomUtils {
     return lineString.getFactory().createPoint(coordinate);
   }
 
+  @PassEmpty
   public static Geometry getExteriorRing(Geometry geometry) {
     try {
       Polygon polygon = (Polygon) geometry;
@@ -188,6 +199,7 @@ public class GeomUtils {
     }
   }
 
+  @PassEmpty
   public static String getEWKT(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -201,6 +213,7 @@ public class GeomUtils {
     return sridString + writeWKT(geometry);
   }
 
+  @PassEmpty
   public static String getWKT(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -212,11 +225,13 @@ public class GeomUtils {
     return new WKTWriter(4).write(geometry);
   }
 
+  @PassEmpty
   public static String getHexEWKB(Geometry geometry, int endian) {
     return WKBWriter.toHex(
         createDimensionPreservingWKBWriter(endian, geometry.getSRID() != 0).write(geometry));
   }
 
+  @PassEmpty
   public static byte[] getEWKB(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -225,6 +240,7 @@ public class GeomUtils {
         .write(geometry);
   }
 
+  @PassEmpty
   public static byte[] getWKB(Geometry geometry) {
     if (geometry == null) {
       return null;
@@ -253,6 +269,7 @@ public class GeomUtils {
     return createWKBWriter(dimension, false);
   }
 
+  @PassEmpty
   public static Geometry get2dGeom(Geometry geom) {
     Coordinate[] coordinates = geom.getCoordinates();
     GeometryFactory geometryFactory = geom.getFactory();
@@ -272,6 +289,7 @@ public class GeomUtils {
     return geom;
   }
 
+  @PassEmpty
   public static Geometry buildArea(Geometry geom) {
     if (geom == null || geom.isEmpty()) {
       return geom;
@@ -304,6 +322,7 @@ public class GeomUtils {
     return outputGeom;
   }
 
+  @PassEmpty
   public static int getDimension(Geometry geometry) {
     return geometry.getCoordinate() != null
             && !java.lang.Double.isNaN(geometry.getCoordinate().getZ())
@@ -318,6 +337,7 @@ public class GeomUtils {
    * @param geometry geometry to check
    * @return true iff geometry is homogeneous
    */
+  @PassEmpty
   public static boolean geometryIsHomogeneous(Geometry geometry) {
     int dimension = geometry.getDimension();
 
@@ -339,6 +359,7 @@ public class GeomUtils {
    * @param geometry geometry to check
    * @return true iff geometry is puntal
    */
+  @PassEmpty
   public static boolean geometryIsPuntal(Geometry geometry) {
     if (geometry instanceof Puntal) {
       return true;
@@ -355,6 +376,7 @@ public class GeomUtils {
    * @param geometry geometry to check
    * @return true iff geometry is lineal
    */
+  @PassEmpty
   public static boolean geometryIsLineal(Geometry geometry) {
     if (geometry instanceof Lineal) {
       return true;
@@ -371,6 +393,7 @@ public class GeomUtils {
    * @param geometry geometry to check
    * @return true iff geometry is polygonal
    */
+  @PassEmpty
   public static boolean geometryIsPolygonal(Geometry geometry) {
     if (geometry instanceof Polygonal) {
       return true;
@@ -389,6 +412,7 @@ public class GeomUtils {
    * @param extent
    * @return
    */
+  @PassEmpty
   public static boolean isDuplicate(Geometry left, Geometry right, HalfOpenRectangle extent) {
     // Handle easy case: points. Since each point is assigned to exactly one partition,
     // different partitions cannot emit duplicate results.
@@ -446,6 +470,7 @@ public class GeomUtils {
     return pCount;
   }
 
+  @PassEmpty
   public static <T extends Geometry> List<Geometry> extractGeometryCollection(
       Geometry geom, Class<T> geomType) {
     ArrayList<Geometry> leafs = new ArrayList<>();
@@ -473,10 +498,47 @@ public class GeomUtils {
     return leafs;
   }
 
+  @PassEmpty
   public static List<Geometry> extractGeometryCollection(Geometry geom) {
     return extractGeometryCollection(geom, Geometry.class);
   }
 
+  /** Omit empty collection members recursively, retaining the type and order of each collection. */
+  @PassEmpty
+  public static Geometry withoutEmptyComponents(Geometry geometry) {
+    if (!(geometry instanceof GeometryCollection)) return geometry;
+
+    List<Geometry> parts = null;
+    for (int i = 0; i < geometry.getNumGeometries(); i++) {
+      Geometry original = geometry.getGeometryN(i);
+      Geometry part = withoutEmptyComponents(original);
+      // A filtered collection is empty exactly when it has no remaining members.
+      boolean empty =
+          part instanceof GeometryCollection ? part.getNumGeometries() == 0 : part.isEmpty();
+      if (parts == null) {
+        if (!empty && part == original) continue;
+        // Only copy the prefix when the first member changes.
+        parts = new ArrayList<>(geometry.getNumGeometries());
+        for (int j = 0; j < i; j++) parts.add(geometry.getGeometryN(j));
+      }
+      if (!empty) parts.add(part);
+    }
+    if (parts == null) return geometry;
+
+    GeometryFactory factory = geometry.getFactory();
+    if (geometry instanceof MultiPoint) {
+      return factory.createMultiPoint(parts.toArray(new Point[0]));
+    }
+    if (geometry instanceof MultiLineString) {
+      return factory.createMultiLineString(parts.toArray(new LineString[0]));
+    }
+    if (geometry instanceof MultiPolygon) {
+      return factory.createMultiPolygon(parts.toArray(new Polygon[0]));
+    }
+    return factory.createGeometryCollection(parts.toArray(new Geometry[0]));
+  }
+
+  @PassEmpty
   public static Geometry[] getSubGeometries(Geometry geom) {
     Geometry[] geometries = new Geometry[geom.getNumGeometries()];
     for (int i = 0; i < geom.getNumGeometries(); i++) {
@@ -485,6 +547,7 @@ public class GeomUtils {
     return geometries;
   }
 
+  @PassEmpty
   public static int getPolygonNumRings(Polygon polygon) {
     LinearRing shell = polygon.getExteriorRing();
     if (shell == null || shell.isEmpty()) {
@@ -494,6 +557,7 @@ public class GeomUtils {
     }
   }
 
+  @PassEmpty
   public static void translateGeom(Geometry geometry, double deltaX, double deltaY, double deltaZ) {
     Coordinate[] coordinates = geometry.getCoordinates();
     for (int i = 0; i < coordinates.length; i++) {
@@ -509,6 +573,7 @@ public class GeomUtils {
     }
   }
 
+  @PassEmpty
   public static boolean isAnyGeomEmpty(Geometry... geometries) {
     for (Geometry geometry : geometries) {
       if (geometry != null) if (geometry.isEmpty()) return true;
@@ -516,6 +581,7 @@ public class GeomUtils {
     return false;
   }
 
+  @PassEmpty
   public static Coordinate[] getStartEndCoordinates(Geometry line) {
     if (line.getNumPoints() < 2) return null;
     Coordinate[] coordinates = line.getCoordinates();
@@ -527,6 +593,7 @@ public class GeomUtils {
    * were added to. The Densifier interpolates Z for them but leaves M at 0. {@code densified} is
    * changed in place; {@code original} is not.
    */
+  @PassEmpty
   public static void interpolateAddedMeasures(Geometry original, Geometry densified) {
     List<CoordinateSequence> sources = lineSequences(original);
     List<CoordinateSequence> targets = lineSequences(densified);
@@ -604,6 +671,7 @@ public class GeomUtils {
     return Angle.toDegrees(angleInRadian);
   }
 
+  @PassEmpty
   public static void affineGeom(
       Geometry geometry,
       Double a,
@@ -646,13 +714,15 @@ public class GeomUtils {
 
   @NullOnEmpty
   public static Double getHausdorffDistance(Geometry g1, Geometry g2, double densityFrac) {
-    DiscreteHausdorffDistance hausdorffDistanceObj = new DiscreteHausdorffDistance(g1, g2);
+    DiscreteHausdorffDistance hausdorffDistanceObj =
+        new DiscreteHausdorffDistance(withoutEmptyComponents(g1), withoutEmptyComponents(g2));
     if (densityFrac != -1) {
       hausdorffDistanceObj.setDensifyFraction(densityFrac);
     }
     return hausdorffDistanceObj.distance();
   }
 
+  @PassEmpty
   public static Geometry addMeasure(Geometry geom, double measure_start, double measure_end) {
     if (!(geom instanceof LineString) && !(geom instanceof MultiLineString)) {
       throw new IllegalArgumentException("Geometry must be a LineString or MultiLineString.");
@@ -734,6 +804,7 @@ public class GeomUtils {
     return geom.getFactory().createMultiLineString(newLineStrings);
   }
 
+  @PassEmpty
   public static Boolean isMeasuredGeometry(Geometry geom) {
     Coordinate coordinate = geom.getCoordinate();
     if (coordinate == null) {
@@ -749,6 +820,7 @@ public class GeomUtils {
    * @param geom the geometry to convert
    * @return a geometry that does not cross the anti meridian
    */
+  @PassEmpty
   public static Geometry antiMeridianSafeGeom(Geometry geom) {
     try {
       JtsGeometry jtsGeom = new JtsGeometry(geom, JtsSpatialContext.GEO, true, true);

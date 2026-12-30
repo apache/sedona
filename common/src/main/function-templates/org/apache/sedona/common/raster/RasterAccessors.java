@@ -23,6 +23,8 @@ import java.awt.image.RenderedImage;
 import java.util.Arrays;
 import java.util.Locale;
 import java.util.Set;
+import org.apache.sedona.common.annotations.NullOnEmpty;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.RasterUtils;
 import org.datasyslab.proj4sedona.core.Proj;
 import org.geotools.api.referencing.FactoryException;
@@ -214,6 +216,7 @@ public class RasterAccessors {
     return point;
   }
 
+  @NullOnEmpty(Point.class)
   public static Geometry getGridCoord(GridCoverage2D raster, Geometry point)
       throws TransformException {
     ensurePoint(point);
@@ -227,6 +230,7 @@ public class RasterAccessors {
     return RasterUtils.getGridCoordinatesFromWorld(raster, x, y)[0] + 1;
   }
 
+  @PassEmpty
   public static int getGridCoordX(GridCoverage2D raster, Geometry point) throws TransformException {
     ensurePoint(point);
     point = RasterUtils.convertCRSIfNeeded(point, raster.getCoordinateReferenceSystem2D());
@@ -234,16 +238,31 @@ public class RasterAccessors {
     return getGridCoordX(raster, actualPoint.getX(), actualPoint.getY());
   }
 
+  /** Nullable SQL entry point, keeping the existing primitive Java signature. */
+  @NullOnEmpty(Point.class)
+  public static Integer getGridCoordXOrNull(GridCoverage2D raster, Geometry point)
+      throws TransformException {
+    return getGridCoordX(raster, point);
+  }
+
   public static int getGridCoordY(GridCoverage2D raster, double x, double y)
       throws TransformException {
     return RasterUtils.getGridCoordinatesFromWorld(raster, x, y)[1] + 1;
   }
 
+  @PassEmpty
   public static int getGridCoordY(GridCoverage2D raster, Geometry point) throws TransformException {
     ensurePoint(point);
     point = RasterUtils.convertCRSIfNeeded(point, raster.getCoordinateReferenceSystem2D());
     Point actualPoint = (Point) point;
     return getGridCoordY(raster, actualPoint.getX(), actualPoint.getY());
+  }
+
+  /** Nullable SQL entry point, keeping the existing primitive Java signature. */
+  @NullOnEmpty(Point.class)
+  public static Integer getGridCoordYOrNull(GridCoverage2D raster, Geometry point)
+      throws TransformException {
+    return getGridCoordY(raster, point);
   }
 
   private static void ensurePoint(Geometry geometry) throws IllegalArgumentException {

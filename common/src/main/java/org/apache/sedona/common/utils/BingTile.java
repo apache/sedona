@@ -21,6 +21,7 @@ package org.apache.sedona.common.utils;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Envelope;
 import org.locationtech.jts.geom.Geometry;
@@ -371,6 +372,7 @@ public final class BingTile {
    * @param zoomLevel the zoom level (1 to 23)
    * @return list of BingTile objects covering the geometry
    */
+  @PassEmpty
   public static List<BingTile> tilesCovering(Geometry geometry, int zoomLevel) {
     checkZoomLevel(zoomLevel);
 

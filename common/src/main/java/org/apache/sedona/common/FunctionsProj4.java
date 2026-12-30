@@ -20,6 +20,7 @@ package org.apache.sedona.common;
 
 import java.util.Locale;
 import java.util.concurrent.atomic.AtomicReference;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.datasyslab.jts.geom.util.GeometryCopier;
 import org.datasyslab.proj4sedona.Proj4;
 import org.datasyslab.proj4sedona.core.Point;
@@ -178,6 +179,7 @@ public class FunctionsProj4 {
    * @return The transformed geometry with SRID set to the target CRS EPSG code (if identifiable)
    * @throws IllegalArgumentException if source CRS cannot be determined from geometry SRID
    */
+  @PassEmpty
   public static Geometry transform(Geometry geometry, String targetCRS) {
     return transform(geometry, null, targetCRS);
   }
@@ -196,6 +198,7 @@ public class FunctionsProj4 {
    * @return The transformed geometry with SRID set to the target CRS EPSG code (if identifiable)
    * @throws IllegalArgumentException if source CRS is null and geometry has no SRID
    */
+  @PassEmpty
   public static Geometry transform(
       Geometry geometry, String sourceCRS, String targetCRS, boolean lenient) {
     // lenient parameter is ignored - proj4sedona doesn't support it
@@ -214,6 +217,7 @@ public class FunctionsProj4 {
    *     coordinate cannot be transformed, for example a pole to EPSG:3857 or a point outside every
    *     loaded grid
    */
+  @PassEmpty
   public static Geometry transform(Geometry geometry, String sourceCRS, String targetCRS) {
     if (geometry == null) {
       return null;

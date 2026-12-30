@@ -27,6 +27,7 @@ import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Distance;
 import org.apache.sedona.common.S2Geography.ShapeIndexGeography;
 import org.apache.sedona.common.S2Geography.WkbS2Shape;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.sphere.Haversine;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.apache.sedona.common.utils.GeomUtils;
@@ -71,6 +72,7 @@ public class RasterPredicates {
    * @param geometry the query window
    * @return true if the raster intersects the query window
    */
+  @PassEmpty
   public static boolean rsIntersects(GridCoverage2D raster, Geometry geometry) {
     CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
     if (neitherHasACRS(rasterCRS, geometry)) {
@@ -193,6 +195,7 @@ public class RasterPredicates {
     return geometries.getLeft().intersects(geometries.getRight());
   }
 
+  @PassEmpty
   public static boolean rsContains(GridCoverage2D raster, Geometry geometry) {
     CoordinateReferenceSystem rasterCRS = raster.getCoordinateReferenceSystem();
     boolean asTheyAre = neitherHasACRS(rasterCRS, geometry);
@@ -208,6 +211,7 @@ public class RasterPredicates {
     return geometries.getLeft().contains(geometries.getRight());
   }
 
+  @PassEmpty
   public static boolean rsWithin(GridCoverage2D raster, Geometry geometry) {
     if (neitherHasACRS(raster.getCoordinateReferenceSystem(), geometry)) {
       return footprintOf(raster).within(geometry);
@@ -245,6 +249,7 @@ public class RasterPredicates {
    * TraitJoinQueryBase.toExpandedWGS84EnvelopeRDD} and the {@code isGeography = true} envelope
    * expansion — so the index bound and the per-row predicate share one unit.
    */
+  @PassEmpty
   public static boolean rsDWithin(GridCoverage2D raster, Geometry geometry, double distance) {
     requireAPlaceOnTheGlobe(raster);
     if (geometry.getSRID() <= 0) {

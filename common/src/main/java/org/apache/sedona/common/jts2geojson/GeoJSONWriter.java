@@ -19,6 +19,7 @@
 package org.apache.sedona.common.jts2geojson;
 
 import java.util.List;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.*;
 import org.wololo.geojson.Feature;
 
@@ -26,6 +27,7 @@ public class GeoJSONWriter {
 
   static final GeoJSONReader reader = new GeoJSONReader();
 
+  @PassEmpty
   public org.wololo.geojson.Geometry write(Geometry geometry) {
     Class<? extends Geometry> c = geometry.getClass();
     if (c.equals(Point.class)) return convert((Point) geometry);

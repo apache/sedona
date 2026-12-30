@@ -25,6 +25,7 @@ import com.google.common.geometry.S2LatLngRect;
 import java.util.Arrays;
 import org.apache.sedona.common.FunctionsGeoTools;
 import org.apache.sedona.common.S2Geography.Geography;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.utils.CachedCRSTransformFinder;
 import org.geotools.api.referencing.FactoryException;
@@ -88,6 +89,7 @@ public final class WGS84Envelopes {
   }
 
   /** The geometry itself if it is in WGS84 or has no SRID, otherwise the area of its envelope. */
+  @PassEmpty
   public static Geometry ofGeometry(Geometry geometry) {
     int srid = geometry.getSRID();
     if (srid <= 0 || srid == 4326) {

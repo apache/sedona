@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.geometryObjects;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.utils.GeomUtils;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.CoordinateFilter;
@@ -128,6 +129,7 @@ public class Circle extends Geometry {
   /* (non-Javadoc)
    * @see org.locationtech.jts.geom.Geometry#covers(org.locationtech.jts.geom.Geometry)
    */
+  @PassEmpty
   @Override
   public boolean covers(Geometry other) {
     // short-circuit test
@@ -181,6 +183,7 @@ public class Circle extends Geometry {
   /* (non-Javadoc)
    * @see org.locationtech.jts.geom.Geometry#intersects(org.locationtech.jts.geom.Geometry)
    */
+  @PassEmpty
   @Override
   public boolean intersects(Geometry other) {
     // short-circuit test
@@ -375,6 +378,7 @@ public class Circle extends Geometry {
   /* (non-Javadoc)
    * @see org.locationtech.jts.geom.Geometry#equalsExact(org.locationtech.jts.geom.Geometry, double)
    */
+  @PassEmpty
   @Override
   public boolean equalsExact(Geometry g, double tolerance) {
     String type1 = this.getGeometryType();

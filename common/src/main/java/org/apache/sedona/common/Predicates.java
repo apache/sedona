@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common;
 
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.apache.sedona.common.geometryObjects.Box2D;
 import org.apache.sedona.common.geometryObjects.Box3D;
 import org.apache.sedona.common.sphere.Spheroid;
@@ -29,6 +30,7 @@ import org.locationtech.jts.operation.relateng.RelateNG;
 import org.locationtech.jts.operation.relateng.RelatePredicate;
 
 public class Predicates {
+  @PassEmpty
   public static boolean contains(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.contains(rightGeometry);
   }
@@ -126,34 +128,42 @@ public class Predicates {
         && a.getZMax() >= b.getZMax();
   }
 
+  @PassEmpty
   public static boolean intersects(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.intersects(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean within(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.within(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean covers(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.covers(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean coveredBy(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.coveredBy(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean crosses(Geometry leftGeometry, Geometry rightGeometry) {
     return RelateNG.relate(leftGeometry, rightGeometry, RelatePredicate.crosses());
   }
 
+  @PassEmpty
   public static boolean overlaps(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.overlaps(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean touches(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.touches(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean equals(Geometry leftGeometry, Geometry rightGeometry) {
     if (leftGeometry.isEmpty() && rightGeometry.isEmpty()) {
       return true;
@@ -161,27 +171,33 @@ public class Predicates {
     return leftGeometry.equalsTopo(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean equalsExact(
       Geometry leftGeometry, Geometry rightGeometry, double tolerance) {
     return leftGeometry.equalsExact(rightGeometry, tolerance);
   }
 
+  @PassEmpty
   public static boolean equalsIdentical(Geometry leftGeometry, Geometry rightGeometry) {
     return GeometryEquality.equalsIdentical(leftGeometry, rightGeometry);
   }
 
+  @PassEmpty
   public static boolean disjoint(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.disjoint(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean orderingEquals(Geometry leftGeometry, Geometry rightGeometry) {
     return leftGeometry.equalsExact(rightGeometry);
   }
 
+  @PassEmpty
   public static boolean dWithin(Geometry leftGeometry, Geometry rightGeometry, double distance) {
     return dWithin(leftGeometry, rightGeometry, distance, false);
   }
 
+  @PassEmpty
   public static boolean dWithin(
       Geometry leftGeometry, Geometry rightGeometry, double distance, boolean useSpheroid) {
     // An empty geometry is not within any distance of another geometry. Check this up front: the
@@ -228,10 +244,15 @@ public class Predicates {
    * Z to 0 on both arguments before dispatching so XY LineString / Polygon inputs (or any mix of XY
    * and XYZ geometry kinds) behave as documented.
    */
+  @PassEmpty
   public static boolean dWithin3D(Geometry leftGeometry, Geometry rightGeometry, double distance) {
+    // As in dWithin, an empty geometry cannot satisfy a distance predicate. JTS reports 0.
+    if (leftGeometry.isEmpty() || rightGeometry.isEmpty()) {
+      return false;
+    }
     Geometry left = Functions.force3D(leftGeometry);
     Geometry right = Functions.force3D(rightGeometry);
-    return new Distance3DOp(left, right).distance() <= distance;
+    return Functions.distance3d(left, right) <= distance;
   }
 
   /**
@@ -253,10 +274,12 @@ public class Predicates {
     return dx * dx + dy * dy + dz * dz <= distance * distance;
   }
 
+  @PassEmpty
   public static String relate(Geometry leftGeometry, Geometry rightGeometry) {
     return RelateOp.relate(leftGeometry, rightGeometry).toString();
   }
 
+  @PassEmpty
   public static boolean relate(
       Geometry leftGeometry, Geometry rightGeometry, String intersectionMatrix) {
     String matrixFromGeom = relate(leftGeometry, rightGeometry);
@@ -267,10 +290,12 @@ public class Predicates {
     return IntersectionMatrix.matches(matrix1, matrix2);
   }
 
+  @PassEmpty
   public static boolean knn(Geometry leftGeometry, Geometry rightGeometry, int k) {
     throw new UnsupportedOperationException("KNN predicate is not supported");
   }
 
+  @PassEmpty
   public static boolean knn(
       Geometry leftGeometry, Geometry rightGeometry, int k, boolean includeTieBreakers) {
     throw new UnsupportedOperationException("KNN predicate is not supported");

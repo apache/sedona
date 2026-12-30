@@ -19,7 +19,8 @@
 
 # ST_M
 
-Introduction: Returns M Coordinate of given Point, null otherwise.
+Returns the M coordinate of a point. Returns `NULL` for a null or empty input, a geometry
+other than a point, or a point without M. An explicitly stored `NaN` remains `NaN`.
 
 ![ST_M](../../../image/ST_M/ST_M.svg "ST_M")
 

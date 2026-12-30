@@ -20,6 +20,7 @@ package org.apache.sedona.common.utils;
 
 import java.util.*;
 import java.util.function.BiFunction;
+import org.apache.sedona.common.annotations.PassEmpty;
 import org.locationtech.jts.geom.*;
 
 public class GeometryLocateAlongProcessor {
@@ -43,6 +44,7 @@ public class GeometryLocateAlongProcessor {
             locateAlongMultiLineString((MultiLineString) geometry, params[0], params[1]));
   }
 
+  @PassEmpty
   public static Geometry processGeometry(Geometry geometry, double measure, double offset) {
     GeometryLocateAlongProcessor processor = new GeometryLocateAlongProcessor();
     BiFunction<Geometry, double[], Geometry> function =
