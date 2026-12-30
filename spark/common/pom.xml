@@ -33,8 +33,7 @@
     <packaging>jar</packaging>
 
     <properties>
-        <function.catalog>spark</function.catalog>
-        <function.codegen>${project.basedir}/../../common/src/main/codegen</function.codegen>
+        <common.sources>${project.basedir}/../../common/src/main</common.sources>
         <maven.deploy.skip>false</maven.deploy.skip>
         <hadoop.minicluster.artifact>hadoop-minicluster</hadoop.minicluster.artifact>
     </properties>
@@ -303,7 +302,7 @@
                 <directory>src/test/resources</directory>
             </testResource>
             <testResource>
-                <directory>${function.codegen}</directory>
+                <directory>${common.sources}/codegen</directory>
                 <includes>
                     <include>empty-geometry-policies.txt</include>
                 </includes>
@@ -311,14 +310,8 @@
         </testResources>
         <plugins>
             <plugin>
-                <groupId>org.codehaus.mojo</groupId>
-                <artifactId>exec-maven-plugin</artifactId>
-                <executions>
-                    <execution>
-                        <id>check-empty-policies</id>
-                        <phase>process-classes</phase>
-                    </execution>
-                </executions>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-antrun-plugin</artifactId>
             </plugin>
             <plugin>
                 <groupId>org.codehaus.mojo</groupId>

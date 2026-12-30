@@ -19,21 +19,16 @@
 package org.apache.sedona.codegen;
 
 import java.io.IOException;
-import java.lang.annotation.Annotation;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 
 /**
- * Compare the compiled SQL catalog of each engine with the shared empty-geometry policies. Maven
- * launches this source file with only that engine's classpath. SQL overloads share a name, whereas
- * the common source generator checks individual Java signatures.
+ * Compare each compiled SQL catalog with the shared empty-geometry policies. SQL overloads share a
+ * name, whereas the common source generator checks individual Java signatures.
  */
 public final class CheckEmptyPolicies {
   private static final Set<String> ENGINES = Set.of("spark", "flink", "snowflake");
@@ -43,56 +38,6 @@ public final class CheckEmptyPolicies {
     NULL_ON_EMPTY,
     PASS_EMPTY,
     CUSTOM
-  }
-
-  public static void main(String[] args) throws ReflectiveOperationException, IOException {
-    if (args.length != 2 || !ENGINES.contains(args[0])) {
-      throw new IllegalArgumentException("Expected one of " + ENGINES + " and a policy file");
-    }
-    String engine = args[0];
-    Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
-    switch (engine) {
-      case "spark":
-        // Includes aliases, native names, raster, aggregates and viz without starting Spark.
-        Object all =
-            Class.forName("org.apache.sedona.sql.UDF.PlainFunctionNames")
-                .getMethod("all")
-                .invoke(null);
-        Method asList =
-            Class.forName("scala.collection.JavaConverters")
-                .getMethod("seqAsJavaList", Class.forName("scala.collection.Seq"));
-        for (Object name : (List<?>) asList.invoke(null, all)) names.add((String) name);
-        break;
-      case "flink":
-        Class<?> catalog = Class.forName("org.apache.sedona.flink.Catalog");
-        for (String method : List.of("getFuncs", "getPredicates")) {
-          for (Object udf : (Object[]) catalog.getMethod(method).invoke(null)) {
-            names.add(udf.getClass().getSimpleName());
-          }
-        }
-        break;
-      case "snowflake":
-        String pkg = "org.apache.sedona.snowflake.snowsql.";
-        Class<?> scalar = Class.forName(pkg + "ddl.UDFDDLGenerator");
-        for (String method : List.of("udfMethods", "udfV2Methods")) {
-          for (Method udf : (Method[]) scalar.getMethod(method).invoke(null)) {
-            if (udf.getModifiers() == (Modifier.PUBLIC | Modifier.STATIC)) names.add(udf.getName());
-          }
-        }
-        Class<?> tables = Class.forName(pkg + "ddl.UDTFDDLGenerator");
-        Class<? extends Annotation> tabular =
-            Class.forName(pkg + "annotations.UDTFAnnotations$TabularFunc")
-                .asSubclass(Annotation.class);
-        for (Class<?> udf : (Class<?>[]) tables.getField("udtfClz").get(null)) {
-          Annotation metadata = udf.getAnnotation(tabular);
-          if (metadata == null) throw new IllegalStateException("Missing @TabularFunc on " + udf);
-          names.add((String) tabular.getMethod("name").invoke(metadata));
-        }
-        break;
-    }
-    check(Path.of(args[1]), engine, names);
-    System.out.println(
-        "Checked empty geometry policies for " + names.size() + " " + engine + " functions");
   }
 
   static void check(Path file, String engine, Set<String> names) throws IOException {
@@ -144,5 +89,7 @@ public final class CheckEmptyPolicies {
               + ", stale policies "
               + stale);
     }
+    System.out.println(
+        "Checked empty geometry policies for " + names.size() + " " + engine + " functions");
   }
 }

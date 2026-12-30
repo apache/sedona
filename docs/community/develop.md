@@ -91,6 +91,10 @@ During `generate-sources`, Maven checks every public method in Common's `src/mai
 `src/main/function-templates` that takes JTS geometries. Declare a policy on the method or on
 each geometry parameter. A parameter annotation overrides the method policy.
 
+The generator asks javac to resolve types on the module's compile classpath. New subclasses of
+JTS `Geometry` inherit the policy requirement automatically, including when used in arrays or
+generic parameters. Unrelated types named `Point` or `Polygon` are unaffected.
+
 - Use `@PassEmpty` to evaluate the original implementation with the empty input. This includes
   methods that validate inputs, delegate to another overload or handle array and collection
   elements individually. This annotation has no runtime cost.
@@ -120,7 +124,10 @@ handling. A single row covers the SQL name across overloads. Common checks each 
 separately.
 
 During `process-classes`, Maven compares this file with the compiled Spark, Flink and Snowflake
-catalogs. It reports missing, duplicate, invalid and stale entries even with `-DskipTests`.
+catalogs. Each engine's `CheckCatalog.java` in `src/main/codegen` calls its registry directly.
+If a registry API changes, update its adapter in the same commit. Maven compiles these checks
+under `target/policy-check` and keeps them out of the engine JARs. The checks report missing,
+duplicate, invalid and stale entries even with `-DskipTests`.
 Run `mvn -pl common,spark/common,flink,snowflake process-classes` to check all three catalogs.
 The Spark `NullInputSuite` exercises each `NULL_ON_EMPTY` name and checks inferred input types.
 Add a valid example there for any new signature and test the function's normal, null and empty inputs.

@@ -18,24 +18,15 @@
  */
 package org.apache.sedona.codegen;
 
-import com.sun.source.tree.AnnotatedTypeTree;
-import com.sun.source.tree.AnnotationTree;
-import com.sun.source.tree.ArrayTypeTree;
-import com.sun.source.tree.AssignmentTree;
 import com.sun.source.tree.ClassTree;
 import com.sun.source.tree.CompilationUnitTree;
-import com.sun.source.tree.ExpressionTree;
-import com.sun.source.tree.MemberSelectTree;
 import com.sun.source.tree.MethodTree;
-import com.sun.source.tree.ModifiersTree;
-import com.sun.source.tree.ParameterizedTypeTree;
 import com.sun.source.tree.PrimitiveTypeTree;
 import com.sun.source.tree.Tree;
-import com.sun.source.tree.TypeParameterTree;
 import com.sun.source.tree.VariableTree;
-import com.sun.source.tree.WildcardTree;
 import com.sun.source.util.JavacTask;
 import com.sun.source.util.SourcePositions;
+import com.sun.source.util.TreePath;
 import com.sun.source.util.TreePathScanner;
 import com.sun.source.util.Trees;
 import java.io.IOException;
@@ -49,14 +40,28 @@ import java.util.List;
 import java.util.Set;
 import java.util.StringJoiner;
 import java.util.stream.Collectors;
+import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.Element;
+import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.DeclaredType;
+import javax.lang.model.type.IntersectionType;
+import javax.lang.model.type.PrimitiveType;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.type.TypeVariable;
+import javax.lang.model.type.WildcardType;
+import javax.lang.model.util.Types;
 import javax.tools.Diagnostic;
+import javax.tools.StandardLocation;
 import javax.tools.ToolProvider;
+import org.locationtech.jts.geom.Geometry;
 
 /**
- * Maven generate-sources entry point. Parse declarations with the build JDK before dependencies are
- * compiled. Only generated Java contains the guards. No compiler or reflection dependency is needed
- * on an executor.
+ * Resolve declarations against Maven's compile classpath using the build JDK. Only generated Java
+ * contains the guards. No compiler or reflection dependency is needed on an executor.
  */
 public final class GenerateFunctions {
   private enum Target {
@@ -65,37 +70,35 @@ public final class GenerateFunctions {
   }
 
   private static final String FLINK = "org.apache.sedona.flink.expressions";
-  private static final Set<String> GEOMETRIES =
-      Set.of(
-          "Geometry",
-          "Point",
-          "LineString",
-          "LinearRing",
-          "Polygon",
-          "MultiPoint",
-          "MultiLineString",
-          "MultiPolygon",
-          "GeometryCollection",
-          "Circle");
 
-  private final Set<String> geometryNames = new HashSet<>(GEOMETRIES);
   private final CompilationUnitTree unit;
+  private final Trees trees;
   private final SourcePositions positions;
   private final String source;
+  private final Types types;
+  private final TypeMirror geometry;
+  private final TypeElement nullOnEmpty;
+  private final TypeElement passEmpty;
+  private final TypeElement passNull;
 
-  private GenerateFunctions(CompilationUnitTree unit, SourcePositions positions)
-      throws IOException {
+  private GenerateFunctions(CompilationUnitTree unit, JavacTask task) throws IOException {
     this.unit = unit;
-    // Some raster and projection utilities import java.awt.Point or proj4sedona.core.Point.
-    unit.getImports()
-        .forEach(
-            i -> {
-              String name = i.getQualifiedIdentifier().toString();
-              if (!isQualifiedGeometry(name))
-                geometryNames.remove(name.substring(name.lastIndexOf('.') + 1));
-            });
-    this.positions = positions;
+    this.trees = Trees.instance(task);
+    this.positions = trees.getSourcePositions();
     this.source = unit.getSourceFile().getCharContent(true).toString();
+    this.types = task.getTypes();
+    this.geometry = requireType(task, Geometry.class.getCanonicalName()).asType();
+    // These annotations are themselves part of the Common sources being compiled.
+    this.nullOnEmpty = requireType(task, "org.apache.sedona.common.annotations.NullOnEmpty");
+    this.passEmpty = requireType(task, "org.apache.sedona.common.annotations.PassEmpty");
+    this.passNull = requireType(task, "org.apache.sedona.common.annotations.PassNull");
+  }
+
+  /** A moved declaration must fail the build instead of silently disabling its policy. */
+  private static TypeElement requireType(JavacTask task, String name) {
+    TypeElement type = task.getElements().getTypeElement(name);
+    if (type == null) throw new IllegalStateException("Cannot resolve required type " + name);
+    return type;
   }
 
   public static void main(String[] args) throws IOException {
@@ -110,6 +113,16 @@ public final class GenerateFunctions {
     var compiler = ToolProvider.getSystemJavaCompiler();
     try (var files = Files.walk(flink ? input : main);
         var manager = compiler.getStandardFileManager(null, null, StandardCharsets.UTF_8)) {
+      // Flink needs its serializers and the Common declarations even on a clean
+      // generate-sources run, before either module has been compiled.
+      List<Path> sourcePath = new ArrayList<>();
+      sourcePath.add(main.resolve("java"));
+      if (flink && args.length > 3) {
+        Path common = Path.of(args[3]);
+        sourcePath.add(common.resolve("java"));
+        sourcePath.add(common.resolve("function-templates"));
+      }
+      manager.setLocationFromPaths(StandardLocation.SOURCE_PATH, sourcePath);
       List<Path> paths =
           files
               .filter(p -> p.startsWith(input) || p.startsWith(main.resolve("java")))
@@ -128,12 +141,17 @@ public final class GenerateFunctions {
                   List.of("-proc:none"),
                   null,
                   manager.getJavaFileObjectsFromPaths(paths));
-      SourcePositions positions = Trees.instance(task).getSourcePositions();
-      for (CompilationUnitTree unit : task.parse()) {
+      List<CompilationUnitTree> units = new ArrayList<>();
+      task.parse().forEach(units::add);
+      task.analyze();
+      TypeElement scalarFunction =
+          flink ? requireType(task, "org.apache.flink.table.functions.ScalarFunction") : null;
+      for (CompilationUnitTree unit : units) {
         if (unit.getTypeDecls().isEmpty()) continue;
-        GenerateFunctions generator = new GenerateFunctions(unit, positions);
+        GenerateFunctions generator = new GenerateFunctions(unit, task);
         boolean template = Path.of(unit.getSourceFile().toUri()).startsWith(input);
-        String code = flink ? generator.flinkAdapters() : generator.commonFunctions(template);
+        String code =
+            flink ? generator.flinkAdapters(scalarFunction) : generator.commonFunctions(template);
         if (code == null) continue;
         String pkg = unit.getPackageName().toString();
         if (flink) pkg = pkg.replace(FLINK, FLINK + ".sql");
@@ -172,21 +190,17 @@ public final class GenerateFunctions {
     return Math.toIntExact(positions.getEndPosition(unit, tree));
   }
 
-  private static AnnotationTree annotation(ModifiersTree modifiers, String name) {
-    for (AnnotationTree annotation : modifiers.getAnnotations()) {
-      String type = annotation.getAnnotationType().toString();
-      if (type.equals(name) || type.equals("org.apache.sedona.common.annotations." + name))
-        return annotation;
+  private static AnnotationMirror annotation(Element element, TypeElement type) {
+    for (AnnotationMirror annotation : element.getAnnotationMirrors()) {
+      if (annotation.getAnnotationType().asElement().equals(type)) return annotation;
     }
     return null;
   }
 
-  private static String emptyCheck(AnnotationTree policy, String name) {
-    if (policy.getArguments().isEmpty()) return name + ".isEmpty()";
+  private static String emptyCheck(AnnotationMirror policy, String name) {
+    if (policy.getElementValues().isEmpty()) return name + ".isEmpty()";
     // Keep invalid geometry types on the implementation's existing validation path.
-    ExpressionTree literal = policy.getArguments().get(0);
-    if (literal instanceof AssignmentTree) literal = ((AssignmentTree) literal).getExpression();
-    ExpressionTree type = ((MemberSelectTree) literal).getExpression();
+    Object type = policy.getElementValues().values().iterator().next().getValue();
     return "(" + name + " instanceof " + type + " && " + name + ".isEmpty())";
   }
 
@@ -201,93 +215,72 @@ public final class GenerateFunctions {
             + message);
   }
 
-  private static boolean isQualifiedGeometry(String type) {
-    return (type.startsWith("org.locationtech.jts.geom.")
-            && GEOMETRIES.contains(type.substring("org.locationtech.jts.geom.".length())))
-        || type.equals("org.apache.sedona.common.geometryObjects.Circle");
-  }
-
-  private static boolean isGeometry(Tree type, Set<String> names) {
-    if (type instanceof AnnotatedTypeTree)
-      return isGeometry(((AnnotatedTypeTree) type).getUnderlyingType(), names);
-    return names.contains(type.toString()) || isQualifiedGeometry(type.toString());
-  }
-
-  private static boolean containsGeometry(Tree type, Set<String> names) {
-    if (type instanceof ArrayTypeTree)
-      return containsGeometry(((ArrayTypeTree) type).getType(), names);
-    if (type instanceof AnnotatedTypeTree)
-      return containsGeometry(((AnnotatedTypeTree) type).getUnderlyingType(), names);
-    if (type instanceof ParameterizedTypeTree)
-      return ((ParameterizedTypeTree) type)
-          .getTypeArguments().stream().anyMatch(t -> containsGeometry(t, names));
-    if (type instanceof WildcardTree) {
-      Tree bound = ((WildcardTree) type).getBound();
-      return bound != null && containsGeometry(bound, names);
+  /** Containers need a policy too, but only a scalar geometry can receive an isEmpty guard. */
+  private boolean containsGeometry(TypeMirror type, Set<Element> visited) {
+    if (types.isSubtype(type, geometry)) return true;
+    switch (type.getKind()) {
+      case ARRAY:
+        return containsGeometry(((ArrayType) type).getComponentType(), visited);
+      case DECLARED:
+        return ((DeclaredType) type)
+            .getTypeArguments().stream().anyMatch(t -> containsGeometry(t, visited));
+      case WILDCARD:
+        WildcardType wildcard = (WildcardType) type;
+        TypeMirror bound = wildcard.getExtendsBound();
+        if (bound == null) bound = wildcard.getSuperBound();
+        return bound != null && containsGeometry(bound, visited);
+      case TYPEVAR:
+        // Recursive bounds such as T extends Comparable<T> must terminate.
+        TypeVariable variable = (TypeVariable) type;
+        return visited.add(variable.asElement())
+            && containsGeometry(variable.getUpperBound(), visited);
+      case INTERSECTION:
+        return ((IntersectionType) type)
+            .getBounds().stream().anyMatch(t -> containsGeometry(t, visited));
+      default:
+        return false;
     }
-    return isGeometry(type, names);
   }
 
   /** Check ordinary Java sources too, so a new function cannot bypass the template generator. */
   private String commonFunctions(boolean template) {
     StringBuilder code = new StringBuilder(source);
-    new TreePathScanner<Void, Set<String>>() {
-      // Type variables are scoped to their declaring class or method.
-      private Set<String> withBounds(
-          Set<String> names, List<? extends TypeParameterTree> parameters) {
-        if (parameters.isEmpty()) return names;
-        Set<String> local = new HashSet<>(names);
-        for (TypeParameterTree parameter : parameters) {
-          String name = parameter.getName().toString();
-          local.remove(name);
-          if (parameter.getBounds().stream().anyMatch(bound -> isGeometry(bound, local)))
-            local.add(name);
-        }
-        return local;
-      }
-
+    new TreePathScanner<Void, Void>() {
       @Override
-      public Void visitClass(ClassTree owner, Set<String> names) {
-        return super.visitClass(owner, withBounds(names, owner.getTypeParameters()));
-      }
-
-      @Override
-      public Void visitMethod(MethodTree method, Set<String> inherited) {
-        if (method.getReturnType() == null) return super.visitMethod(method, inherited);
-        Set<String> names = withBounds(inherited, method.getTypeParameters());
-        Set<Modifier> flags = method.getModifiers().getFlags();
-        boolean required =
-            flags.contains(Modifier.PUBLIC)
-                || (getCurrentPath().getParentPath().getLeaf().getKind() == Tree.Kind.INTERFACE
-                    && !flags.contains(Modifier.PRIVATE));
-        AnnotationTree all = annotation(method.getModifiers(), "NullOnEmpty");
-        boolean passAll = annotation(method.getModifiers(), "PassEmpty") != null;
+      public Void visitMethod(MethodTree method, Void unused) {
+        if (method.getReturnType() == null) return super.visitMethod(method, unused);
+        ExecutableElement executable = (ExecutableElement) trees.getElement(getCurrentPath());
+        boolean required = executable.getModifiers().contains(Modifier.PUBLIC);
+        AnnotationMirror all = annotation(executable, nullOnEmpty);
+        boolean passAll = annotation(executable, passEmpty) != null;
         if (all != null && passAll) throw invalid(method, "Conflicting empty geometry policies");
         boolean passed = false;
         StringJoiner checks = new StringJoiner(" || ");
-        for (VariableTree p : method.getParameters()) {
-          AnnotationTree explicit = annotation(p.getModifiers(), "NullOnEmpty");
-          boolean pass = annotation(p.getModifiers(), "PassEmpty") != null;
-          if (!containsGeometry(p.getType(), names)) {
-            if (pass || explicit != null) throw invalid(method, "Not a geometry: " + p.getName());
+        for (VariableElement p : executable.getParameters()) {
+          AnnotationMirror explicit = annotation(p, nullOnEmpty);
+          boolean pass = annotation(p, passEmpty) != null;
+          if (!containsGeometry(p.asType(), new HashSet<>())) {
+            if (pass || explicit != null)
+              throw invalid(method, "Not a geometry: " + p.getSimpleName());
             continue;
           }
           if (pass && explicit != null)
-            throw invalid(method, "Conflicting empty geometry policies on " + p.getName());
+            throw invalid(method, "Conflicting empty geometry policies on " + p.getSimpleName());
           if (pass || (passAll && explicit == null)) {
             passed = true;
             continue;
           }
-          AnnotationTree policy = explicit != null ? explicit : all;
+          AnnotationMirror policy = explicit != null ? explicit : all;
           if (policy == null) {
             if (required)
-              throw invalid(method, "Declare @NullOnEmpty or @PassEmpty for " + p.getName());
+              throw invalid(method, "Declare @NullOnEmpty or @PassEmpty for " + p.getSimpleName());
             continue;
           }
           if (!template) throw invalid(method, "Move @NullOnEmpty to src/main/function-templates");
-          if (!isGeometry(p.getType(), names) || annotation(p.getModifiers(), "PassNull") != null)
-            throw invalid(method, "Invalid @NullOnEmpty on " + p.getName() + ", use @PassEmpty");
-          String name = p.getName().toString();
+          if (!types.isSubtype(p.asType(), geometry) || annotation(p, passNull) != null)
+            throw invalid(
+                method, "Invalid @NullOnEmpty on " + p.getSimpleName() + ", use @PassEmpty");
+          String name = p.getSimpleName().toString();
           checks.add(name + " == null").add(emptyCheck(policy, name));
         }
         if ((all != null && checks.length() == 0) || (passAll && !passed))
@@ -300,25 +293,30 @@ public final class GenerateFunctions {
           int offset = start(method.getBody()) + 1 + code.length() - source.length();
           code.insert(offset, "\n    if (" + checks + ") return null;");
         }
-        return super.visitMethod(method, names);
+        return super.visitMethod(method, unused);
       }
-    }.scan(unit, geometryNames);
+    }.scan(unit, null);
     return template ? code.toString() : null;
   }
 
   /** Generate SQL-only adapters so the original Flink Java classes keep their binary signatures. */
-  private String flinkAdapters() {
+  private String flinkAdapters(TypeElement scalarFunction) {
     ClassTree owner = (ClassTree) unit.getTypeDecls().get(0);
+    TreePath ownerPath = TreePath.getPath(unit, owner);
     StringBuilder code = new StringBuilder();
     for (Tree member : owner.getMembers()) {
       if (!(member instanceof ClassTree)) continue;
       ClassTree function = (ClassTree) member;
-      if (!"ScalarFunction".equals(String.valueOf(function.getExtendsClause()))) continue;
+      TreePath functionPath = new TreePath(ownerPath, function);
+      TypeElement declaration = (TypeElement) trees.getElement(functionPath);
+      if (!types.isSameType(declaration.getSuperclass(), scalarFunction.asType())) continue;
       String name = function.getSimpleName().toString();
       String delegate = unit.getPackageName() + "." + owner.getSimpleName() + "." + name;
       code.append("  public static final class ")
           .append(name)
-          .append(" extends ScalarFunction {\n")
+          .append(" extends ")
+          .append(scalarFunction.getQualifiedName())
+          .append(" {\n")
           .append("    private final ")
           .append(delegate)
           .append(" delegate = new ")
@@ -335,23 +333,26 @@ public final class GenerateFunctions {
         }
         StringJoiner names = new StringJoiner(", ");
         StringJoiner checks = new StringJoiner(" || ");
-        List<Tree> types = new ArrayList<>();
-        types.add(method.getReturnType());
+        TreePath methodPath = new TreePath(functionPath, method);
+        List<Tree> signature = new ArrayList<>();
+        signature.add(method.getReturnType());
         for (VariableTree p : method.getParameters()) {
-          types.add(p.getType());
+          signature.add(p.getType());
           names.add(p.getName());
-          if (annotation(p.getModifiers(), "PassNull") == null)
-            checks.add(p.getName() + " == null");
+          Element parameter = trees.getElement(new TreePath(methodPath, p));
+          if (annotation(parameter, passNull) == null) checks.add(p.getName() + " == null");
           else if (p.getType() instanceof PrimitiveTypeTree)
             throw invalid(method, "@PassNull requires a nullable parameter");
         }
         // Retain Flink's DataTypeHint annotations, overloads and checked exceptions verbatim.
         int offset = start(method);
         StringBuilder header = new StringBuilder(source.substring(offset, start(method.getBody())));
-        Collections.reverse(types);
-        for (Tree type : types) {
+        Collections.reverse(signature);
+        for (Tree type : signature) {
           if (!(type instanceof PrimitiveTypeTree)) continue;
-          String boxed = boxedType(type.toString());
+          PrimitiveType primitive =
+              types.getPrimitiveType(((PrimitiveTypeTree) type).getPrimitiveTypeKind());
+          String boxed = types.boxedClass(primitive).getSimpleName().toString();
           header.replace(start(type) - offset, end(type) - offset, boxed);
         }
         code.append("    ").append(header).append("{\n");
@@ -375,28 +376,5 @@ public final class GenerateFunctions {
         + " {\n"
         + code
         + "}\n";
-  }
-
-  private static String boxedType(String primitive) {
-    switch (primitive) {
-      case "int":
-        return "Integer";
-      case "boolean":
-        return "Boolean";
-      case "double":
-        return "Double";
-      case "long":
-        return "Long";
-      case "byte":
-        return "Byte";
-      case "char":
-        return "Character";
-      case "float":
-        return "Float";
-      case "short":
-        return "Short";
-      default:
-        throw new IllegalArgumentException("Unsupported scalar type " + primitive);
-    }
   }
 }
