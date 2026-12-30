@@ -399,9 +399,9 @@
                 <version>0.0.2-20260823</version>
                 <exclusions>
                     <!-- Some phtree source files have a GPL-3.0-or-later header. phtree comes in
-                         through campskeleton and tinspin-indexes, and Sedona does not use it.
-                         Excluding it here keeps it out of every module and shaded jar, and out
-                         of the dependencies of projects that use Sedona. -->
+                         through campskeleton's dependency on tinspin-indexes, and Sedona does
+                         not use it. Excluding it here keeps it out of every module and shaded
+                         jar, and out of the dependencies of projects that use Sedona. -->
                     <exclusion>
                         <groupId>ch.ethz.globis.phtree</groupId>
                         <artifactId>phtree</artifactId>
