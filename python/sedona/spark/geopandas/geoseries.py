@@ -2221,7 +2221,44 @@ class GeoSeries(GeoFrame, pspd.Series):
         )
 
     def extract_unique_points(self):
-        spark_expr = stf.ST_Points(self.spark.column)
+        geometry = self.spark.column
+        # ST_Points keeps every vertex, including a polygon's closing point
+        # and any other repeated vertex. GeoPandas deduplicates by XY (so
+        # points differing only in Z still collapse, keeping the first),
+        # so dump the vertices and keep the first occurrence of each XY
+        # before collecting them back into a MultiPoint.
+        points = stf.ST_DumpPoints(geometry)
+        keys = F.transform(
+            points,
+            lambda point: F.struct(
+                stf.ST_X(point).alias("x"), stf.ST_Y(point).alias("y")
+            ),
+        )
+        paired = F.zip_with(
+            points,
+            keys,
+            lambda point, key: F.struct(point.alias("point"), key.alias("key")),
+        )
+        unique_points = F.transform(
+            F.filter(
+                paired,
+                lambda entry, index: F.array_position(keys, entry["key"])
+                == index + 1,
+            ),
+            lambda entry: entry["point"],
+        )
+        empty_multipoint = stc.ST_GeomFromWKT(
+            F.lit("MULTIPOINT EMPTY"), stf.ST_SRID(geometry)
+        )
+        # ST_Collect does not accept a null or empty array, so missing and
+        # empty geometries are handled before it is reached.
+        spark_expr = (
+            F.when(geometry.isNull(), F.lit(None))
+            .when(stf.ST_IsEmpty(geometry), empty_multipoint)
+            .otherwise(
+                stf.ST_SetSRID(stf.ST_Collect(unique_points), stf.ST_SRID(geometry))
+            )
+        )
         return self._query_geometry_column(
             spark_expr,
             returns_geom=True,

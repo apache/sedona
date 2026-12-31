@@ -4203,22 +4203,16 @@ e": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [3
         self.check_sgpd_equals_gpd(df_result, expected)
 
     def test_extract_unique_points(self):
-        s = GeoSeries(
-            [
-                LineString([(0, 0), (1, 1), (0, 0)]),
-                Polygon([(0, 0), (1, 0), (1, 1), (0, 1)]),
-                Point(0, 0),
-                None,
-            ]
-        )
-        expected = gpd.GeoSeries(
-            [
-                LineString([(0, 0), (1, 1), (0, 0)]),
-                Polygon([(0, 0), (1, 0), (1, 1), (0, 1)]),
-                Point(0, 0),
-                None,
-            ]
-        ).extract_unique_points()
+        geometries = [
+            LineString([(0, 0), (1, 1), (0, 0)]),
+            Polygon([(0, 0), (1, 0), (1, 1), (0, 1)]),
+            MultiPoint([(0, 0), (1, 1), (0, 0)]),
+            Point(0, 0),
+            Polygon(),
+            None,
+        ]
+        s = GeoSeries(geometries)
+        expected = gpd.GeoSeries(geometries).extract_unique_points()
         result = s.extract_unique_points()
         self.check_sgpd_equals_gpd(result, expected)
 
