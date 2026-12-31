@@ -303,7 +303,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return a sum of the provided band values
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] add(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -319,7 +323,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return result of subtraction of the two bands, (band2 - band1).
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] subtract(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -335,7 +343,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return result of multiplication of the two bands.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] multiply(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -351,7 +363,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return result of subtraction of the two bands, (band1 / band2).
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] divide(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -367,7 +383,11 @@ public class MapAlgebra {
    * @param band band values
    * @param factor multiplying factor
    * @return an array where all the elements has been multiplied with the factor given.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] multiplyFactor(double[] band, double factor) {
     double[] result = new double[band.length];
     for (int i = 0; i < band.length; i++) {
@@ -381,7 +401,11 @@ public class MapAlgebra {
    * @param band band values
    * @param dividend dividend for modulo
    * @return an array with modular remainders calculated from the given dividend
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] modulo(double[] band, double dividend) {
     double[] result = new double[band.length];
     for (int i = 0; i < band.length; i++) {
@@ -394,7 +418,11 @@ public class MapAlgebra {
   /**
    * @param band band values
    * @return an array, where each pixel has been applied square root operation.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] squareRoot(double[] band) {
     double[] result = new double[band.length];
     for (int i = 0; i < band.length; i++) {
@@ -408,7 +436,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return an array, where each pixel is result of bitwise AND operator from provided 2 bands.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] bitwiseAnd(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -424,7 +456,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return an array, where each pixel is result of bitwise OR operator from provided 2 bands.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] bitwiseOr(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -441,7 +477,11 @@ public class MapAlgebra {
    * @param band2 band values
    * @return an array; if a value at an index in band1 is different in band2 then band1 value is
    *     taken otherwise 0.
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] logicalDifference(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -462,7 +502,11 @@ public class MapAlgebra {
    * @param band2 band values
    * @return an array; if a value at an index in band1 is not equal to 0 then band1 value will be
    *     taken otherwise band2's value
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] logicalOver(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -481,7 +525,11 @@ public class MapAlgebra {
   /**
    * @param bandValues band values
    * @return an array with normalized band values to be within [0 - 255] range
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] normalize(double[] bandValues) {
     Double minValue = Arrays.stream(bandValues).min().orElse(Double.NaN);
     Double maxValue = Arrays.stream(bandValues).max().orElse(Double.NaN);
@@ -502,7 +550,11 @@ public class MapAlgebra {
    * @param band1 band values
    * @param band2 band values
    * @return an array with the normalized difference of the provided bands
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] normalizedDifference(double[] band1, double[] band2) {
     ensureBandShape(band1.length, band2.length);
 
@@ -524,7 +576,11 @@ public class MapAlgebra {
   /**
    * @param band band values
    * @return mean of the band values
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double mean(double[] band) {
     return (Arrays.stream(band).sum() / band.length) * 100 / 100;
   }
@@ -534,7 +590,11 @@ public class MapAlgebra {
    * @param coordinates defines the region by minX, maxX, minY, and maxY respectively
    * @param dimension dimensions
    * @return an array of the specified region
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] fetchRegion(double[] band, int[] coordinates, int[] dimension) {
     double[] result =
         new double[(coordinates[2] - coordinates[0] + 1) * (coordinates[3] - coordinates[1] + 1)];
@@ -553,7 +613,11 @@ public class MapAlgebra {
    * @param band band values
    * @return an array with the most reoccurring value or if every value occurs once then return the
    *     provided array
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] mode(double[] band) {
     Map<Double, Long> frequency =
         Arrays.stream(band)
@@ -575,7 +639,11 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to compare
    * @return an array; mark all band values 1 that are greater than target, otherwise 0
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] greaterThan(double[] band, double target) {
     double[] result = new double[band.length];
 
@@ -594,7 +662,11 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to compare
    * @return an array; mark all band values 1 that are greater than or equal to target, otherwise 0
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] greaterThanEqual(double[] band, double target) {
     double[] result = new double[band.length];
 
@@ -613,7 +685,11 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to compare
    * @return an array; mark all band values 1 that are less than target, otherwise 0
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] lessThan(double[] band, double target) {
     double[] result = new double[band.length];
 
@@ -632,7 +708,11 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to compare
    * @return an array; mark all band values 1 that are less than or equal to target, otherwise 0
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static double[] lessThanEqual(double[] band, double target) {
     double[] result = new double[band.length];
 
@@ -651,7 +731,11 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to count
    * @return count of the target in the band values
+   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
+   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
+  @Deprecated
   public static int countValue(double[] band, double target) {
     return (int) Arrays.stream(band).filter(x -> x == target).count();
   }

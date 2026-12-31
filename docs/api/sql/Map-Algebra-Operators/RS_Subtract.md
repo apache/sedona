@@ -19,6 +19,9 @@
 
 # RS_Subtract
 
+!!!warning
+    `RS_Subtract` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Subtract two spectral bands in a Geotiff image(band2 - band1)
 
 Format: `RS_Subtract (Band1: ARRAY[Double], Band2: ARRAY[Double])`

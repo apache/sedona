@@ -25,8 +25,8 @@
     reach NumPy, SciPy, scikit-learn, and rasterio. It still works for now, but existing scripts should be
     migrated. The [NDVI example below](#ndvi) is written both ways on the Raster UDF page.
 
-    The array-based functions described on this page — `RS_BandAsArray`, `RS_Add`, `RS_NormalizedDifference`
-    and friends — are not deprecated.
+    The map algebra functions on band arrays, such as `RS_Add` and `RS_NormalizedDifference`, are
+    deprecated since `v2.0.0` and will be removed in a future release, also in favour of Raster UDFs.
 
 Map algebra is a way to perform raster calculations using mathematical expressions. The expression can be a simple arithmetic operation or a complex combination of multiple operations. The expression can be applied to a single raster band or multiple raster bands. The result of the expression is a new raster.
 

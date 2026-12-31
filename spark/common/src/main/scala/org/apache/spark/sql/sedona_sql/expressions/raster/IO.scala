@@ -27,7 +27,8 @@ private[apache] case class RS_Array(inputExpressions: Seq[Expression])
       val result = new Array[Double](length)
       java.util.Arrays.fill(result, value)
       result
-    }) {
+    })
+    with DeprecatedBandArrayFunction {
   protected def withNewChildrenInternal(newChildren: IndexedSeq[Expression]) = {
     copy(inputExpressions = newChildren)
   }

@@ -19,6 +19,9 @@
 
 # RS_SquareRoot
 
+!!!warning
+    `RS_SquareRoot` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Find Square root of band values in a geotiff image
 
 Format: `RS_SquareRoot (Band: ARRAY[Double])`

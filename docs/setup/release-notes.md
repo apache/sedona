@@ -198,6 +198,7 @@ the details and examples of these changes.
 ### Deprecations
 
 * [<a href='https://github.com/apache/sedona/issues/3263'>GH-3263</a>] - `ST_Force_2D` is deprecated in favour of `ST_Force2D`, the name PostGIS uses. The old name still works and logs a warning.
+* [<a href='https://github.com/apache/sedona/issues/3800'>GH-3800</a>] - The raster map algebra functions on band arrays, such as `RS_Add` and `RS_NormalizedDifference`, are deprecated in favour of [Raster UDFs](../api/sql/Raster-UDF.md). They still work and log a warning.
 
 ### New Features
 

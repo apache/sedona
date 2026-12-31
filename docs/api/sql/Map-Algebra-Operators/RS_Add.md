@@ -19,6 +19,9 @@
 
 # RS_Add
 
+!!!warning
+    `RS_Add` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Add two spectral bands in a Geotiff image
 
 Format: `RS_Add (Band1: ARRAY[Double], Band2: ARRAY[Double])`

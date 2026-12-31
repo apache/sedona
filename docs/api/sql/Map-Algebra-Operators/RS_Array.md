@@ -19,6 +19,9 @@
 
 # RS_Array
 
+!!!warning
+    `RS_Array` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Create an array that is filled by the given value
 
 Format: `RS_Array(length: Integer, value: Double)`

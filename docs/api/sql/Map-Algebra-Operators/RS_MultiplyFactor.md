@@ -19,6 +19,9 @@
 
 # RS_MultiplyFactor
 
+!!!warning
+    `RS_MultiplyFactor` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Multiply a factor to a spectral band in a geotiff image
 
 Format: `RS_MultiplyFactor (Band1: ARRAY[Double], Factor: Double)`

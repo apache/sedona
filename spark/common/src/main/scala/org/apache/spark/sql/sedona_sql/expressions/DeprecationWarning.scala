@@ -22,19 +22,22 @@ import java.util.concurrent.ConcurrentHashMap
 import org.slf4j.LoggerFactory
 
 /**
- * Emits a single warning per JVM when a deprecated SQL function name is used, pointing the user
- * at the canonical name. A runtime warning is the only channel that reaches SQL users, who never
- * see Scala `@deprecated` annotations.
+ * Emits a single warning per JVM when a deprecated SQL function is used, pointing the user at its
+ * replacement. A runtime warning is the only channel that reaches SQL users, who never see Scala
+ * `@deprecated` annotations.
  */
 private[expressions] object DeprecationWarning {
   private val LOGGER = LoggerFactory.getLogger(getClass)
   private val warned = ConcurrentHashMap.newKeySet[String]()
 
-  def warnOnce(deprecatedName: String, canonicalName: String): Unit = {
+  def warnOnce(deprecatedName: String, replacement: String): Unit = {
     if (warned.add(deprecatedName)) {
       LOGGER.warn(
         s"The function $deprecatedName is deprecated and will be removed in a future release. " +
-          s"Use $canonicalName instead.")
+          s"Use $replacement instead.")
     }
   }
+
+  /** Whether this JVM has already warned about `deprecatedName`. */
+  def hasWarned(deprecatedName: String): Boolean = warned.contains(deprecatedName)
 }

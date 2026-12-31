@@ -19,6 +19,9 @@
 
 # RS_LogicalDifference
 
+!!!warning
+    `RS_LogicalDifference` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Return value from band 1 if a value in band1 and band2 are different, else return 0
 
 Format: `RS_LogicalDifference (Band1: ARRAY[Double], Band2: ARRAY[Double])`

@@ -19,6 +19,9 @@
 
 # RS_BitwiseOR
 
+!!!warning
+    `RS_BitwiseOR` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Find Bitwise OR between two bands of Geotiff image
 
 Format: `RS_BitwiseOR (Band1: ARRAY[Double], Band2: ARRAY[Double])`

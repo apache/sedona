@@ -19,6 +19,9 @@
 
 # RS_FetchRegion
 
+!!!warning
+    `RS_FetchRegion` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Fetch a subset of region from given Geotiff image based on minimumX, minimumY, maximumX and maximumY index as well original height and width of image
 
 Format:

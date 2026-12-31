@@ -19,6 +19,9 @@
 
 # RS_Modulo
 
+!!!warning
+    `RS_Modulo` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Find modulo of pixels with respect to a particular value
 
 Format: `RS_Modulo (Band: ARRAY[Double], Target: Double)`

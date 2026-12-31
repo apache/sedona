@@ -19,6 +19,9 @@
 
 # RS_Divide
 
+!!!warning
+    `RS_Divide` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Divide band1 with band2 from a geotiff image
 
 Format: `RS_Divide (Band1: ARRAY[Double], Band2: ARRAY[Double])`
