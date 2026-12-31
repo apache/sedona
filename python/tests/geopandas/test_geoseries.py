@@ -2873,6 +2873,25 @@ e": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [3
         df_result = s.to_geoframe().count_coordinates()
         self.check_pd_series_equal(df_result, expected)
 
+    def test_count_coordinates_missing_geometry(self):
+        # GeoPandas counts a missing geometry as 0 coordinates and keeps
+        # an integer dtype; ST_NPoints alone returns NULL there, which
+        # would surface as NaN and turn the result into float64.
+        s = GeoSeries(
+            [
+                Point(0, 0),
+                None,
+                Polygon([(0, 0), (1, 0), (1, 1), (0, 1)]),
+                Point(),
+            ],
+            index=["a", "b", "c", "d"],
+        )
+        expected = pd.Series(
+            [1, 0, 5, 0], index=["a", "b", "c", "d"], dtype="int32"
+        )
+        self.check_pd_series_equal(s.count_coordinates(), expected)
+        self.check_pd_series_equal(s.to_geoframe().count_coordinates(), expected)
+
     def test_get_coordinates(self):
         geometries = [
             Point(1, 1),
@@ -3002,6 +3021,26 @@ e": "Feature", "properties": {}, "geometry": {"type": "Point", "coordinates": [3
         # Check that GeoDataFrame works too
         df_result = s.to_geoframe().count_geometries()
         self.check_pd_series_equal(df_result, expected)
+
+    def test_count_geometries_missing_geometry(self):
+        # GeoPandas counts a missing geometry as 0 geometries (an empty
+        # geometry still counts as 1) and keeps an integer dtype;
+        # ST_NumGeometries alone returns NULL for the missing row, which
+        # would surface as NaN and turn the result into float64.
+        s = GeoSeries(
+            [
+                Point(0, 0),
+                None,
+                MultiPoint([(0, 0), (1, 1)]),
+                Point(),
+            ],
+            index=["a", "b", "c", "d"],
+        )
+        expected = pd.Series(
+            [1, 0, 2, 1], index=["a", "b", "c", "d"], dtype="int32"
+        )
+        self.check_pd_series_equal(s.count_geometries(), expected)
+        self.check_pd_series_equal(s.to_geoframe().count_geometries(), expected)
 
     def test_count_interior_rings(self):
         s = GeoSeries(

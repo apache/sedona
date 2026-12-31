@@ -1636,7 +1636,10 @@ class GeoSeries(GeoFrame, pspd.Series):
         return _to_bool(result)
 
     def count_coordinates(self):
-        spark_expr = stf.ST_NPoints(self.spark.column)
+        # ST_NPoints returns NULL for a missing geometry. GeoPandas counts
+        # a missing geometry as 0 coordinates, so coalesce to 0 to keep
+        # the result integer-typed instead of turning it into NaN floats.
+        spark_expr = F.coalesce(stf.ST_NPoints(self.spark.column), F.lit(0))
         return self._query_geometry_column(
             spark_expr,
             returns_geom=False,
@@ -1698,7 +1701,10 @@ class GeoSeries(GeoFrame, pspd.Series):
         return pspd.DataFrame(internal)
 
     def count_geometries(self):
-        spark_expr = stf.ST_NumGeometries(self.spark.column)
+        # ST_NumGeometries returns NULL for a missing geometry. GeoPandas
+        # counts a missing geometry as 0 geometries, so coalesce to 0 to
+        # keep the result integer-typed instead of NaN floats.
+        spark_expr = F.coalesce(stf.ST_NumGeometries(self.spark.column), F.lit(0))
         return self._query_geometry_column(
             spark_expr,
             returns_geom=False,
