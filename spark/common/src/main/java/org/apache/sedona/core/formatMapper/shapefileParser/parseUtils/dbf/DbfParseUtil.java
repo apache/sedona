@@ -21,6 +21,7 @@ package org.apache.sedona.core.formatMapper.shapefileParser.parseUtils.dbf;
 import java.io.DataInputStream;
 import java.io.IOException;
 import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import org.apache.commons.io.EndianUtils;
@@ -39,26 +40,6 @@ public class DbfParseUtil implements ShapeFileConst {
   public int numRecordRead;
   /** fieldDescriptors of current .dbf file */
   private List<FieldDescriptor> fieldDescriptors = null;
-
-  /**
-   * Copied from org.geotools.data.shapefile.dbf.fastParse Performs a faster byte[] to String
-   * conversion under the assumption the content is represented with one byte per char
-   *
-   * @param bytes
-   * @param fieldOffset
-   * @param fieldLen
-   * @return
-   */
-  private static String fastParse(final byte[] bytes, final int fieldOffset, final int fieldLen) {
-    // faster reading path, the decoder is for some reason slower,
-    // probably because it has to make extra checks to support multibyte chars
-    final char[] chars = new char[fieldLen];
-    for (int i = 0; i < fieldLen; i++) {
-      // force the byte to a positive integer interpretation before casting to char
-      chars[i] = ((char) (0x00FF & bytes[fieldOffset + i]));
-    }
-    return new String(chars);
-  }
 
   public boolean isDone() {
     return numRecordRead >= numRecord;
@@ -188,7 +169,9 @@ public class DbfParseUtil implements ShapeFileConst {
       byte[] fldBytes = fieldBytesList.get(i);
       String charset = System.getProperty("sedona.global.charset", "default");
       boolean utf8flag = charset.equalsIgnoreCase("utf8");
-      byte[] attr = utf8flag ? fldBytes : fastParse(fldBytes, 0, fldBytes.length).trim().getBytes();
+      // Each byte of a field is one character; ISO-8859-1 maps bytes 0-255 to the same code points.
+      byte[] attr =
+          utf8flag ? fldBytes : new String(fldBytes, StandardCharsets.ISO_8859_1).trim().getBytes();
       if (i > 0) {
         attributes.append(delimiter, 0, 1); // first attribute doesn't append '\t'
       }
