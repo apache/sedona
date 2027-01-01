@@ -30,6 +30,7 @@ This difference can cause certain ambiguities during conversion. For example:
 
 * A polygon in Geography always refers to the region on the Earth’s surface that the ring encloses. When converted to Geometry, however, it becomes unclear whether the polygon is intended to represent the “inside” or its complement (the “outside”) on the sphere.
 * Long edges that cross the antimeridian or cover poles may also be represented differently once projected into planar space.
+* The full sphere, `POLYGON ((0 -90, 0 -90))`, has no planar form. It converts to an invalid Geometry polygon whose ring is four copies of the point (0, -90).
 
 In practice, Sedona preserves the coordinates and ring orientation as closely as possible, but you should be aware that some topological properties (e.g., area, distance) may not match exactly after conversion.
 

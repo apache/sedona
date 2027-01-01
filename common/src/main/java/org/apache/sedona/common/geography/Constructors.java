@@ -31,6 +31,33 @@ import org.locationtech.jts.io.WKTReader;
 
 public class Constructors {
 
+  /**
+   * WKT of the full sphere. S2 stores it as a loop with one vertex at the south pole, which S2
+   * Geography WKB, SedonaDB and s2geography all write as this one-vertex ring.
+   */
+  static final String FULL_SPHERE_WKT = "POLYGON ((0 -90, 0 -90))";
+
+  /** Returns the full sphere, stored as the WKB of {@link #FULL_SPHERE_WKT}. */
+  static Geography fullSphere(int srid) {
+    PolygonGeography fullSphere = new PolygonGeography(new S2Polygon(S2Loop.full()));
+    fullSphere.setSRID(srid);
+    return WKBGeography.fromS2Geography(fullSphere);
+  }
+
+  /**
+   * Returns whether a JTS polygon is the full sphere: one ring whose every vertex is (0, -90). JTS
+   * pads the one-vertex ring of {@link #FULL_SPHERE_WKT} to four such points.
+   */
+  static boolean isFullSphere(Geometry geometry) {
+    if (!(geometry instanceof Polygon) || geometry.isEmpty()) return false;
+    Polygon polygon = (Polygon) geometry;
+    if (polygon.getNumInteriorRing() != 0) return false;
+    for (Coordinate coordinate : polygon.getExteriorRing().getCoordinates()) {
+      if (coordinate.x != 0.0 || coordinate.y != -90.0) return false;
+    }
+    return true;
+  }
+
   public static Geography geogFromWKB(byte[] wkb) throws ParseException {
     int srid = extractSRIDFromEWKB(wkb);
     return WKBGeography.fromWKB(wkb, srid);
@@ -80,7 +107,17 @@ public class Constructors {
     try {
       // Keep WKB as the structural source of truth. The S2 view is built lazily for spherical
       // operations and may canonicalize degenerate edges without changing stored coordinates.
-      Geometry geometry = new WKTReader(new GeometryFactory(new PrecisionModel(), srid)).read(wkt);
+      GeometryFactory factory = new GeometryFactory(new PrecisionModel(), srid);
+      Geometry geometry;
+      try {
+        geometry = new WKTReader(factory).read(wkt);
+      } catch (IllegalArgumentException e) {
+        // JTS rejects the two-point ring of FULL_SPHERE_WKT. Accept that ring only.
+        WKTReader paddingReader = new WKTReader(factory);
+        paddingReader.setFixStructure(true);
+        if (!isFullSphere(paddingReader.read(wkt))) throw e;
+        return fullSphere(srid);
+      }
       return WKBGeography.fromJTS(geometry);
     } catch (ParseException e) {
       String message = e.getMessage();

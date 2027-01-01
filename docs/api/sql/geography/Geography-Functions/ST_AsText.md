@@ -19,7 +19,7 @@
 
 # ST_AsText
 
-Introduction: Returns the Well-Known Text (WKT) representation of a geography object.
+Introduction: Returns the Well-Known Text (WKT) representation of a geography object. The full sphere is written as `POLYGON ((0 -90, 0 -90))`, the form that `ST_GeogFromWKT` and SedonaDB read back.
 
 Format:
 

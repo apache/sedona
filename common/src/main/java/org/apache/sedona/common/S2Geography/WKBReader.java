@@ -338,6 +338,11 @@ public class WKBReader {
     for (int r = 0; r < numRings; r++) {
       int coordCount = readNumField(FIELD_NUMCOORDS);
       CoordinateSequence seq = readCoordinateSequenceRing(coordCount, ordinateFlags);
+      // WKBWriter, SedonaDB and s2geography write S2's full loop, which has one vertex at the
+      // south pole, as POLYGON ((0 -90, 0 -90)). S2Builder would drop that ring's degenerate edges.
+      if (numRings == 1 && isFullSphereRing(seq)) {
+        return new PolygonGeography(new S2Polygon(S2Loop.full()));
+      }
       // build the loop
       List<S2Point> pts = new ArrayList<>(seq.size());
       for (int i = 0; i < seq.size(); i++) {
@@ -378,6 +383,15 @@ public class WKBReader {
 
     // wrap in your PolygonGeography
     return new PolygonGeography(s2poly);
+  }
+
+  /** Returns true when the ring has vertices and every one of them is exactly (0, -90). */
+  private static boolean isFullSphereRing(CoordinateSequence seq) {
+    if (seq.size() == 0) return false;
+    for (int i = 0; i < seq.size(); i++) {
+      if (seq.getX(i) != 0.0 || seq.getY(i) != -90.0) return false;
+    }
+    return true;
   }
 
   private PointGeography readMultiPoint(int SRID) throws IOException, ParseException {

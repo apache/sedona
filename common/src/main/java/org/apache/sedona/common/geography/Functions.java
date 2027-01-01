@@ -274,11 +274,14 @@ public class Functions {
    * Return WKT from the geography's structural WKB/JTS representation. The text of a geography is
    * two-dimensional: a Z ordinate stays in the WKB but is not written. The X and Y ordinates are
    * written with every digit needed to read them back, as {@link
-   * org.apache.sedona.common.Functions#asWKT(Geometry)} writes them.
+   * org.apache.sedona.common.Functions#asWKT(Geometry)} writes them. The full sphere is written as
+   * {@code POLYGON ((0 -90, 0 -90))}, the form S2 libraries read back.
    */
   public static String asText(Geography g) {
     if (g == null) return null;
-    return new org.datasyslab.jts.io.WKTWriter(2).write(toJTS(g));
+    Geometry geometry = toJTS(g);
+    if (Constructors.isFullSphere(geometry)) return Constructors.FULL_SPHERE_WKT;
+    return new org.datasyslab.jts.io.WKTWriter(2).write(geometry);
   }
 
   /** Return the longitude (X coordinate) of a point geography, or null for non-point inputs. */
@@ -300,10 +303,9 @@ public class Functions {
    *
    * <p>The result follows the usual convex-hull dimensionality rules: one unique vertex produces a
    * point, two or more collinear vertices produce a line, and non-collinear vertices produce a
-   * polygon whose edges are geodesics. Empty inputs preserve their input type.
-   *
-   * @throws UnsupportedOperationException when the hull is the full sphere, which cannot be
-   *     represented by OGC WKB
+   * polygon whose edges are geodesics. Empty inputs preserve their input type. When no open
+   * hemisphere holds every input vertex, the hull is the full sphere, which both WKB and WKT write
+   * as {@code POLYGON ((0 -90, 0 -90))}: S2's full loop, which has one vertex at the south pole.
    */
   public static Geography convexHull(Geography g) {
     if (g == null) return null;
@@ -326,8 +328,8 @@ public class Functions {
 
     S2Loop loop = query.getConvexHull();
     if (loop.isFull()) {
-      throw new UnsupportedOperationException(
-          "ST_ConvexHull produced the full sphere, which cannot be represented as OGC WKB");
+      loop = hullInOpenHemisphere(typed, vertices);
+      if (loop == null) return Constructors.fullSphere(g.getSRID());
     }
 
     S2Point[] degenerateHull = vertices.isEmpty() ? null : getDegenerateHull(vertices);
@@ -445,6 +447,72 @@ public class Functions {
         hasPolygon |= addPolygonRegions(feature, query, vertices);
       }
       return hasPolygon;
+    }
+    return false;
+  }
+
+  /**
+   * Recomputes a hull that S2ConvexHullQuery reported as the full sphere. The query decides that
+   * from the cap around the latitude-longitude bound of its input, and that cap reaches a
+   * hemisphere for many inputs that fit in one, for example points spread over more than 180
+   * degrees of longitude on both sides of the equator. When the vertices fit in an open hemisphere,
+   * rotate its center to the north pole, where the bound is tight, and query again.
+   *
+   * @return the hull with the original vertices, or {@code null} when the hull is the full sphere
+   */
+  private static S2Loop hullInOpenHemisphere(Geography geography, List<S2Point> vertices) {
+    if (hasShellOfHemisphereOrMore(geography)) return null;
+    S2Point center = OpenHemisphere.center(vertices);
+    if (center == null) return null;
+
+    // A right-handed frame whose z axis is the center, so the rotation keeps loop orientation.
+    S2Point xAxis = S2.ortho(center);
+    S2Point yAxis = center.crossProd(xAxis);
+    Map<S2Point, S2Point> originals = new HashMap<>();
+    S2ConvexHullQuery query = new S2ConvexHullQuery();
+    for (S2Point vertex : vertices) {
+      S2Point rotated =
+          new S2Point(vertex.dotProd(xAxis), vertex.dotProd(yAxis), vertex.dotProd(center));
+      originals.putIfAbsent(rotated, vertex);
+      query.addPoint(rotated);
+    }
+    S2Loop rotatedHull = query.getConvexHull();
+    if (rotatedHull.isFull()) return null;
+
+    // A non-degenerate hull keeps its input vertices. A degenerate hull adds vertices of its own,
+    // which only reach the result through the degenerate-hull path, so rotate them back.
+    List<S2Point> hull = new ArrayList<>(rotatedHull.numVertices());
+    for (S2Point rotated : rotatedHull.vertices()) {
+      S2Point original = originals.get(rotated);
+      if (original == null) {
+        original =
+            xAxis
+                .mul(rotated.getX())
+                .add(yAxis.mul(rotated.getY()))
+                .add(center.mul(rotated.getZ()))
+                .normalize();
+      }
+      hull.add(original);
+    }
+    return new S2Loop(hull);
+  }
+
+  /**
+   * Returns whether a polygon has a shell of at least a hemisphere. No open hemisphere holds such a
+   * shell, so its hull is the full sphere. Public Geography readers keep shells below a hemisphere,
+   * but the full sphere and directly constructed S2 polygons can be larger.
+   */
+  private static boolean hasShellOfHemisphereOrMore(Geography geography) {
+    if (geography instanceof PolygonGeography) {
+      for (S2Loop loop : ((PolygonGeography) geography).polygon.getLoops()) {
+        if (loop.depth() == 0 && loop.getArea() >= 2.0 * Math.PI) return true;
+      }
+      return false;
+    }
+    if (geography instanceof GeographyCollection) {
+      for (Geography feature : ((GeographyCollection) geography).getFeatures()) {
+        if (hasShellOfHemisphereOrMore(feature)) return true;
+      }
     }
     return false;
   }
@@ -687,26 +755,19 @@ public class Functions {
   public static double area(Geography g) {
     if (g == null) return 0.0;
     Geography typed = (g instanceof WKBGeography) ? ((WKBGeography) g).getS2Geography() : g;
-    double steradians = sphericalArea(typed);
-    // Public Geography readers normalize polygon shells to at most one hemisphere, but callers can
-    // still supply a directed S2 Geography whose interior is the complementary large region.
-    // Preserve ST_Area's small-side contract for both representations.
-    if (steradians > 2.0 * Math.PI) {
-      steradians = 4.0 * Math.PI - steradians;
-    }
-    return steradians * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
+    return sphericalArea(typed) * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
   }
 
   /** Steradian area of {@code g} on the unit sphere; 0 for non-areal kinds. */
   private static double sphericalArea(Geography g) {
     if (g instanceof PolygonGeography) {
-      return ((PolygonGeography) g).polygon.getArea();
+      return polygonArea(((PolygonGeography) g).polygon);
     }
     if (g instanceof MultiPolygonGeography) {
       double sum = 0.0;
       for (Geography feature : ((MultiPolygonGeography) g).getFeatures()) {
         if (feature instanceof PolygonGeography) {
-          sum += ((PolygonGeography) feature).polygon.getArea();
+          sum += polygonArea(((PolygonGeography) feature).polygon);
         }
       }
       return sum;
@@ -720,6 +781,19 @@ public class Functions {
     }
     // Points and polylines have zero area
     return 0.0;
+  }
+
+  /**
+   * Public Geography readers normalize polygon shells to at most one hemisphere, but callers can
+   * still supply a directed S2 polygon whose interior is the complementary large region. Preserve
+   * ST_Area's small-side contract for both representations. The full sphere has no smaller side.
+   */
+  private static double polygonArea(S2Polygon polygon) {
+    double steradians = polygon.getArea();
+    if (steradians > 2.0 * Math.PI && !polygon.isFull()) {
+      steradians = 4.0 * Math.PI - steradians;
+    }
+    return steradians;
   }
 
   /**
@@ -884,6 +958,8 @@ public class Functions {
     List<S2Point> resultPoints = pointLayer.getPointVector();
     List<S2Polyline> resultPolylines = polylineLayer.getPolylines();
     S2Polygon resultPolygon = polygonLayer.getPolygon();
+    // JTS has no full polygon; only two full-sphere inputs intersect in the full sphere.
+    if (resultPolygon.isFull()) return Constructors.fullSphere(g1.getSRID());
     SourceCoordinateIndex sourceCoordinates =
         resultPoints.isEmpty() && resultPolylines.isEmpty() && resultPolygon.isEmpty()
             ? null
@@ -1184,6 +1260,8 @@ public class Functions {
     Geometry jts = toJTS(g);
     if (jts == null) return null;
     int srid = g.getSRID();
+    // The full sphere has no boundary to move, and its planar JTS form is a point-sized ring.
+    if (Constructors.isFullSphere(jts)) return Constructors.fullSphere(srid);
     // Geography is always lon/lat; default to WGS84 when the source has no SRID set.
     jts.setSRID(srid != 0 ? srid : 4326);
     Geometry buffered =

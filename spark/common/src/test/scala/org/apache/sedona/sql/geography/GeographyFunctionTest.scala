@@ -25,6 +25,7 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.sedona.common.{Constructors => GeometryConstructors}
 import org.apache.sedona.common.S2Geography.{Geography, WKBGeography}
 import org.apache.sedona.common.geography.{Constructors => GeographyConstructors}
+import org.apache.sedona.common.sphere.Haversine
 import org.apache.sedona.sql.TestBaseScala
 import org.apache.spark.sql.functions.{col, lit}
 import org.apache.spark.sql.sedona_sql.UDT.GeographyUDT
@@ -386,6 +387,50 @@ class GeographyFunctionTest extends TestBaseScala {
         SpatialTypeSupport.isNativeGeography(
           allNull.schema("collected").dataType) == SpatialTypeSupport.usesNativeTypes)
       assertTrue(allNull.first().isNullAt(0))
+    }
+
+    it("ST_ConvexHull returns the full sphere when no open hemisphere holds the points") {
+      val row = sparkSession
+        .sql("""
+          WITH dropoffs AS (
+            SELECT ST_GeogFromWKT(wkt, 4269) AS geog FROM VALUES
+              ('POINT (146.44772486 -24.95887962)'),
+              ('POINT (-18.96396394 -27.00894737)'),
+              ('POINT (23.66487504 50.26089615)'),
+              ('POINT (16.64006241 -1.77950318)'),
+              ('POINT (34.50265652 29.79112751)'),
+              ('POINT (-110.74811553 61.71147048)')
+            AS dropoffs(wkt)
+          )
+          SELECT
+            ST_Area(ST_ConvexHull(ST_Collect_Agg(geog))) AS area,
+            ST_AsText(ST_ConvexHull(ST_Collect_Agg(geog))) AS wkt,
+            ST_AsEWKT(ST_ConvexHull(ST_Collect_Agg(geog))) AS ewkt
+          FROM dropoffs
+        """)
+        .first()
+
+      val earthArea = 4.0 * math.Pi * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS
+      assertEquals(earthArea, row.getAs[Double]("area"), 0.0)
+      assertEquals("POLYGON ((0 -90, 0 -90))", row.getAs[String]("wkt"))
+      assertEquals("SRID=4269; POLYGON ((0 -90, 0 -90))", row.getAs[String]("ewkt"))
+    }
+
+    it("the full-sphere ST_ConvexHull survives a Kryo shuffle") {
+      assertTrue(sparkSession.conf.get("spark.serializer").contains("Kryo"))
+      val wkt = "MULTIPOINT ((146.44772486 -24.95887962), (-18.96396394 -27.00894737), " +
+        "(23.66487504 50.26089615), (16.64006241 -1.77950318), " +
+        "(34.50265652 29.79112751), (-110.74811553 61.71147048))"
+      val restored = sc
+        .parallelize(Seq(wkt), 1)
+        .map(text =>
+          org.apache.sedona.common.geography.Functions
+            .convexHull(GeographyConstructors.geogFromWKT(text, 4269)))
+        .repartition(2)
+        .map(hull =>
+          s"${hull.getSRID} ${org.apache.sedona.common.geography.Functions.asText(hull)}")
+        .collect()
+      assertEquals(Seq("4269 POLYGON ((0 -90, 0 -90))"), restored.toSeq)
     }
 
     it("ST_Collect_Agg rejects mixed Geography SRIDs") {

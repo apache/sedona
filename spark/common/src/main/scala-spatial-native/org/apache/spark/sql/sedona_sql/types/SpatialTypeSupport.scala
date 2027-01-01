@@ -18,7 +18,7 @@
  */
 package org.apache.spark.sql.sedona_sql.types
 
-import java.nio.ByteOrder
+import java.nio.{ByteBuffer, ByteOrder}
 
 import org.apache.sedona.common.Functions
 import org.apache.sedona.common.geometrySerde.{GeometrySerializer => LayoutPolicy}
@@ -100,8 +100,37 @@ object SpatialTypeSupport {
     case _: GeographyUDT => GeographySerializer.serializeWkb(wkb, srid)
     case native: GeographyType =>
       native.assertSridAllowedForType(srid)
-      NativeGeography.fromWkb(PublicWkbHeaderAdapter.toIsoWkb(wkb), srid).getValue
+      nativeGeography(wkb, srid)
     case other => throw new IllegalArgumentException(s"Expected a geography type, got $other")
+  }
+
+  /**
+   * The native geography value for `wkb`. Spark rejects a ring of fewer than four points, and
+   * Sedona, SedonaDB and s2geography write the full sphere as POLYGON ((0 -90, 0 -90)). So a
+   * polygon whose one ring has one to three points, all exactly (0, -90), goes to Spark as that
+   * ring of four points, which Sedona also reads as the full sphere.
+   */
+  private def nativeGeography(wkb: Array[Byte], srid: Int): Any = {
+    val iso = PublicWkbHeaderAdapter.toIsoWkb(wkb)
+    NativeGeography.fromWkb(if (isShortFullSphere(iso)) fullSphereWkb else iso, srid).getValue
+  }
+
+  private val fullSphereWkb: Array[Byte] = {
+    val buffer = ByteBuffer.allocate(13 + 4 * 16).order(ByteOrder.LITTLE_ENDIAN)
+    buffer.put(1.toByte).putInt(3).putInt(1).putInt(4)
+    (0 until 4).foreach(_ => buffer.putDouble(0.0).putDouble(-90.0))
+    buffer.array()
+  }
+
+  /** Whether the ISO WKB `wkb` is a 2-D polygon of one ring of one to three (0, -90) points. */
+  private def isShortFullSphere(wkb: Array[Byte]): Boolean = {
+    val points = (wkb.length - 13) / 16
+    if (points < 1 || points > 3 || wkb.length != 13 + 16 * points) return false
+    val order = if (wkb(0) == 1) ByteOrder.LITTLE_ENDIAN else ByteOrder.BIG_ENDIAN
+    val buffer = ByteBuffer.wrap(wkb).order(order)
+    buffer.getInt(1) == 3 && buffer.getInt(5) == 1 && buffer.getInt(9) == points &&
+    (0 until points).forall(i =>
+      buffer.getDouble(13 + 16 * i) == 0.0 && buffer.getDouble(21 + 16 * i) == -90.0)
   }
 
   /**
@@ -165,7 +194,7 @@ object SpatialTypeSupport {
           case lazyValue: WKBGeography => lazyValue.getWKBBytes
           case _ => new GeographyWKBWriter(2, ByteOrderValues.LITTLE_ENDIAN, false).write(value)
         }
-        NativeGeography.fromWkb(PublicWkbHeaderAdapter.toIsoWkb(wkb), value.getSRID).getValue
+        nativeGeography(wkb, value.getSRID)
       }
     case other => throw new IllegalArgumentException(s"Expected a geography type, got $other")
   }

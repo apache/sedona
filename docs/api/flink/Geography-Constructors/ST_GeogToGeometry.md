@@ -28,6 +28,8 @@ This function constructs a planar Geometry object from a Geography. While Sedona
 
 Because geography vertices are stored as points on the sphere, converting back to planar coordinates can introduce small floating-point differences. Wrap the result with [ST_ReducePrecision](../Geometry-Processing/ST_ReducePrecision.md) if you need a fixed number of decimals.
 
+The full sphere, `POLYGON ((0 -90, 0 -90))`, has no planar form. It converts to an invalid Geometry polygon whose ring is four copies of the point (0, -90).
+
 Sedona does not validate or enforce the SRID of the input Geography. Whatever SRID is attached to the Geography will be carried over to the resulting Geometry.
 
 Format:

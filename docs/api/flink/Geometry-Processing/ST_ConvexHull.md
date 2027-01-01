@@ -37,7 +37,8 @@ Since: `v1.5.0` (`Geometry`), `v1.9.1` (`Geography`)
 
 For `Geography`, one unique point produces a `Point`, collinear points produce a `LineString`,
 and all other non-empty inputs produce a spherical `Polygon`. Empty inputs retain their type and
-SRID. A hull covering the full sphere is not supported.
+SRID. When no open hemisphere holds every input vertex, the hull is the full sphere, which WKB
+and `ST_AsText` write as `POLYGON ((0 -90, 0 -90))`.
 
 Geometry example:
 

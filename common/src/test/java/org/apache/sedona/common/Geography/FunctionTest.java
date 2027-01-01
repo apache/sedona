@@ -32,6 +32,7 @@ import org.apache.sedona.common.S2Geography.SinglePolylineGeography;
 import org.apache.sedona.common.S2Geography.WKBGeography;
 import org.apache.sedona.common.geography.Constructors;
 import org.apache.sedona.common.geography.Functions;
+import org.apache.sedona.common.sphere.Haversine;
 import org.junit.Test;
 import org.locationtech.jts.geom.Coordinate;
 import org.locationtech.jts.geom.Geometry;
@@ -368,14 +369,64 @@ public class FunctionTest {
   }
 
   @Test
-  public void convexHull_fullSphereIsRejected() throws ParseException {
-    Geography input = Constructors.geogFromWKT("MULTIPOINT ((0 0), (120 0), (-120 0))", 4326);
-    try {
-      Functions.convexHull(input);
-      fail("Expected a full-sphere hull to be rejected");
-    } catch (UnsupportedOperationException e) {
-      assertTrue(e.getMessage().contains("full sphere"));
-    }
+  public void convexHull_pointsInNoOpenHemisphereReturnFullSphere() throws ParseException {
+    String wkt =
+        "MULTIPOINT ((146.44772486 -24.95887962), (-18.96396394 -27.00894737), "
+            + "(23.66487504 50.26089615), (16.64006241 -1.77950318), "
+            + "(34.50265652 29.79112751), (-110.74811553 61.71147048))";
+    double earthArea = 4.0 * Math.PI * Haversine.AVG_EARTH_RADIUS * Haversine.AVG_EARTH_RADIUS;
+    Geography hull = Functions.convexHull(Constructors.geogFromWKT(wkt, 4326));
+
+    assertEquals(4326, hull.getSRID());
+    assertEquals("POLYGON ((0 -90, 0 -90))", Functions.asText(hull));
+    assertEquals(earthArea, Functions.area(hull), 0.0);
+    // Spark passes geography values between expressions as WKB.
+    Geography roundTripped = roundTripWKB(hull);
+    assertEquals(earthArea, Functions.area(roundTripped), 0.0);
+    Geography point = Constructors.geogFromWKT("POINT (-73.9857 40.7484)", 4326);
+    assertTrue(Functions.contains(roundTripped, point));
+    assertTrue(Functions.intersects(point, roundTripped));
+
+    assertEquals(4269, Functions.convexHull(Constructors.geogFromWKT(wkt, 4269)).getSRID());
+    assertEquals("POLYGON ((0 -90, 0 -90))", Functions.asText(Functions.convexHull(hull)));
+    // Points spread around one great circle fit in a closed hemisphere, but in no open one.
+    Geography equator = Constructors.geogFromWKT("MULTIPOINT ((0 0), (120 0), (-120 0))", 4326);
+    assertEquals("POLYGON ((0 -90, 0 -90))", Functions.asText(Functions.convexHull(equator)));
+  }
+
+  @Test
+  public void convexHull_wideInputsInOneHemisphereReturnPolygon() throws ParseException {
+    // S2ConvexHullQuery reports each of these as the full sphere, because each spans more than 180
+    // degrees of longitude on both sides of the equator. Each fits in an open hemisphere.
+    Geography cities =
+        Constructors.geogFromWKT(
+            "MULTIPOINT ((-122.33 47.61), (139.69 35.69), (-0.13 51.51), (36.82 -1.29))", 4326);
+    assertEquals(
+        "POLYGON ((36.82 -1.29, 139.69 35.69, -122.33 47.61, -0.13 51.51, 36.82 -1.29))",
+        Functions.asText(Functions.convexHull(cities)));
+
+    Geography triangle = Constructors.geogFromWKT("MULTIPOINT ((0 10), (120 10), (-120 -5))", 4326);
+    assertEquals(
+        "POLYGON ((120 10, -120 -5, 0 10, 120 10))",
+        Functions.asText(Functions.convexHull(triangle)));
+
+    Geography polygon =
+        Constructors.geogFromWKT("POLYGON ((-170 10, -100 10, -100 20, -170 20, -170 10))", 4326);
+    Geography collection =
+        Constructors.geogFromWKT(
+            "GEOMETRYCOLLECTION (POLYGON ((-170 10, -100 10, -100 20, -170 20, -170 10)), "
+                + "POINT (100 -5), POINT (10 15))",
+            4326);
+    Geography hull = Functions.convexHull(collection);
+    assertEquals("POLYGON ((100 -5, -170 10, -100 10, 10 15, 100 -5))", Functions.asText(hull));
+    assertTrue(Functions.contains(hull, polygon));
+  }
+
+  @Test
+  public void convexHull_southPoleVertexStaysPolygon() throws ParseException {
+    Geography input = Constructors.geogFromWKT("MULTIPOINT ((0 -90), (0 -80), (90 -80))", 4326);
+    assertEquals(
+        "POLYGON ((0 -80, 0 -90, 90 -80, 0 -80))", Functions.asText(Functions.convexHull(input)));
   }
 
   @Test
