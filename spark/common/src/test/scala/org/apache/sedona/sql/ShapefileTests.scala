@@ -49,21 +49,21 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
   override def afterAll(): Unit = FileUtils.deleteDirectory(new File(temporaryLocation))
 
   /**
-   * Copy gis_osm_pois_free_1 to the temporary location with its .shx rewritten by `modify`, and
-   * check that reading the copy returns the same rows as reading the original.
+   * Copy synthetic_pois to the temporary location with its .shx rewritten by `modify`, and check
+   * that reading the copy returns the same rows as reading the original.
    */
   private def assertReadsLikeOriginalWithShx(modify: ByteBuffer => Unit): Unit = {
     FileUtils.cleanDirectory(new File(temporaryLocation))
-    val source = resourceFolder + "shapefiles/gis_osm_pois_free_1"
+    val source = resourceFolder + "shapefiles/synthetic_pois"
     Seq("shp", "dbf", "prj", "cpg").foreach { ext =>
       FileUtils.copyFile(
-        new File(s"$source/gis_osm_pois_free_1.$ext"),
-        new File(s"$temporaryLocation/gis_osm_pois_free_1.$ext"))
+        new File(s"$source/synthetic_pois.$ext"),
+        new File(s"$temporaryLocation/synthetic_pois.$ext"))
     }
     val shx =
-      ByteBuffer.wrap(Files.readAllBytes(new File(s"$source/gis_osm_pois_free_1.shx").toPath))
+      ByteBuffer.wrap(Files.readAllBytes(new File(s"$source/synthetic_pois.shx").toPath))
     modify(shx)
-    Files.write(new File(s"$temporaryLocation/gis_osm_pois_free_1.shx").toPath, shx.array())
+    Files.write(new File(s"$temporaryLocation/synthetic_pois.shx").toPath, shx.array())
 
     val expected = sparkSession.read.format("shapefile").load(source).collect()
     val actual = sparkSession.read.format("shapefile").load(temporaryLocation).collect()
@@ -95,7 +95,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val prj = new File(resourceFolder + "shapefiles/" + path)
         ShapefilePartitionReader.proj4Srid(FileUtils.readFileToString(prj, "UTF-8"))
       }
-      assert(srid("gis_osm_pois_free_1/gis_osm_pois_free_1.prj") == 4326)
+      assert(srid("synthetic_pois/synthetic_pois.prj") == 4326)
       assert(srid("datatypes/datatypes1.prj") == 4269)
     }
 
@@ -136,13 +136,13 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       assert(ShapefilePartitionReader.proj4Srid(wkt2) == 0)
     }
 
-    it("read gis_osm_pois_free_1") {
+    it("read synthetic_pois") {
       val shapefileDf = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val schema = shapefileDf.schema
       assert(schema.find(_.name == "geometry").get.dataType == SpatialTypeSupport.geometryType)
-      assert(schema.find(_.name == "osm_id").get.dataType == StringType)
+      assert(schema.find(_.name == "poi_id").get.dataType == StringType)
       assert(schema.find(_.name == "code").get.dataType == LongType)
       assert(schema.find(_.name == "fclass").get.dataType == StringType)
       assert(schema.find(_.name == "name").get.dataType == StringType)
@@ -153,7 +153,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val geom = row.getJtsGeometry("geometry")
         assert(geom.isInstanceOf[Point])
         assert(geom.getSRID == 4326)
-        assert(row.getAs[String]("osm_id").nonEmpty)
+        assert(row.getAs[String]("poi_id").nonEmpty)
         assert(row.getAs[Long]("code") > 0)
         assert(row.getAs[String]("fclass").nonEmpty)
         assert(row.getAs[String]("name") != null)
@@ -171,14 +171,14 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       }
 
       // with projection, selecting attribute fields
-      shapefileDf.select("code", "osm_id").take(10).foreach { row =>
+      shapefileDf.select("code", "poi_id").take(10).foreach { row =>
         assert(row.getAs[Long]("code") > 0)
-        assert(row.getAs[String]("osm_id").nonEmpty)
+        assert(row.getAs[String]("poi_id").nonEmpty)
       }
 
       // with transformation
       shapefileDf
-        .selectExpr("ST_Buffer(geometry, 0.001) AS geom", "code", "osm_id as id")
+        .selectExpr("ST_Buffer(geometry, 0.001) AS geom", "code", "poi_id as id")
         .take(10)
         .foreach { row =>
           assert(row.getJtsGeometry("geom").isInstanceOf[Polygon])
@@ -492,11 +492,11 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("read without shx") {
       FileUtils.cleanDirectory(new File(temporaryLocation))
       FileUtils.copyFile(
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp"),
-        new File(temporaryLocation + "/gis_osm_pois_free_1.shp"))
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shp"),
+        new File(temporaryLocation + "/synthetic_pois.shp"))
       FileUtils.copyFile(
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.dbf"),
-        new File(temporaryLocation + "/gis_osm_pois_free_1.dbf"))
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.dbf"),
+        new File(temporaryLocation + "/synthetic_pois.dbf"))
 
       val shapefileDf = sparkSession.read
         .format("shapefile")
@@ -507,7 +507,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
         val geom = row.getJtsGeometry("geometry")
         assert(geom.isInstanceOf[Point])
         assert(geom.getSRID == 0)
-        assert(row.getAs[String]("osm_id").nonEmpty)
+        assert(row.getAs[String]("poi_id").nonEmpty)
         assert(row.getAs[Long]("code") > 0)
         assert(row.getAs[String]("fclass").nonEmpty)
         assert(row.getAs[String]("name") != null)
@@ -517,8 +517,8 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("read without dbf") {
       FileUtils.cleanDirectory(new File(temporaryLocation))
       FileUtils.copyFile(
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp"),
-        new File(temporaryLocation + "/gis_osm_pois_free_1.shp"))
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shp"),
+        new File(temporaryLocation + "/synthetic_pois.shp"))
       val shapefileDf = sparkSession.read
         .format("shapefile")
         .load(temporaryLocation)
@@ -537,11 +537,11 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("read without shp") {
       FileUtils.cleanDirectory(new File(temporaryLocation))
       FileUtils.copyFile(
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.dbf"),
-        new File(temporaryLocation + "/gis_osm_pois_free_1.dbf"))
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.dbf"),
+        new File(temporaryLocation + "/synthetic_pois.dbf"))
       FileUtils.copyFile(
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shx"),
-        new File(temporaryLocation + "/gis_osm_pois_free_1.shx"))
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shx"),
+        new File(temporaryLocation + "/synthetic_pois.shx"))
       intercept[Exception] {
         sparkSession.read
           .format("shapefile")
@@ -552,7 +552,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       intercept[Exception] {
         sparkSession.read
           .format("shapefile")
-          .load(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shx")
+          .load(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shx")
           .count()
       }
     }
@@ -688,10 +688,10 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       val shapefileDf = sparkSession.read
         .format("shapefile")
         .option("geometry.name", "geom")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val schema = shapefileDf.schema
       assert(schema.find(_.name == "geom").get.dataType == SpatialTypeSupport.geometryType)
-      assert(schema.find(_.name == "osm_id").get.dataType == StringType)
+      assert(schema.find(_.name == "poi_id").get.dataType == StringType)
       assert(schema.find(_.name == "code").get.dataType == LongType)
       assert(schema.find(_.name == "fclass").get.dataType == StringType)
       assert(schema.find(_.name == "name").get.dataType == StringType)
@@ -701,7 +701,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       rows.foreach { row =>
         val geom = row.getJtsGeometry("geom")
         assert(geom.isInstanceOf[Point])
-        assert(row.getAs[String]("osm_id").nonEmpty)
+        assert(row.getAs[String]("poi_id").nonEmpty)
         assert(row.getAs[Long]("code") > 0)
         assert(row.getAs[String]("fclass").nonEmpty)
         assert(row.getAs[String]("name") != null)
@@ -710,12 +710,12 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
       val exception = intercept[Exception] {
         sparkSession.read
           .format("shapefile")
-          .option("geometry.name", "osm_id")
-          .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+          .option("geometry.name", "poi_id")
+          .load(resourceFolder + "shapefiles/synthetic_pois")
       }
       assert(
         exception.getMessage.contains(
-          "osm_id is reserved for geometry but appears in non-spatial attributes"))
+          "poi_id is reserved for geometry but appears in non-spatial attributes"))
     }
 
     it("read with shape key column") {
@@ -821,20 +821,20 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("read with custom schema") {
       val customSchema = StructType(
         Seq(
-          StructField("osm_id", StringType),
+          StructField("poi_id", StringType),
           StructField("code2", LongType),
           StructField("geometry", GeometryUDT())))
       val shapefileDf = sparkSession.read
         .format("shapefile")
         .schema(customSchema)
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       assert(shapefileDf.schema == customSchema)
       val rows = shapefileDf.collect()
       assert(rows.length == 12873)
       rows.foreach { row =>
         val geom = row.getJtsGeometry("geometry")
         assert(geom.isInstanceOf[Point])
-        assert(row.getAs[String]("osm_id").nonEmpty)
+        assert(row.getAs[String]("poi_id").nonEmpty)
         assert(row.isNullAt(row.fieldIndex("code2")))
       }
     }
@@ -897,7 +897,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("should expose _metadata struct with all expected fields") {
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val metaDf = df.select("_metadata")
       val metaSchema = metaDf.schema("_metadata").dataType.asInstanceOf[StructType]
       val expectedFields =
@@ -920,7 +920,7 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("should not include _metadata in select(*)") {
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val columns = df.columns
       assert(!columns.contains("_metadata"))
     }
@@ -928,22 +928,22 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("should return correct file_path and file_name in _metadata") {
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val metaRows = df.select("_metadata.file_path", "_metadata.file_name").distinct().collect()
       assert(metaRows.length == 1)
       val filePath = metaRows.head.getString(0)
       val fileName = metaRows.head.getString(1)
-      assert(filePath.endsWith("gis_osm_pois_free_1.shp"))
-      assert(fileName == "gis_osm_pois_free_1.shp")
+      assert(filePath.endsWith("synthetic_pois.shp"))
+      assert(fileName == "synthetic_pois.shp")
     }
 
     it("should return actual file_size matching the .shp file on disk") {
       val shpFile =
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp")
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shp")
       val expectedSize = shpFile.length()
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val sizes = df.select("_metadata.file_size").distinct().collect()
       assert(sizes.length == 1)
       assert(sizes.head.getLong(0) == expectedSize)
@@ -952,11 +952,11 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it(
       "should return file_block_start=0 and file_block_length=file_size for non-splittable shapefiles") {
       val shpFile =
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp")
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shp")
       val expectedSize = shpFile.length()
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val rows = df
         .select("_metadata.file_block_start", "_metadata.file_block_length")
         .distinct()
@@ -968,12 +968,12 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
 
     it("should return file_modification_time matching the .shp file on disk") {
       val shpFile =
-        new File(resourceFolder + "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp")
+        new File(resourceFolder + "shapefiles/synthetic_pois/synthetic_pois.shp")
       // File.lastModified() returns milliseconds, Spark TimestampType stores microseconds
       val expectedModTimeMs = shpFile.lastModified()
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
+        .load(resourceFolder + "shapefiles/synthetic_pois")
       val times =
         df.select("_metadata.file_modification_time").distinct().collect()
       assert(times.length == 1)
@@ -1026,12 +1026,12 @@ class ShapefileTests extends TestBaseScala with BeforeAndAfterAll {
     it("should select _metadata along with data columns") {
       val df = sparkSession.read
         .format("shapefile")
-        .load(resourceFolder + "shapefiles/gis_osm_pois_free_1")
-      val result = df.select("osm_id", "_metadata.file_name").collect()
+        .load(resourceFolder + "shapefiles/synthetic_pois")
+      val result = df.select("poi_id", "_metadata.file_name").collect()
       assert(result.length == 12873)
       result.foreach { row =>
         assert(row.getString(0).nonEmpty)
-        assert(row.getString(1) == "gis_osm_pois_free_1.shp")
+        assert(row.getString(1) == "synthetic_pois.shp")
       }
     }
 

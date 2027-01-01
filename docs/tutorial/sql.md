@@ -560,48 +560,14 @@ Where:
 - `ref_roles` is an array of the roles of the references.
 - `ref_types` is an array of the types of the references.
 
-The dataframe for ways might look like this for nodes:
+In this synthetic example, way `2001` connects two nodes. Relation `3001` uses that way in the forward direction.
 
-```
-+---------+----+--------------------+--------------------+----+---------+---------+
-|       id|kind|            location|                tags|refs|ref_roles|ref_types|
-+---------+----+--------------------+--------------------+----+---------+---------+
-|248675410|node|{21.0884952545166...|{tactile_paving -...|NULL|     NULL|     NULL|
-|260821820|node|{21.0191555023193...|{created_by -> JOSM}|NULL|     NULL|     NULL|
-|349189665|node|{22.1437530517578...|{source -> http:/...|NULL|     NULL|     NULL|
-|353366899|node|{22.9787712097167...|{source -> http:/...|NULL|     NULL|     NULL|
-|359460224|node|{22.4816703796386...|{source -> http:/...|NULL|     NULL|     NULL|
-+---------+----+--------------------+--------------------+----+---------+---------+
-only showing top 5 rows
-```
-
-and for way
-
-```
-+-------+----+--------+--------------------+--------------------+---------+---------+
-|     id|kind|location|                tags|                refs|ref_roles|ref_types|
-+-------+----+--------+--------------------+--------------------+---------+---------+
-|4307329| way|    NULL|{junction -> roun...|[2448759046, 7093...|     NULL|     NULL|
-|4307330| way|    NULL|{surface -> aspha...|[26063923, 260639...|     NULL|     NULL|
-|4308966| way|    NULL|{sidewalk -> sepa...|[3387797238, 9252...|     NULL|     NULL|
-|4308968| way|    NULL|{surface -> pavin...|[26083890, 744724...|     NULL|     NULL|
-|4308969| way|    NULL|{cycleway:both ->...|[9526831176, 1218...|     NULL|     NULL|
-+-------+----+--------+--------------------+--------------------+---------+---------+
-```
-
-and for relation
-
-```
-+-----+--------+--------+--------------------+--------------------+--------------------+--------------------+
-|   id|    kind|location|                tags|                refs|           ref_roles|           ref_types|
-+-----+--------+--------+--------------------+--------------------+--------------------+--------------------+
-|28124|relation|    NULL|{official_name ->...|[26382394, 26259985]|      [inner, outer]|          [WAY, WAY]|
-|28488|relation|    NULL|  {type -> junction}|[26409253, 303249...|[roundabout, roun...|[WAY, WAY, WAY, WAY]|
-|32939|relation|    NULL|{ref -> E 67, rou...|[140673970, 14067...|        [, , , , , ]|[WAY, WAY, RELATI...|
-|34387|relation|    NULL|{note -> rząd III...|[209161000, 52154...|[main_stream, mai...|[WAY, WAY, WAY, W...|
-|34392|relation|    NULL|{distance -> 1047...|[150033976, 25076...|[main_stream, mai...|[WAY, WAY, WAY, W...|
-+-----+--------+--------+--------------------+--------------------+--------------------+--------------------+
-```
+| id | kind | location | tags | refs | ref_roles | ref_types |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1001 | node | {15.0, 52.0} | {amenity → cafe} | NULL | NULL | NULL |
+| 1002 | node | {15.002, 52.0} | {} | NULL | NULL | NULL |
+| 2001 | way | NULL | {highway → service} | [1001, 1002] | NULL | NULL |
+| 3001 | relation | NULL | {type → route} | [2001] | [forward] | [WAY] |
 
 ## Transform the Coordinate Reference System
 

@@ -152,13 +152,14 @@ class TestsSerializers(TestBase):
         assert length == 3.75
 
     def test_geopandas_conversion(self):
-        gdf = gpd.read_file(
-            os.path.join(tests_resource, "shapefiles/gis_osm_pois_free_1/")
-        )
+        gdf = gpd.read_file(os.path.join(tests_resource, "shapefiles/synthetic_pois/"))
         gdf = gdf.replace(pd.NA, "")
         gdf = pd.DataFrame(gdf)
         gdf["geometry"] = gdf["geometry"].map(to_spark_geometry)
-        print(self.spark.createDataFrame(gdf).toPandas())
+        result = self.spark.createDataFrame(gdf).toPandas().set_index("poi_id")
+        assert len(result) == 12873
+        assert result.at["P000000003", "name"] == "Café Central"
+        assert to_shapely(result.at["P000000003", "geometry"]) == Point(15.004, 52)
 
     def test_multipolygon_serialization(self):
         exterior = [(0, 0), (0, 2), (2, 2), (2, 0), (0, 0)]

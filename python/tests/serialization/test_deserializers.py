@@ -148,14 +148,18 @@ class TestGeometryConvert(TestBase):
         )
 
     def test_from_geopandas_convert(self):
-        gdf = gpd.read_file(
-            os.path.join(tests_resource, "shapefiles/gis_osm_pois_free_1/")
-        )
+        gdf = gpd.read_file(os.path.join(tests_resource, "shapefiles/synthetic_pois/"))
         gdf = gdf.replace(pd.NA, "")
 
         gdf = pd.DataFrame(gdf)
         gdf["geometry"] = gdf["geometry"].map(to_spark_geometry)
-        self.spark.createDataFrame(gdf).show()
+        rows = (
+            self.spark.createDataFrame(gdf)
+            .where("poi_id IN ('P000000001', 'P000012797')")
+            .collect()
+        )
+        assert len(rows) == 2
+        assert all(to_shapely(row.geometry) == Point(15, 52) for row in rows)
 
     def test_to_geopandas(self):
         counties = (

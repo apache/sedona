@@ -30,7 +30,7 @@ Sedona Python has implemented serializers and deserializers which allows to conv
 
 ### From GeoPandas to Sedona DataFrame
 
-Loading the data from shapefile using geopandas read_file method and create Spark DataFrame based on GeoDataFrame:
+Run this example from the root of the Sedona repository. Read the shapefile of 32 synthetic points of interest with GeoPandas, then convert the GeoDataFrame to a Spark DataFrame.
 
 ```python
 import geopandas as gpd
@@ -40,26 +40,22 @@ config = SedonaContext.builder().getOrCreate()
 
 sedona = SedonaContext.create(config)
 
-gdf = gpd.read_file("gis_osm_pois_free_1.shp")
+gdf = gpd.read_file("docs/usecases/data/synthetic_pois.shp")
 
-sedona.createDataFrame(gdf).show()
+sedona.createDataFrame(gdf).show(5)
 ```
 
-This query will show the following outputs:
-
 ```
-
-+---------+----+-----------+--------------------+--------------------+
-|   osm_id|code|     fclass|                name|            geometry|
-+---------+----+-----------+--------------------+--------------------+
-| 26860257|2422|  camp_site|            de Kroon|POINT (15.3393145...|
-| 26860294|2406|     chalet|      Leśne Ustronie|POINT (14.8709625...|
-| 29947493|2402|      motel|                null|POINT (15.0946636...|
-| 29947498|2602|        atm|                null|POINT (15.0732014...|
-| 29947499|2401|      hotel|                null|POINT (15.0696777...|
-| 29947505|2401|      hotel|                null|POINT (15.0155749...|
-+---------+----+-----------+--------------------+--------------------+
-
++----------+----+-------+------------+-----------------+
+|    poi_id|code| fclass|        name|         geometry|
++----------+----+-------+------------+-----------------+
+|P000000001|1001|   park|      Site 1|    POINT (15 52)|
+|P000000002|1002| school|      Site 2|POINT (15.002 52)|
+|P000000003|1003|   cafe|Café Central|POINT (15.004 52)|
+|P000000004|1004|library|      Site 4|POINT (15.006 52)|
+|P000000005|1001|   park|      Site 5|POINT (15.008 52)|
++----------+----+-------+------------+-----------------+
+only showing top 5 rows
 ```
 
 To leverage Arrow optimization and speed up the conversion, you can use the `create_spatial_dataframe`

@@ -30,7 +30,7 @@ Sedona Python 已实现序列化器与反序列化器，可以将 Sedona Geometr
 
 ### 从 GeoPandas 到 Sedona DataFrame
 
-使用 GeoPandas 的 `read_file` 方法从 shapefile 加载数据，并基于 GeoDataFrame 创建 Spark DataFrame：
+在 Sedona 仓库的根目录下运行以下示例。使用 GeoPandas 读取包含 32 个模拟兴趣点的 Shapefile，再将 GeoDataFrame 转换为 Spark DataFrame。
 
 ```python
 import geopandas as gpd
@@ -40,26 +40,22 @@ config = SedonaContext.builder().getOrCreate()
 
 sedona = SedonaContext.create(config)
 
-gdf = gpd.read_file("gis_osm_pois_free_1.shp")
+gdf = gpd.read_file("docs/usecases/data/synthetic_pois.shp")
 
-sedona.createDataFrame(gdf).show()
+sedona.createDataFrame(gdf).show(5)
 ```
 
-输出如下：
-
 ```
-
-+---------+----+-----------+--------------------+--------------------+
-|   osm_id|code|     fclass|                name|            geometry|
-+---------+----+-----------+--------------------+--------------------+
-| 26860257|2422|  camp_site|            de Kroon|POINT (15.3393145...|
-| 26860294|2406|     chalet|      Leśne Ustronie|POINT (14.8709625...|
-| 29947493|2402|      motel|                null|POINT (15.0946636...|
-| 29947498|2602|        atm|                null|POINT (15.0732014...|
-| 29947499|2401|      hotel|                null|POINT (15.0696777...|
-| 29947505|2401|      hotel|                null|POINT (15.0155749...|
-+---------+----+-----------+--------------------+--------------------+
-
++----------+----+-------+------------+-----------------+
+|    poi_id|code| fclass|        name|         geometry|
++----------+----+-------+------------+-----------------+
+|P000000001|1001|   park|      Site 1|    POINT (15 52)|
+|P000000002|1002| school|      Site 2|POINT (15.002 52)|
+|P000000003|1003|   cafe|Café Central|POINT (15.004 52)|
+|P000000004|1004|library|      Site 4|POINT (15.006 52)|
+|P000000005|1001|   park|      Site 5|POINT (15.008 52)|
++----------+----+-------+------------+-----------------+
+only showing top 5 rows
 ```
 
 如需借助 Arrow 优化加快转换速度，可以使用 `create_spatial_dataframe`，它接收 SparkSession 与 GeoDataFrame 作为参数，返回 Sedona DataFrame：
