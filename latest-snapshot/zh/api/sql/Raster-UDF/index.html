@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3076,10 +3075,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ndvi-as-map-algebra-and-as-a-udf" class="md-nav__link">
+  <a href="#ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NDVI：地图代数写法与 UDF 写法
+        NDVI
       
     </span>
   </a>
@@ -5871,10 +5870,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ndvi-as-map-algebra-and-as-a-udf" class="md-nav__link">
+  <a href="#ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NDVI：地图代数写法与 UDF 写法
+        NDVI
       
     </span>
   </a>
@@ -5995,8 +5994,8 @@
 <code>SedonaRaster</code> 对象的形式出现，因此像素数据可以直接交给 NumPy、SciPy、scikit-learn、rasterio 或 Python
 环境中任何其他库处理。</p>
 <p>Python UDF 接收栅格**输入**从 <code>v1.6.0</code> 起支持；从 UDF **返回**栅格从 <code>v1.9.1</code> 起支持。</p>
-<p>在 Sedona 中处理栅格，推荐使用 UDF。<a href="../Raster-map-algebra/"><code>RS_MapAlgebra</code></a> 自 <code>v1.9.1</code> 起弃用，并将在未来
-版本中移除；<a href="#ndvi-as-map-algebra-and-as-a-udf">下面的 NDVI 示例</a>给出了两种写法的对照，便于迁移。</p>
+<p>在 Sedona 中处理栅格，推荐使用 UDF。UDF 也取代了已被移除的 <code>RS_MapAlgebra</code> 函数：
+<a href="../../../setup/migration-2.0/#rs_mapalgebra-removed">迁移指南</a>说明了如何把脚本改写为 UDF。</p>
 <h3 id="reading-pixel-data">读取像素数据<a class="headerlink" href="#reading-pixel-data" title="Permanent link">&para;</a></h3>
 <p><code>SedonaRaster</code> 提供三种方式访问同一份像素数据：</p>
 <div class="highlight"><pre><span></span><code><span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span>  <span class="c1"># CHW 顺序的 ndarray（波段、高、宽）</span>
@@ -6080,7 +6079,7 @@ NODATA。对派生栅格来说这通常并不合适，因为输出的含义与�
 由它得到的 0/1 掩膜中所有未置位的像素，都会被
 <a href="../Raster-Band-Accessors/RS_ZonalStats/"><code>RS_ZonalStats</code></a>、
 <a href="../Raster-Band-Accessors/RS_Count/"><code>RS_Count</code></a> 以及其他遵循 NODATA 的函数当作 NODATA 跳过。</p>
-<p>用 <code>nodata=</code> 明确表达输出的含义。它等价于 <code>RS_MapAlgebra</code> 的 <code>noDataValue</code> 参数：</p>
+<p>用 <code>nodata=</code> 明确表达输出的含义：</p>
 <div class="highlight"><pre><span></span><code><span class="n">NODATA</span> <span class="o">=</span> <span class="o">-</span><span class="mf">9999.0</span>
 
 
@@ -6102,16 +6101,12 @@ NODATA。对派生栅格来说这通常并不合适，因为输出的含义与�
 <p><code>nodata=</code> 是 <code>v1.9.1</code> 新增的。在此之前该值只能继承，需要事后用
 <a href="../Raster-Operators/RS_SetBandNoDataValue/"><code>RS_SetBandNoDataValue</code></a> 修正 —— 该方式目前依然可用。</p>
 </div>
-<h3 id="ndvi-as-map-algebra-and-as-a-udf">NDVI：地图代数写法与 UDF 写法<a class="headerlink" href="#ndvi-as-map-algebra-and-as-a-udf" title="Permanent link">&para;</a></h3>
-<p>同一个计算的两种写法。用 <code>RS_MapAlgebra</code>：</p>
-<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">ndvi</span>
-<span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
-</code></pre></div>
-<p>用 UDF：</p>
+<h3 id="ndvi">NDVI<a class="headerlink" href="#ndvi" title="Permanent link">&para;</a></h3>
+<p>对单个栅格的各波段做逐像素计算：</p>
 <div class="highlight"><pre><span></span><code><span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
-    <span class="c1"># 和上面的 Jiffle 脚本一样读取原始值。如果场景携带 NODATA，</span>
-    <span class="c1"># 请改用 as_numpy_masked() 并重新标记空洞 —— 见下文"双栅格"。</span>
+    <span class="c1"># 读取原始值。如果场景携带 NODATA，请改用 as_numpy_masked()</span>
+    <span class="c1"># 并重新标记空洞 —— 见下文"双栅格"。</span>
     <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="n">red</span><span class="p">,</span> <span class="n">nir</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">nir</span> <span class="o">-</span> <span class="n">red</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">nir</span> <span class="o">+</span> <span class="n">red</span> <span class="o">+</span> <span class="mf">1e-10</span><span class="p">))</span>
@@ -6119,11 +6114,10 @@ NODATA。对派生栅格来说这通常并不合适，因为输出的含义与�
 
 <span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"ndvi"</span><span class="p">))</span>
 </code></pre></div>
-<p>两者都会在输入的网格上产生一个单波段 <code>double</code> 栅格。注意波段下标的差异：Jiffle 的 <code>rast[0]</code> 和 NumPy 的
-<code>a[0]</code> 都表示第一个波段，但消费结果的 SQL 函数（<code>RS_BandAsArray</code>、<code>RS_BandNoDataValue</code> 等）的波段编号从 1 开始。</p>
+<p>结果是输入网格上的一个单波段 <code>double</code> 栅格。注意波段下标的差异：NumPy 的 <code>a[0]</code> 表示第一个波段，但消费结果的
+SQL 函数（<code>RS_BandAsArray</code>、<code>RS_BandNoDataValue</code> 等）的波段编号从 1 开始。</p>
 <h3 id="two-rasters">双栅格<a class="headerlink" href="#two-rasters" title="Permanent link">&para;</a></h3>
-<p>UDF 可以接收任意多个栅格列，这覆盖了 <code>RS_MapAlgebra</code> 五参数形式的用途。元数据由你调用 <code>with_bands()</code> 的那个
-栅格提供，因此要选结果所属网格对应的那一个：</p>
+<p>UDF 可以接收任意多个栅格列。元数据由你调用 <code>with_bands()</code> 的那个栅格提供，因此要选结果所属网格对应的那一个：</p>
 <div class="highlight"><pre><span></span><code><span class="n">NODATA</span> <span class="o">=</span> <span class="o">-</span><span class="mf">9999.0</span>
 
 
@@ -6185,7 +6179,6 @@ NODATA。对派生栅格来说这通常并不合适，因为输出的含义与�
 内部完成。请改为在 UDF 前后使用 <a href="../Raster-Operators/RS_Resample/"><code>RS_Resample</code></a>、
 <a href="../Raster-Operators/RS_ReprojectMatch/"><code>RS_ReprojectMatch</code></a> 或
 <a href="../Raster-Operators/RS_Clip/"><code>RS_Clip</code></a>，或者用 <a href="#scala-and-java">Scala</a> 编写 UDF —— 该限制对 Scala 不适用。</p>
-<p><code>RS_MapAlgebra</code> 同样是保持网格不变的，所以这一点并不是两者之间的差异。</p>
 <h4 id="numpy-dtype">并非所有 NumPy dtype 都能保留<a class="headerlink" href="#numpy-dtype" title="Permanent link">&para;</a></h4>
 <p>传给 <code>with_bands()</code> 的数组会被映射到 Java 的 data buffer 类型，其中有三种情况需要注意：</p>
 <table>
@@ -6240,7 +6233,7 @@ float32，因为像素本身持有的就是 float32。</p>
 一个会改变网格的 UDF，目前应该用 Scala 来写。</p>
 <h3 id="_4">延伸阅读<a class="headerlink" href="#_4" title="Permanent link">&para;</a></h3>
 <ul>
-<li><a href="../Raster-map-algebra/">地图代数</a> —— <code>RS_MapAlgebra</code> 方案及其 Jiffle 脚本语法</li>
+<li><a href="../Raster-map-algebra/">地图代数</a> —— 用栅格 UDF 实现 NDVI 与 AWEI</li>
 <li><a href="../../../tutorial/raster/#working-with-raster-dataframes-in-python">在 Python 中处理栅格 DataFrame</a> —— 把栅格收集到 driver 端</li>
 <li><a href="../Raster-Functions/">栅格函数</a> —— 完整的 <code>RS_</code> 算子清单</li>
 </ul>
@@ -6264,7 +6257,7 @@ float32，因为像素本身持有的就是 float32。</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年7月30日 20:24:40 UTC">2026年7月30日 20:24:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2027年1月1日 01:58:03 UTC">2027年1月1日 01:58:03</span>
   </span>
 
     

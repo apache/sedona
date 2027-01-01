@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3076,10 +3075,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ndvi-as-map-algebra-and-as-a-udf" class="md-nav__link">
+  <a href="#ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NDVI, as map algebra and as a UDF
+        NDVI
       
     </span>
   </a>
@@ -5871,10 +5870,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#ndvi-as-map-algebra-and-as-a-udf" class="md-nav__link">
+  <a href="#ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        NDVI, as map algebra and as a UDF
+        NDVI
       
     </span>
   </a>
@@ -5996,10 +5995,9 @@ Inside the UDF each raster cell arrives as a <code>SedonaRaster</code>, so the p
 scikit-learn, rasterio, or any other library in your Python environment.</p>
 <p>Raster <strong>input</strong> to Python UDFs has been supported since <code>v1.6.0</code>. Returning a raster <strong>from</strong> a UDF is
 supported since <code>v1.9.1</code>.</p>
-<p>UDFs are the recommended way to process rasters in Sedona.
-<a href="../Raster-map-algebra/"><code>RS_MapAlgebra</code></a> is deprecated since <code>v1.9.1</code> and will be removed in a future
-version; <a href="#ndvi-as-map-algebra-and-as-a-udf">the NDVI example below</a> shows the same calculation in both
-forms to help with migrating.</p>
+<p>UDFs are the recommended way to process rasters in Sedona. They replace the <code>RS_MapAlgebra</code> function,
+which has been removed: the <a href="../../../setup/migration-2.0/#rs_mapalgebra-removed">migration guide</a> shows
+how to rewrite a script as a UDF.</p>
 <h3 id="reading-pixel-data">Reading pixel data<a class="headerlink" href="#reading-pixel-data" title="Permanent link">&para;</a></h3>
 <p><code>SedonaRaster</code> gives you three views of the same pixels:</p>
 <div class="highlight"><pre><span></span><code><span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span>  <span class="c1"># ndarray in CHW order (bands, height, width)</span>
@@ -6088,8 +6086,7 @@ input's band count inherit it from the input's last band. That is usually wrong 
 the output means something different from the scene it came from: a 0/1 mask built from a band whose NODATA is
 <code>0</code> would have every unset pixel treated as NODATA by <a href="../Raster-Band-Accessors/RS_ZonalStats/"><code>RS_ZonalStats</code></a>,
 <a href="../Raster-Band-Accessors/RS_Count/"><code>RS_Count</code></a>, and every other function that respects it.</p>
-<p>Pass <code>nodata=</code> to say what the output means. This is the equivalent of <code>RS_MapAlgebra</code>'s <code>noDataValue</code>
-argument:</p>
+<p>Pass <code>nodata=</code> to say what the output means:</p>
 <div class="highlight"><pre><span></span><code><span class="n">NODATA</span> <span class="o">=</span> <span class="o">-</span><span class="mf">9999.0</span>
 
 
@@ -6112,16 +6109,12 @@ Pass <code>nodata=</code> explicitly in that case, or clean the holes out of the
 corrected afterwards with
 <a href="../Raster-Operators/RS_SetBandNoDataValue/"><code>RS_SetBandNoDataValue</code></a>, which also still works.</p>
 </div>
-<h3 id="ndvi-as-map-algebra-and-as-a-udf">NDVI, as map algebra and as a UDF<a class="headerlink" href="#ndvi-as-map-algebra-and-as-a-udf" title="Permanent link">&para;</a></h3>
-<p>The same computation written both ways. With <code>RS_MapAlgebra</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);'</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">ndvi</span>
-<span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
-</code></pre></div>
-<p>As a UDF:</p>
+<h3 id="ndvi">NDVI<a class="headerlink" href="#ndvi" title="Permanent link">&para;</a></h3>
+<p>A per-pixel calculation over the bands of one raster:</p>
 <div class="highlight"><pre><span></span><code><span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
 <span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
-    <span class="c1"># Reads raw values, exactly like the Jiffle script above. If the scene carries</span>
-    <span class="c1"># NODATA, use as_numpy_masked() and re-mark the holes — see "Two rasters" below.</span>
+    <span class="c1"># Reads raw values. If the scene carries NODATA, use as_numpy_masked() and</span>
+    <span class="c1"># re-mark the holes — see "Two rasters" below.</span>
     <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
     <span class="n">red</span><span class="p">,</span> <span class="n">nir</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
     <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">nir</span> <span class="o">-</span> <span class="n">red</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">nir</span> <span class="o">+</span> <span class="n">red</span> <span class="o">+</span> <span class="mf">1e-10</span><span class="p">))</span>
@@ -6129,13 +6122,12 @@ corrected afterwards with
 
 <span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"ndvi"</span><span class="p">))</span>
 </code></pre></div>
-<p>Both produce a single-band <code>double</code> raster on the input's grid. Note that band indexing differs: Jiffle's
-<code>rast[0]</code> and NumPy's <code>a[0]</code> are both the first band, but the SQL functions that consume the result
-(<code>RS_BandAsArray</code>, <code>RS_BandNoDataValue</code>, …) number bands from 1.</p>
+<p>The result is a single-band <code>double</code> raster on the input's grid. Note that band indexing differs: NumPy's
+<code>a[0]</code> is the first band, but the SQL functions that consume the result (<code>RS_BandAsArray</code>,
+<code>RS_BandNoDataValue</code>, …) number bands from 1.</p>
 <h3 id="two-rasters">Two rasters<a class="headerlink" href="#two-rasters" title="Permanent link">&para;</a></h3>
-<p>A UDF takes as many raster columns as you need, which covers what the five-argument form of
-<code>RS_MapAlgebra</code> does. Whichever raster you call <code>with_bands()</code> on donates the metadata, so pick the one whose
-grid the result belongs to:</p>
+<p>A UDF takes as many raster columns as you need. Whichever raster you call <code>with_bands()</code> on donates the
+metadata, so pick the one whose grid the result belongs to:</p>
 <div class="highlight"><pre><span></span><code><span class="n">NODATA</span> <span class="o">=</span> <span class="o">-</span><span class="mf">9999.0</span>
 
 
@@ -6205,7 +6197,6 @@ resampling, and cropping to a new extent cannot be done inside a Python UDF. Use
 <a href="../Raster-Operators/RS_Resample/"><code>RS_Resample</code></a>, <a href="../Raster-Operators/RS_ReprojectMatch/"><code>RS_ReprojectMatch</code></a>,
 or <a href="../Raster-Operators/RS_Clip/"><code>RS_Clip</code></a> before or after the UDF instead, or write the UDF
 <a href="#scala-and-java">in Scala</a>, where this restriction does not apply.</p>
-<p><code>RS_MapAlgebra</code> is grid-preserving in the same way, so this is not a difference between the two.</p>
 <h4 id="not-every-numpy-dtype-survives">Not every NumPy dtype survives<a class="headerlink" href="#not-every-numpy-dtype-survives" title="Permanent link">&para;</a></h4>
 <p>The array you hand to <code>with_bands()</code> is mapped onto a Java data buffer type, and three cases need care:</p>
 <table>
@@ -6261,7 +6252,7 @@ EPSG:3857 and hand back a 7×5 raster in EPSG:4326. If you need a UDF that chang
 to write it today.</p>
 <h3 id="further-reading">Further reading<a class="headerlink" href="#further-reading" title="Permanent link">&para;</a></h3>
 <ul>
-<li><a href="../Raster-map-algebra/">Map algebra</a> — the <code>RS_MapAlgebra</code> alternative and its Jiffle script syntax</li>
+<li><a href="../Raster-map-algebra/">Map algebra</a> — NDVI and AWEI written as raster UDFs</li>
 <li><a href="../../../tutorial/raster/#working-with-raster-dataframes-in-python">Raster DataFrames in Python</a> — collecting rasters to the driver</li>
 <li><a href="../Raster-Functions/">Raster functions</a> — the full <code>RS_</code> operator surface</li>
 </ul>
@@ -6285,7 +6276,7 @@ to write it today.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 30, 2026 20:24:40 UTC">July 30, 2026 20:24:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 01:58:03 UTC">January 1, 2027 01:58:03</span>
   </span>
 
     

@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3590,6 +3589,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rs_mapalgebra-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RS_MapAlgebra is removed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#st_knn-use_spheroid" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5853,6 +5863,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#rs_mapalgebra-removed" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        RS_MapAlgebra is removed
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#st_knn-use_spheroid" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -6032,6 +6053,44 @@ so queries that use it fail until rewritten:</p>
   <code>RS_SetBandNoDataValue(raster, band, value)</code>, which declares the new value and leaves the pixels
   as they are.</li>
 </ul>
+<h2 id="rs_mapalgebra-removed"><code>RS_MapAlgebra</code> is removed<a class="headerlink" href="#rs_mapalgebra-removed" title="Permanent link">&para;</a></h2>
+<p><code>RS_MapAlgebra</code>, deprecated since 1.9.1, is removed together with the Jiffle script library it
+ran on, so queries that use it fail until rewritten. The Java methods behind it,
+<code>org.apache.sedona.common.raster.MapAlgebra.mapAlgebra(...)</code>, are removed too. Sedona's jars no
+longer contain Jiffle, or the ANTLR and Janino classes that were bundled for it.</p>
+<p>Replace a script with a <a href="../../api/sql/Raster-UDF/">Raster UDF</a>. The UDF receives the pixels as a
+NumPy array and returns a raster, and it takes one raster or several, so it covers both forms of
+<code>RS_MapAlgebra</code>. For example, NDVI from a raster whose first band is red and fourth band is
+near-infrared:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Sedona 1.x</span>
+<span class="n">df</span><span class="o">.</span><span class="n">selectExpr</span><span class="p">(</span>
+    <span class="s2">"RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') AS ndvi"</span>
+<span class="p">)</span>
+
+
+<span class="c1"># Sedona 2.0</span>
+<span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">-</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="o">/</span> <span class="p">(</span><span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span> <span class="o">+</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">]),</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"ndvi"</span><span class="p">))</span>
+</code></pre></div>
+<p>The NumPy array numbers bands from 0, as the script did. The array's dtype sets the pixel type
+of the result, which was the <code>pixelType</code> argument. <code>nodata=</code> replaces the <code>noDataValue</code>
+argument: <code>float("nan")</code> gives a result with no NODATA value, as <code>RS_MapAlgebra</code> did when that
+argument was omitted, and a number sets the value. Without <code>nodata=</code>, each band of the result
+inherits the NODATA value of the input band in the same position.</p>
+<p><code>RS_MapAlgebra</code> did not read NODATA pixels the same way for every raster. A script saw NaN at
+them in a raster made by <code>RS_FromGeoTiff</code>, and the stored values in a raster loaded by
+<code>sedona.read.format("raster")</code> with its default options. A UDF reads the same way whatever the
+source of the raster: <code>as_numpy()</code> returns the stored values, and
+<a href="../../api/sql/Raster-UDF/#reading-pixel-data"><code>as_numpy_masked()</code></a> returns NaN at NODATA
+pixels. Read with <code>as_numpy_masked()</code> where a result relied on the NaN.</p>
+<p>To keep a SQL query, register the UDF with <code>sedona.udf.register("ndvi", ndvi)</code> and call
+<code>ndvi(rast)</code> in the query. <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> covers UDFs over two
+rasters, NODATA handling and UDFs written in Scala or Java.</p>
 <h2 id="st_knn-use_spheroid"><code>ST_KNN</code> ranks geometries in the plane only<a class="headerlink" href="#st_knn-use_spheroid" title="Permanent link">&para;</a></h2>
 <p>The <code>use_spheroid</code> argument of <code>ST_KNN(a, b, k, use_spheroid)</code> is removed. <code>ST_KNN</code> ranks
 geometries by their distance in the plane, in the units of the coordinates.</p>
@@ -6287,7 +6346,7 @@ distance to every object of a searched partition for one query.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 22, 2026 09:18:18 UTC">December 22, 2026 09:18:18</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 01:58:03 UTC">January 1, 2027 01:58:03</span>
   </span>
 
     

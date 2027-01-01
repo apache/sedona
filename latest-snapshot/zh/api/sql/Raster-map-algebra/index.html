@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3037,7 +3036,29 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#nodata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多个栅格与 NODATA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        基于数组的函数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         延伸阅读
@@ -5794,7 +5815,29 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#nodata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        多个栅格与 NODATA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#_1" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        基于数组的函数
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#_2" class="md-nav__link">
     <span class="md-ellipsis">
       
         延伸阅读
@@ -5859,75 +5902,60 @@
  -->
 
 <h2 id="map-algebra">地图代数（Map Algebra）<a class="headerlink" href="#map-algebra" title="Permanent link">&para;</a></h2>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p><code>RS_MapAlgebra</code> 自 <code>v1.9.1</code> 起弃用，并将在**未来版本中移除**，请改用<a href="../Raster-UDF/">栅格 UDF</a>：它同样能
-完成这些逐像素计算，而且还能直接使用 NumPy、SciPy、scikit-learn 与 rasterio。该函数目前仍然可用，但已有
-脚本应尽早迁移。下面的 <a href="#ndvi">NDVI 示例</a>在栅格 UDF 页面上给出了两种写法的对照。</p>
-<p>本页介绍的基于数组的函数 —— <code>RS_BandAsArray</code>、<code>RS_Add</code>、<code>RS_NormalizedDifference</code> 等 —— 未被弃用。</p>
-</div>
 <p>地图代数是一种使用数学表达式来执行栅格计算的方法。表达式可以是简单的算术运算，也可以是多种运算的复杂组合。该表达式可以作用在单个栅格波段，也可以作用在多个栅格波段上。表达式的结果是一个新的栅格。</p>
+<p>在 Sedona 中，地图代数通过<a href="../Raster-UDF/">栅格 UDF</a> 来编写：它是一个 Python 函数，以 NumPy 数组的形式接收栅格的像素，并返回一个位于同一网格上的新栅格。UDF 可以接收一个或多个栅格，像素数据可以直接交给 NumPy、SciPy、scikit-learn 与 rasterio 处理。</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>基于脚本的 <code>RS_MapAlgebra</code> 函数已被移除。如何将脚本改写为栅格 UDF，请参阅
+<a href="../../../setup/migration-2.0/#rs_mapalgebra-removed">迁移指南</a>。</p>
+</div>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>要在 Jupyter notebook 中直观地查看地图代数运算的结果，可以使用 <code>SedonaUtils.display_image(df)</code>。它会自动识别栅格列并以图像形式渲染。详情请参阅 <a href="../Raster-Functions/#raster-output">Raster Output 文档</a>。</p>
 </div>
-<p>Apache Sedona 提供了两种执行地图代数运算的方法：</p>
-<ol>
-<li>使用 <code>RS_MapAlgebra</code> 函数。</li>
-<li>使用 <code>RS_BandAsArray</code> 及基于数组的地图代数函数，例如 <code>RS_Add</code>、<code>RS_Multiply</code> 等。</li>
-</ol>
-<p>一般来说，<code>RS_MapAlgebra</code> 函数更灵活，可用于执行更复杂的运算。该函数接收 3 到 4 个参数：</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">pixelType</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">script</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="n">noDataValue</span><span class="p">:</span><span class="w"> </span><span class="n">Double</span><span class="p">])</span>
+<p>本页的示例使用以下导入：</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">col</span><span class="p">,</span> <span class="n">udf</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">RasterType</span>
 </code></pre></div>
-<ul>
-<li><code>rast</code>：要应用地图代数表达式的栅格。</li>
-<li><code>pixelType</code>：输出栅格的数据类型。可选值为 <code>D</code>（double）、<code>F</code>（float）、<code>I</code>（integer）、<code>S</code>（short）、<code>US</code>（unsigned short）或 <code>B</code>（byte）。如果指定为 <code>NULL</code>，则输出栅格与输入栅格使用相同的数据类型。</li>
-<li><code>script</code>：地图代数脚本。<a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">格式的更多说明请参见此处。</a></li>
-<li><code>noDataValue</code>：（可选）输出栅格的 nodata 值。</li>
-</ul>
-<p>从 <code>v1.5.1</code> 版本起，<code>RS_MapAlgebra</code> 函数支持两个栅格列输入，并支持多波段栅格。该函数接受 5 个参数：</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast0</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">rast1</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">pixelType</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">script</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">noDataValue</span><span class="p">:</span><span class="w"> </span><span class="n">Double</span><span class="p">)</span>
-</code></pre></div>
-<ul>
-<li><code>rast0</code>：第一个要应用地图代数表达式的栅格。</li>
-<li><code>rast1</code>：第二个要应用地图代数表达式的栅格。</li>
-<li><code>pixelType</code>：输出栅格的数据类型。可选值为 <code>D</code>（double）、<code>F</code>（float）、<code>I</code>（integer）、<code>S</code>（short）、<code>US</code>（unsigned short）或 <code>B</code>（byte）。如果指定为 <code>NULL</code>，则输出栅格与输入栅格使用相同的数据类型。</li>
-<li><code>script</code>：地图代数脚本。<a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">格式的更多说明请参见此处。</a></li>
-<li><code>noDataValue</code>：（非可选）输出栅格的 nodata 值，允许传 <code>null</code>。</li>
-</ul>
-<p>双栅格输入的 <code>RS_MapAlgebra</code> 的 Spark SQL 示例：</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast0</span><span class="p">,</span><span class="w"> </span><span class="n">rast1</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = rast0[0] * 0.5 + rast1[0] * 0.5;'</span><span class="p">,</span><span class="w"> </span><span class="k">null</span><span class="p">)</span>
-</code></pre></div>
-<p><code>RS_MapAlgebra</code> 的性能也很不错，因为它由 <a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">Jiffle</a> 提供支持，可以被编译为 Java 字节码以
-执行。下面我们将演示如何用这两种方式实现常见的地图代数运算。</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p><code>RS_MapAlgebra</code> 函数可以将输出栅格转换为 <code>pixelType</code> 指定的另一种数据类型：</p>
-<ul>
-<li>
-<p>如果 <code>pixelType</code> 比输入栅格的数据类型更小，会执行窄化转换，可能导致数据丢失。</p>
-</li>
-<li>
-<p>如果 <code>pixelType</code> 更大，会执行扩宽转换，从而保留数据精度。</p>
-</li>
-<li>
-<p>如果 <code>pixelType</code> 与输入栅格的数据类型一致，则不进行任何转换。</p>
-</li>
-</ul>
-<p>这使得用户可以控制输出像素的数据类型。在强制转换为较小类型时，应注意可能带来的精度影响。</p>
-</div>
 <h3 id="ndvi">NDVI<a class="headerlink" href="#ndvi" title="Permanent link">&para;</a></h3>
 <p>归一化植被指数（NDVI, Normalized Difference Vegetation Index）是一种简单的图形化指标，可用于分析遥感测量数据（通常但并非必然来自太空平台），评估目标区域是否含有活的绿色植被。NDVI 已成为判断给定区域是否含有活绿色植被的事实标准。NDVI 的计算公式如下：</p>
 <div class="highlight"><pre><span></span><code>NDVI = (NIR - Red) / (NIR + Red)
 </code></pre></div>
 <p>其中 NIR 表示近红外波段，Red 表示红光波段。</p>
-<p>假设我们有若干个 4 波段的栅格，分别对应红、绿、蓝、近红外四个波段。我们希望为每个栅格计算 NDVI。可以使用 <code>RS_MapAlgebra</code> 函数来实现：</p>
-<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);'</span><span class="p">)</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">ndvi</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
+<p>假设我们有若干个 4 波段的栅格，分别对应红、绿、蓝、近红外四个波段。我们希望为每个栅格计算 NDVI。可以使用栅格 UDF 来实现：</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>  <span class="c1"># (波段, 高, 宽)</span>
+    <span class="n">red</span><span class="p">,</span> <span class="n">nir</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">nir</span> <span class="o">-</span> <span class="n">red</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">nir</span> <span class="o">+</span> <span class="n">red</span><span class="p">),</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"ndvi"</span><span class="p">))</span>
 </code></pre></div>
-<p>这里的 Jiffle 脚本是 <code>out = (rast[3] - rast[0]) / (rast[3] + rast[0]);</code>。<code>rast</code> 变量始终绑定到输入栅格，
-而 <code>out</code> 变量绑定到输出栅格。Jiffle 会迭代输入栅格的每个像素，并为每个像素执行该脚本。<code>rast[3]</code> 与 <code>rast[0]</code>
-分别指代当前像素中近红外波段和红光波段的取值，<code>out</code> 变量则是当前的输出像素值。</p>
-<p><code>RS_MapAlgebra</code> 函数的结果是一个单波段栅格。由于我们将 <code>pixelType</code> 指定为 <code>D</code>，该波段的类型为 double。</p>
+<p><code>as_numpy()</code> 以形状为 (波段, 高, 宽) 的数组返回栅格的像素，因此 <code>a[0]</code> 与 <code>a[3]</code> 分别是红光波段和近红外波段。NumPy 会一次性对所有像素计算该表达式。<code>with_bands()</code> 把新的像素值放到输入栅格的网格上，<code>nodata=float("nan")</code> 表示结果没有 NODATA 值。如果不传 <code>nodata=</code>，结果会继承输入栅格中相同位置波段的 NODATA 值，在这里就是红光波段的 NODATA 值。</p>
+<p>该 UDF 的结果是一个单波段栅格。由于数组的类型是 <code>float64</code>，该波段的类型为 double。</p>
+<h3 id="awei">AWEI<a class="headerlink" href="#awei" title="Permanent link">&para;</a></h3>
+<p>自动水体提取指数（AWEI, Automated Water Extraction Index）是一种光谱指数，可用于从遥感影像中提取水体。AWEI 的计算公式如下：</p>
+<div class="highlight"><pre><span></span><code>AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
+</code></pre></div>
+<p>AWEI 可以用同样的方式实现：</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># 假设栅格包含全部 13 个 Sentinel-2 波段</span>
+<span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">awei</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">green</span><span class="p">,</span> <span class="n">nir</span><span class="p">,</span> <span class="n">swir2</span><span class="p">,</span> <span class="n">swir1</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">7</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">11</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">12</span><span class="p">]</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="p">(</span><span class="n">green</span> <span class="o">-</span> <span class="n">swir2</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="mf">0.25</span> <span class="o">*</span> <span class="n">nir</span> <span class="o">+</span> <span class="mf">2.75</span> <span class="o">*</span> <span class="n">swir1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">awei</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"awei"</span><span class="p">))</span>
+</code></pre></div>
+<h3 id="nodata">多个栅格与 NODATA<a class="headerlink" href="#nodata" title="Permanent link">&para;</a></h3>
+<p>UDF 可以接收多个栅格列，例如用一个场景减去另一个场景，参见<a href="../Raster-UDF/#two-rasters">双栅格</a>。上面的示例读取的是原始像素值，返回的栅格没有 NODATA 值。如果栅格带有 NODATA，请用 <code>as_numpy_masked()</code> 读取，并用 <code>with_bands(..., nodata=)</code> 声明结果的 NODATA 值，该节给出了具体写法。</p>
+<h3 id="_1">基于数组的函数<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
+<p>Sedona 还提供了在波段值数组上进行计算的 SQL 函数：<code>RS_BandAsArray</code> 以及基于数组的地图代数函数，如 <code>RS_Add</code>、<code>RS_Multiply</code> 等，<a href="../Raster-Functions/#map-algebra-operators">Map Algebra Operators</a> 列出了全部函数。在 Sedona 中处理栅格，推荐使用栅格 UDF。</p>
 <p>也可以使用基于数组的地图代数函数实现相同的 NDVI 计算：</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_Divide</span><span class="p">(</span>
 <span class="w">        </span><span class="n">RS_Subtract</span><span class="p">(</span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">)),</span>
@@ -5937,14 +5965,6 @@
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_NormalizedDifference</span><span class="p">(</span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">))</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">ndvi</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
 </code></pre></div>
 <p>基于数组的地图代数函数的结果是一个 double 数组。用户可以使用 <code>RS_AddBandFromArray</code> 将该数组作为新的波段添加到栅格中。</p>
-<h3 id="awei">AWEI<a class="headerlink" href="#awei" title="Permanent link">&para;</a></h3>
-<p>自动水体提取指数（AWEI, Automated Water Extraction Index）是一种光谱指数，可用于从遥感影像中提取水体。AWEI 的计算公式如下：</p>
-<div class="highlight"><pre><span></span><code>AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
-</code></pre></div>
-<p>使用 <code>RS_MapAlgebra</code> 可以很容易地实现 AWEI：</p>
-<div class="highlight"><pre><span></span><code><span class="c1">-- Assume that the raster includes all 13 Sentinel-2 bands</span>
-<span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = 4 * (rast[2] - rast[11]) - (0.25 * rast[7] + 2.75 * rast[12]);'</span><span class="p">)</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">awei</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
-</code></pre></div>
 <p>也可以使用基于数组的地图代数函数实现同样的 AWEI 计算，代码看起来更冗长：</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_Subtract</span><span class="p">(</span>
 <span class="w">    </span><span class="n">RS_Add</span><span class="p">(</span><span class="n">RS_MultiplyFactor</span><span class="p">(</span><span class="n">band_nir</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">.</span><span class="mi">25</span><span class="p">),</span><span class="w"> </span><span class="n">RS_MultiplyFactor</span><span class="p">(</span><span class="n">band_swir1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">.</span><span class="mi">75</span><span class="p">)),</span>
@@ -5956,10 +5976,9 @@
 <span class="w">       </span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">8</span><span class="p">)</span><span class="w"> </span><span class="k">AS</span><span class="w"> </span><span class="n">band_nir</span>
 <span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span><span class="p">)</span><span class="w"> </span><span class="n">t</span>
 </code></pre></div>
-<h3 id="_1">延伸阅读<a class="headerlink" href="#_1" title="Permanent link">&para;</a></h3>
+<h3 id="_2">延伸阅读<a class="headerlink" href="#_2" title="Permanent link">&para;</a></h3>
 <ul>
-<li><a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle---language-summary">Jiffle language summary</a></li>
-<li><a href="../Raster-UDF/">栅格 UDF</a> —— 用 Python、NumPy 与 rasterio 实现同样的运算</li>
+<li><a href="../Raster-UDF/">栅格 UDF</a> —— 读取像素、NODATA、双栅格 UDF、rasterio 以及各项限制</li>
 <li><a href="../Raster-Functions/#raster-operators">Raster operators</a></li>
 </ul>
 
@@ -5982,7 +6001,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2026年7月30日 20:24:40 UTC">2026年7月30日 20:24:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="2027年1月1日 01:58:03 UTC">2027年1月1日 01:58:03</span>
   </span>
 
     

@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -1535,10 +1534,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-process-compute-ndvi-with-map-algebra" class="md-nav__link">
+  <a href="#5-process-compute-ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Process — compute NDVI with map algebra
+        5. Process — compute NDVI
       
     </span>
   </a>
@@ -6199,10 +6198,10 @@
 </li>
         
           <li class="md-nav__item">
-  <a href="#5-process-compute-ndvi-with-map-algebra" class="md-nav__link">
+  <a href="#5-process-compute-ndvi" class="md-nav__link">
     <span class="md-ellipsis">
       
-        5. Process — compute NDVI with map algebra
+        5. Process — compute NDVI
       
     </span>
   </a>
@@ -6587,7 +6586,7 @@
 <p>Sedona SQL works with raster data alongside vectors. This tutorial walks a single dataset through a complete pipeline — load, inspect, visualize, process, visualize again, save — so you can see what each step produces. Reference material for additional formats, operators, and Python-side workflows follows at the end.</p>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
-<p>Sedona uses 1-based indexing for all raster functions except <a href="../../api/sql/Raster-map-algebra/">map algebra</a>, which uses 0-based indexing.</p>
+<p>Sedona uses 1-based indexing for all raster functions. Inside a <a href="../../api/sql/Raster-UDF/">Raster UDF</a>, the NumPy arrays are indexed from 0.</p>
 </div>
 <div class="admonition note">
 <p class="admonition-title">Note</p>
@@ -6676,7 +6675,7 @@ Replace <code>3.5</code> with the major.minor version of your Spark install (for
 </tr>
 </tbody>
 </table>
-<p><code>RS_NumBands(rast)</code> would return <code>3</code> and <code>1</code> respectively. Band-level functions like <code>RS_Band(rast, ARRAY(1,2,3))</code> and <code>RS_MapAlgebra</code> work the same way on both.</p>
+<p><code>RS_NumBands(rast)</code> would return <code>3</code> and <code>1</code> respectively. Band-level functions like <code>RS_Band(rast, ARRAY(1,2,3))</code> work the same way on both, and so do <a href="../../api/sql/Raster-UDF/">Raster UDFs</a>.</p>
 </details>
 <h3 id="1-create-the-input-scene">1. Create the input scene<a class="headerlink" href="#1-create-the-input-scene" title="Permanent link">&para;</a></h3>
 <p>Synthesize a 256 × 256 raster with a circular vegetated field. Real workflows skip this step and point Sedona at existing GeoTIFFs on disk or in object storage.</p>
@@ -6811,31 +6810,29 @@ directory globs, and non-GeoTIFF formats such as NetCDF and Arc Grid.</p>
 </tbody>
 </table>
 <p>Outside a notebook, use <a href="../../api/sql/Raster-Output/RS_AsImage/"><code>RS_AsImage(rast, width)</code></a> to get an HTML <code>&lt;img&gt;</code> tag, or <a href="../../api/sql/Raster-Output/RS_AsBase64/"><code>RS_AsBase64</code></a> for a Base64 string that any image viewer can decode.</p>
-<h3 id="5-process-compute-ndvi-with-map-algebra">5. Process — compute NDVI with map algebra<a class="headerlink" href="#5-process-compute-ndvi-with-map-algebra" title="Permanent link">&para;</a></h3>
+<h3 id="5-process-compute-ndvi">5. Process — compute NDVI<a class="headerlink" href="#5-process-compute-ndvi" title="Permanent link">&para;</a></h3>
 <p>The Normalized Difference Vegetation Index isolates live vegetation:</p>
 <div class="highlight"><pre><span></span><code>NDVI = (NIR − Red) / (NIR + Red)
 </code></pre></div>
-<p><a href="../../api/sql/Raster-map-algebra/"><code>RS_MapAlgebra</code></a> runs a per-pixel script over one or more bands. Output type <code>'D'</code> (double) preserves the negative side of the NDVI range:</p>
-<div class="highlight"><pre><span></span><code><span class="n">ndviDf</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">"""</span>
-<span class="s2">    SELECT RS_MapAlgebra(</span>
-<span class="s2">               rast, 'D',</span>
-<span class="s2">               'out[0] = (rast[1] - rast[0]) / (rast[1] + rast[0] + 1e-6);'</span>
-<span class="s2">           ) AS rast</span>
-<span class="s2">    FROM rasterDf</span>
-<span class="s2">"""</span><span class="p">)</span>
+<p>A <a href="../../api/sql/Raster-UDF/">Raster UDF</a> runs a per-pixel calculation over one or more bands. It receives the pixels as a NumPy array and returns a new raster on the same grid. Converting to <code>float64</code> (double) preserves the negative side of the NDVI range, and <code>nodata=float("nan")</code> says that the result has no NODATA value. Without it, the result would inherit the NODATA value of the input's first band:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">col</span><span class="p">,</span> <span class="n">udf</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">RasterType</span>
+
+
+<span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>  <span class="c1"># (bands, height, width)</span>
+    <span class="n">red</span><span class="p">,</span> <span class="n">nir</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">nir</span> <span class="o">-</span> <span class="n">red</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">nir</span> <span class="o">+</span> <span class="n">red</span> <span class="o">+</span> <span class="mf">1e-6</span><span class="p">),</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">ndviDf</span> <span class="o">=</span> <span class="n">rasterDf</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span>
 <span class="n">ndviDf</span><span class="o">.</span><span class="n">createOrReplaceTempView</span><span class="p">(</span><span class="s2">"ndviDf"</span><span class="p">)</span>
 </code></pre></div>
-<p><img alt="NDVI map-algebra detail" src="../../image/raster-tutorial/ndvi-math.svg" /></p>
-<p>Map algebra is the most general processing primitive — clipping, masking, thresholding, and arithmetic between bands or between rasters all fit the same <code>RS_MapAlgebra(rast, pixelType, script)</code> (or two-raster) shape. See <a href="../../api/sql/Raster-map-algebra/">Map algebra</a> for the script syntax and <a href="#raster-processing-reference">Raster processing</a> below for alternatives (<code>RS_Clip</code>, <code>RS_Resample</code>, <code>RS_SetValues</code>).</p>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p><code>RS_MapAlgebra</code> is deprecated since <code>v1.9.1</code> and <strong>will be removed in a future version</strong>, in favour of
-<a href="../../api/sql/Raster-UDF/">Raster UDFs</a>, which express the same per-pixel calculations in Python and
-additionally reach NumPy, SciPy, scikit-learn, and rasterio. It still works, so this walkthrough runs as
-written, but new code should use a UDF — see
-<a href="../../api/sql/Raster-UDF/#ndvi-as-map-algebra-and-as-a-udf">NDVI as map algebra and as a UDF</a> for the
-same calculation written both ways.</p>
-</div>
+<p><img alt="NDVI detail" src="../../image/raster-tutorial/ndvi-math.svg" /></p>
+<p>A Raster UDF is the most general processing primitive — masking, thresholding, and arithmetic between bands or between rasters all fit the same shape, and the pixels are available to NumPy, SciPy, scikit-learn, and rasterio. See <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> for the details, <a href="../../api/sql/Raster-map-algebra/">Map algebra</a> for more indices written as UDFs, and <a href="#raster-processing-reference">Raster processing</a> below for alternatives (<code>RS_Clip</code>, <code>RS_Resample</code>, <code>RS_SetValues</code>).</p>
 <h3 id="6-visualize-the-processed-raster">6. Visualize the processed raster<a class="headerlink" href="#6-visualize-the-processed-raster" title="Permanent link">&para;</a></h3>
 <p>The NDVI raster makes the vegetated field obvious: green pixels where NDVI is high, washed-out red elsewhere.</p>
 <div class="highlight"><pre><span></span><code><span class="n">SedonaUtils</span><span class="o">.</span><span class="n">display_image</span><span class="p">(</span><span class="n">ndviDf</span><span class="p">)</span>
@@ -7123,7 +7120,7 @@ expressed without collecting a large path list.</p>
 </tbody>
 </table>
 <h2 id="raster-processing-reference">Raster processing reference<a class="headerlink" href="#raster-processing-reference" title="Permanent link">&para;</a></h2>
-<p>The walkthrough used <code>RS_MapAlgebra</code> for NDVI. The full operator surface:</p>
+<p>The walkthrough used a Raster UDF for NDVI. The full operator surface:</p>
 <h3 id="coordinate-translation">Coordinate translation<a class="headerlink" href="#coordinate-translation" title="Permanent link">&para;</a></h3>
 <ul>
 <li><a href="../../api/sql/Pixel-Functions/RS_PixelAsPoint/"><code>RS_PixelAsPoint(rast, col, row)</code></a> — pixel → world.</li>
@@ -7148,8 +7145,8 @@ expressed without collecting a large path list.</p>
 </ul>
 <p><img alt="Reproject match" src="../../image/RS_ReprojectMatch/RS_ReprojectMatch.svg" /></p>
 <h3 id="per-pixel-calculations">Per-pixel calculations<a class="headerlink" href="#per-pixel-calculations" title="Permanent link">&para;</a></h3>
-<p>Use a <a href="../../api/sql/Raster-UDF/">Raster UDF</a>. A UDF takes one raster column or several, so both shapes of the
-deprecated <code>RS_MapAlgebra</code> have a direct equivalent — here is the two-raster change-detection case:</p>
+<p>Use a <a href="../../api/sql/Raster-UDF/">Raster UDF</a>. A UDF takes one raster column or several — the walkthrough's
+NDVI is the single-raster case, and here is the two-raster change-detection case:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">col</span><span class="p">,</span> <span class="n">udf</span>
 
@@ -7174,8 +7171,7 @@ deprecated <code>RS_MapAlgebra</code> have a direct equivalent — here is the t
     <span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">delta</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"after.rast"</span><span class="p">),</span> <span class="n">col</span><span class="p">(</span><span class="s2">"before.rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"delta"</span><span class="p">))</span>
 <span class="p">)</span>
 </code></pre></div>
-<p>See <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> for the single-raster form, NDVI written both ways, and the
-limits to be aware of.</p>
+<p>See <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> for the details and the limits to be aware of.</p>
 <h2 id="rastervector-interop">Raster–vector interop<a class="headerlink" href="#rastervector-interop" title="Permanent link">&para;</a></h2>
 <h3 id="rasterize-a-geometry">Rasterize a geometry<a class="headerlink" href="#rasterize-a-geometry" title="Permanent link">&para;</a></h3>
 <p><a href="../../api/sql/Raster-Operators/RS_AsRaster/"><code>RS_AsRaster</code></a> renders a vector geometry into a raster grid:</p>
@@ -7343,7 +7339,7 @@ limits to be aware of.</p>
 <span class="n">band1</span> <span class="o">=</span> <span class="n">ds</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 </code></pre></div>
 <h2 id="python-udfs-over-rasters">Python UDFs over rasters<a class="headerlink" href="#python-udfs-over-rasters" title="Permanent link">&para;</a></h2>
-<p>Python UDFs receive raster data, process it with NumPy / SciPy / scikit-learn / etc., and return either a scalar value or a new raster. This section is an introduction; see <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> for the full treatment, including when to prefer a UDF over <code>RS_MapAlgebra</code>, two-raster UDFs, and the limits to be aware of.</p>
+<p>Python UDFs receive raster data, process it with NumPy / SciPy / scikit-learn / etc., and return either a scalar value or a new raster. This section is an introduction; see <a href="../../api/sql/Raster-UDF/">Raster UDFs</a> for the full treatment, including two-raster UDFs and the limits to be aware of.</p>
 <h3 id="raster-to-scalar">Raster to scalar<a class="headerlink" href="#raster-to-scalar" title="Permanent link">&para;</a></h3>
 <p>UDFs can take <code>SedonaRaster</code> inputs and return any Spark data type. Mean of a raster:</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">DoubleType</span>
@@ -7437,7 +7433,7 @@ limits to be aware of.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 20:31:38 UTC">December 11, 2026 20:31:38</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 01:58:03 UTC">January 1, 2027 01:58:03</span>
   </span>
 
     

@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -3037,6 +3036,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#more-than-one-raster-and-nodata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one raster, and NODATA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#array-based-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Array based functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#further-reading" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5794,6 +5815,28 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#more-than-one-raster-and-nodata" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        More than one raster, and NODATA
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#array-based-functions" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Array based functions
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#further-reading" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -5859,81 +5902,61 @@
  -->
 
 <h2 id="map-algebra">Map Algebra<a class="headerlink" href="#map-algebra" title="Permanent link">&para;</a></h2>
-<div class="admonition warning">
-<p class="admonition-title">Warning</p>
-<p><code>RS_MapAlgebra</code> is deprecated since <code>v1.9.1</code> and <strong>will be removed in a future version</strong>, in favour of
-<a href="../Raster-UDF/">Raster UDFs</a>, which cover the same per-pixel calculations in Python and additionally
-reach NumPy, SciPy, scikit-learn, and rasterio. It still works for now, but existing scripts should be
-migrated. The <a href="#ndvi">NDVI example below</a> is written both ways on the Raster UDF page.</p>
-<p>The array-based functions described on this page — <code>RS_BandAsArray</code>, <code>RS_Add</code>, <code>RS_NormalizedDifference</code>
-and friends — are not deprecated.</p>
-</div>
 <p>Map algebra is a way to perform raster calculations using mathematical expressions. The expression can be a simple arithmetic operation or a complex combination of multiple operations. The expression can be applied to a single raster band or multiple raster bands. The result of the expression is a new raster.</p>
+<p>In Sedona, map algebra is written as a <a href="../Raster-UDF/">Raster UDF</a>: a Python function that receives the pixels of a raster as a NumPy array and returns a new raster on the same grid. A UDF takes one raster or several, and the pixels are available to NumPy, SciPy, scikit-learn and rasterio.</p>
+<div class="admonition note">
+<p class="admonition-title">Note</p>
+<p>The script-based <code>RS_MapAlgebra</code> function has been removed. See the
+<a href="../../../setup/migration-2.0/#rs_mapalgebra-removed">migration guide</a> for how to rewrite a script as a
+Raster UDF.</p>
+</div>
 <div class="admonition tip">
 <p class="admonition-title">Tip</p>
 <p>To visually inspect the result of a map algebra operation in a Jupyter notebook, use <code>SedonaUtils.display_image(df)</code>. It automatically detects raster columns and renders them as images. See <a href="../Raster-Functions/#raster-output">Raster Output docs</a> for details.</p>
 </div>
-<p>Apache Sedona provides two ways to perform map algebra operations:</p>
-<ol>
-<li>Using the <code>RS_MapAlgebra</code> function.</li>
-<li>Using <code>RS_BandAsArray</code> and array based map algebra functions, such as <code>RS_Add</code>, <code>RS_Multiply</code>, etc.</li>
-</ol>
-<p>Generally, the <code>RS_MapAlgebra</code> function is more flexible and can be used to perform more complex operations. The function takes three to four arguments:</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">pixelType</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">script</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="p">[</span><span class="n">noDataValue</span><span class="p">:</span><span class="w"> </span><span class="n">Double</span><span class="p">])</span>
+<p>The examples on this page use these imports:</p>
+<div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">numpy</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">np</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">pyspark.sql.functions</span><span class="w"> </span><span class="kn">import</span> <span class="n">col</span><span class="p">,</span> <span class="n">udf</span>
+
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark.sql.types</span><span class="w"> </span><span class="kn">import</span> <span class="n">RasterType</span>
 </code></pre></div>
-<ul>
-<li><code>rast</code>: The raster to apply the map algebra expression to.</li>
-<li><code>pixelType</code>: The data type of the output raster. This can be one of <code>D</code> (double), <code>F</code> (float), <code>I</code> (integer), <code>S</code> (short), <code>US</code> (unsigned short) or <code>B</code> (byte). If specified <code>NULL</code>, the output raster will have the same data type as the input raster.</li>
-<li><code>script</code>: The map algebra script. <a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">Refer here for more details on the format.</a></li>
-<li><code>noDataValue</code>: (Optional) The nodata value of the output raster.</li>
-</ul>
-<p>As of version <code>v1.5.1</code>, the <code>RS_MapAlgebra</code> function allows two raster column inputs, with multi-band rasters supported. The function accepts 5 parameters:</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast0</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">rast1</span><span class="p">:</span><span class="w"> </span><span class="n">Raster</span><span class="p">,</span><span class="w"> </span><span class="n">pixelType</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">script</span><span class="p">:</span><span class="w"> </span><span class="n">String</span><span class="p">,</span><span class="w"> </span><span class="n">noDataValue</span><span class="p">:</span><span class="w"> </span><span class="n">Double</span><span class="p">)</span>
-</code></pre></div>
-<ul>
-<li><code>rast0</code>: The first raster to apply the map algebra expression to.</li>
-<li><code>rast1</code>: The second raster to apply the map algebra expression to.</li>
-<li><code>pixelType</code>: The data type of the output raster. This can be one of <code>D</code> (double), <code>F</code> (float), <code>I</code> (integer), <code>S</code> (short), <code>US</code> (unsigned short) or <code>B</code> (byte). If specified <code>NULL</code>, the output raster will have the same data type as the input raster.</li>
-<li><code>script</code>: The map algebra script. <a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">Refer here for more details on the format.</a></li>
-<li><code>noDataValue</code>: (Not optional) The nodata value of the output raster, <code>null</code> is allowed.</li>
-</ul>
-<p>Spark SQL Example for two raster input <code>RS_MapAlgebra</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast0</span><span class="p">,</span><span class="w"> </span><span class="n">rast1</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = rast0[0] * 0.5 + rast1[0] * 0.5;'</span><span class="p">,</span><span class="w"> </span><span class="k">null</span><span class="p">)</span>
-</code></pre></div>
-<p><code>RS_MapAlgebra</code> also has good performance, since it is backed by <a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle">Jiffle</a> and can be compiled to Java bytecode for
-execution. We'll demonstrate both approaches to implementing commonly used map algebra operations.</p>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>The <code>RS_MapAlgebra</code> function can cast the output raster to a different data type specified by <code>pixelType</code>:</p>
-<ul>
-<li>
-<p>If <code>pixelType</code> is smaller than the input raster data type, narrowing casts will be performed, which may result in loss of data.</p>
-</li>
-<li>
-<p>If <code>pixelType</code> is larger, widening casts will retain data accuracy.</p>
-</li>
-<li>
-<p>If <code>pixelType</code> matches the input raster data type, no casting occurs.</p>
-</li>
-</ul>
-<p>This allows controlling the output pixel data type. Users should consider potential precision impacts when coercing to a smaller type.</p>
-</div>
-<div class="admonition note">
-<p class="admonition-title">Note</p>
-<p>Jiffle limits scripts to 200 loop iterations per pixel by default, so a runaway <code>while</code> loop fails fast instead of hanging the executor. If a script legitimately needs more iterations per pixel, raise (or disable) the limit with the JVM system property <code>it.geosolutions.jaiext.jiffle.maxIterations</code> (a negative value disables the limit), e.g. <code>--conf "spark.executor.extraJavaOptions=-Dit.geosolutions.jaiext.jiffle.maxIterations=10000"</code>.</p>
-</div>
 <h3 id="ndvi">NDVI<a class="headerlink" href="#ndvi" title="Permanent link">&para;</a></h3>
 <p>The Normalized Difference Vegetation Index (NDVI) is a simple graphical indicator that can be used to analyze remote sensing measurements, typically, but not necessarily, from a space platform, and assess whether the target being observed contains live green vegetation or not. NDVI has become a de facto standard index used to determine whether a given area contains live green vegetation or not. The NDVI is calculated from these individual measurements as follows:</p>
 <div class="highlight"><pre><span></span><code>NDVI = (NIR - Red) / (NIR + Red)
 </code></pre></div>
 <p>where NIR is the near-infrared band and Red is the red band.</p>
-<p>Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use the <code>RS_MapAlgebra</code> function to do this:</p>
-<div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);'</span><span class="p">)</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">ndvi</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
+<p>Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use a Raster UDF to do this:</p>
+<div class="highlight"><pre><span></span><code><span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">ndvi</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>  <span class="c1"># (bands, height, width)</span>
+    <span class="n">red</span><span class="p">,</span> <span class="n">nir</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">0</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">3</span><span class="p">]</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">((</span><span class="n">nir</span> <span class="o">-</span> <span class="n">red</span><span class="p">)</span> <span class="o">/</span> <span class="p">(</span><span class="n">nir</span> <span class="o">+</span> <span class="n">red</span><span class="p">),</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">ndvi</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"ndvi"</span><span class="p">))</span>
 </code></pre></div>
-<p>The Jiffle script is <code>out = (rast[3] - rast[0]) / (rast[3] + rast[0]);</code>. The <code>rast</code> variable is always bound to the input raster, and
-the <code>out</code> variable is bound to the output raster. Jiffle iterates over all the pixels in the input raster and executes the script for each pixel. the <code>rast[3]</code> and <code>rast[0]</code>
-refers to the current pixel values of the near-infrared and red bands, respectively. The <code>out</code> variable is the current output pixel value.</p>
-<p>The result of the <code>RS_MapAlgebra</code> function is a raster with a single band. The band is of type double, since we specified <code>D</code> as the <code>pixelType</code> argument.</p>
+<p><code>as_numpy()</code> returns the pixels of the raster as an array of shape (bands, height, width), so <code>a[0]</code> and <code>a[3]</code> are the red and near-infrared bands. NumPy evaluates the expression for all the pixels at once. <code>with_bands()</code> puts the new values on the grid of the input raster, and <code>nodata=float("nan")</code> says that the result has no NODATA value. Without <code>nodata=</code>, the result inherits the NODATA value of the input band in the same position, which here is the red band.</p>
+<p>The result of the UDF is a raster with a single band. The band is of type double, since the array is <code>float64</code>.</p>
+<h3 id="awei">AWEI<a class="headerlink" href="#awei" title="Permanent link">&para;</a></h3>
+<p>The Automated Water Extraction Index (AWEI) is a spectral index that can be used to extract water bodies from remote sensing imagery. The AWEI is calculated from these individual measurements as follows:</p>
+<div class="highlight"><pre><span></span><code>AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
+</code></pre></div>
+<p>AWEI can be implemented in the same way:</p>
+<div class="highlight"><pre><span></span><code><span class="c1"># Assume that the raster includes all 13 Sentinel-2 bands</span>
+<span class="nd">@udf</span><span class="p">(</span><span class="n">returnType</span><span class="o">=</span><span class="n">RasterType</span><span class="p">())</span>
+<span class="k">def</span><span class="w"> </span><span class="nf">awei</span><span class="p">(</span><span class="n">raster</span><span class="p">):</span>
+    <span class="n">a</span> <span class="o">=</span> <span class="n">raster</span><span class="o">.</span><span class="n">as_numpy</span><span class="p">()</span><span class="o">.</span><span class="n">astype</span><span class="p">(</span><span class="n">np</span><span class="o">.</span><span class="n">float64</span><span class="p">)</span>
+    <span class="n">green</span><span class="p">,</span> <span class="n">nir</span><span class="p">,</span> <span class="n">swir2</span><span class="p">,</span> <span class="n">swir1</span> <span class="o">=</span> <span class="n">a</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">7</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">11</span><span class="p">],</span> <span class="n">a</span><span class="p">[</span><span class="mi">12</span><span class="p">]</span>
+    <span class="n">index</span> <span class="o">=</span> <span class="mi">4</span> <span class="o">*</span> <span class="p">(</span><span class="n">green</span> <span class="o">-</span> <span class="n">swir2</span><span class="p">)</span> <span class="o">-</span> <span class="p">(</span><span class="mf">0.25</span> <span class="o">*</span> <span class="n">nir</span> <span class="o">+</span> <span class="mf">2.75</span> <span class="o">*</span> <span class="n">swir1</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">raster</span><span class="o">.</span><span class="n">with_bands</span><span class="p">(</span><span class="n">index</span><span class="p">,</span> <span class="n">nodata</span><span class="o">=</span><span class="nb">float</span><span class="p">(</span><span class="s2">"nan"</span><span class="p">))</span>
+
+
+<span class="n">df</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">awei</span><span class="p">(</span><span class="n">col</span><span class="p">(</span><span class="s2">"rast"</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"awei"</span><span class="p">))</span>
+</code></pre></div>
+<h3 id="more-than-one-raster-and-nodata">More than one raster, and NODATA<a class="headerlink" href="#more-than-one-raster-and-nodata" title="Permanent link">&para;</a></h3>
+<p>A UDF can take several raster columns, for example to subtract one scene from another. See <a href="../Raster-UDF/#two-rasters">Two rasters</a>. The examples above read the raw pixel values and return a raster with no NODATA value. If a raster carries NODATA, read it with <code>as_numpy_masked()</code> and declare the NODATA value of the result with <code>with_bands(..., nodata=)</code>, as the same section shows.</p>
+<h3 id="array-based-functions">Array based functions<a class="headerlink" href="#array-based-functions" title="Permanent link">&para;</a></h3>
+<p>Sedona also has SQL functions that calculate on arrays of band values: <code>RS_BandAsArray</code> and the array based map algebra functions, such as <code>RS_Add</code>, <code>RS_Multiply</code>, etc. <a href="../Raster-Functions/#map-algebra-operators">Map Algebra Operators</a> lists them. Raster UDFs are the recommended way to process rasters.</p>
 <p>We can implement the same NDVI calculation using the array based map algebra functions:</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_Divide</span><span class="p">(</span>
 <span class="w">        </span><span class="n">RS_Subtract</span><span class="p">(</span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">)),</span>
@@ -5943,14 +5966,6 @@ refers to the current pixel values of the near-infrared and red bands, respectiv
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_NormalizedDifference</span><span class="p">(</span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">1</span><span class="p">),</span><span class="w"> </span><span class="n">RS_BandAsArray</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="mi">4</span><span class="p">))</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">ndvi</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
 </code></pre></div>
 <p>The result of array based map algebra functions is an array of double. User can use <code>RS_AddBandFromArray</code> to add the array to a raster as a new band.</p>
-<h3 id="awei">AWEI<a class="headerlink" href="#awei" title="Permanent link">&para;</a></h3>
-<p>The Automated Water Extraction Index (AWEI) is a spectral index that can be used to extract water bodies from remote sensing imagery. The AWEI is calculated from these individual measurements as follows:</p>
-<div class="highlight"><pre><span></span><code>AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
-</code></pre></div>
-<p>AWEI can be implemented easily using <code>RS_MapAlgebra</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1">-- Assume that the raster includes all 13 Sentinel-2 bands</span>
-<span class="k">SELECT</span><span class="w"> </span><span class="n">RS_MapAlgebra</span><span class="p">(</span><span class="n">rast</span><span class="p">,</span><span class="w"> </span><span class="s1">'D'</span><span class="p">,</span><span class="w"> </span><span class="s1">'out = 4 * (rast[2] - rast[11]) - (0.25 * rast[7] + 2.75 * rast[12]);'</span><span class="p">)</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="n">awei</span><span class="w"> </span><span class="k">FROM</span><span class="w"> </span><span class="n">raster_table</span>
-</code></pre></div>
 <p>We can also implement the same AWEI calculation using array based map algebra functions. The code looks more verbose:</p>
 <div class="highlight"><pre><span></span><code><span class="k">SELECT</span><span class="w"> </span><span class="n">RS_Subtract</span><span class="p">(</span>
 <span class="w">    </span><span class="n">RS_Add</span><span class="p">(</span><span class="n">RS_MultiplyFactor</span><span class="p">(</span><span class="n">band_nir</span><span class="p">,</span><span class="w"> </span><span class="mi">0</span><span class="p">.</span><span class="mi">25</span><span class="p">),</span><span class="w"> </span><span class="n">RS_MultiplyFactor</span><span class="p">(</span><span class="n">band_swir1</span><span class="p">,</span><span class="w"> </span><span class="mi">2</span><span class="p">.</span><span class="mi">75</span><span class="p">)),</span>
@@ -5964,8 +5979,7 @@ refers to the current pixel values of the near-infrared and red bands, respectiv
 </code></pre></div>
 <h3 id="further-reading">Further Reading<a class="headerlink" href="#further-reading" title="Permanent link">&para;</a></h3>
 <ul>
-<li><a href="https://github.com/geosolutions-it/jai-ext/wiki/Jiffle---language-summary">Jiffle language summary</a></li>
-<li><a href="../Raster-UDF/">Raster UDFs</a> — the same operations in Python, with NumPy and rasterio</li>
+<li><a href="../Raster-UDF/">Raster UDFs</a> — reading pixels, NODATA, UDFs over two rasters, rasterio, and the limits</li>
 <li><a href="../Raster-Functions/#raster-operators">Raster operators</a></li>
 </ul>
 
@@ -5988,7 +6002,7 @@ refers to the current pixel values of the near-infrared and red bands, respectiv
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 30, 2026 20:24:40 UTC">July 30, 2026 20:24:40</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 01:58:03 UTC">January 1, 2027 01:58:03</span>
   </span>
 
     
