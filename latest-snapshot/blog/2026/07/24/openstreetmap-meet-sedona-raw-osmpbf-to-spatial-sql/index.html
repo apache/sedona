@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5797,7 +5796,7 @@
                           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M12 20a8 8 0 0 0 8-8 8 8 0 0 0-8-8 8 8 0 0 0-8 8 8 8 0 0 0 8 8m0-18a10 10 0 0 1 10 10 10 10 0 0 1-10 10C6.47 22 2 17.5 2 12A10 10 0 0 1 12 2m.5 5v5.25l4.5 2.67-.75 1.23L11 13V7z"/></svg>
                           <span class="md-ellipsis">
                             
-                              6 min read
+                              5 min read
                             
                           </span>
                         </div>
@@ -5930,16 +5929,14 @@
 <p><img alt="Apache Sedona reads a raw .osm.pbf file straight into a Sedona DataFrame, turning OpenStreetMap nodes, ways, and relations into points and lines" src="../../../../osm-pbf-reader-cover.svg" /></p>
 <!-- more -->
 
-<p>SedonaSpark reads <code>.osm.pbf</code> natively. Point the <code>osmpbf</code> format at a file and you get a Sedona DataFrame of raw OSM elements — no conversion step. And because Sedona is a distributed engine, that one-line read fans out across a cluster: a planet-scale file is just more partitions. From there it's ordinary Spatial SQL: assemble geometries, filter by tag, measure, join. Every snippet below runs against the small <strong>Monaco</strong> extract that ships in Sedona's test resources, so you can reproduce it verbatim — and scale it up unchanged.</p>
+<p>SedonaSpark reads <code>.osm.pbf</code> natively. Point the <code>osmpbf</code> format at a file and you get a Sedona DataFrame of raw OSM elements — no conversion step. And because Sedona is a distributed engine, that one-line read fans out across a cluster: a planet-scale file is just more partitions. From there it's ordinary Spatial SQL: assemble geometries, filter by tag, measure, join.</p>
+<p>To follow along, download the <a href="https://download.geofabrik.de/europe/monaco.html">Monaco extract from Geofabrik</a> and save it as <code>monaco-latest.osm.pbf</code> in your working directory. The results below reflect an earlier snapshot of data from <a href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. Counts will vary as the map changes.</p>
 <h2 id="one-line-to-raw-osm">One line to raw OSM<a class="headerlink" href="#one-line-to-raw-osm" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SedonaContext</span>
 
 <span class="n">sedona</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">SedonaContext</span><span class="o">.</span><span class="n">builder</span><span class="p">()</span><span class="o">.</span><span class="n">master</span><span class="p">(</span><span class="s2">"local[*]"</span><span class="p">)</span><span class="o">.</span><span class="n">getOrCreate</span><span class="p">())</span>
 
-<span class="c1"># a regional extract from Geofabrik, or Sedona's bundled Monaco sample</span>
-<span class="n">osm</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"osmpbf"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span>
-    <span class="s2">"spark/common/src/test/resources/osmpbf/monaco-latest.osm.pbf"</span>
-<span class="p">)</span>
+<span class="n">osm</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"osmpbf"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"monaco-latest.osm.pbf"</span><span class="p">)</span>
 <span class="n">osm</span><span class="o">.</span><span class="n">createOrReplaceTempView</span><span class="p">(</span><span class="s2">"osm"</span><span class="p">)</span>
 <span class="n">osm</span><span class="o">.</span><span class="n">printSchema</span><span class="p">()</span>
 </code></pre></div>
@@ -5973,16 +5970,6 @@
 <span class="s2">    WHERE  kind = 'node' AND tags['amenity'] IS NOT NULL</span>
 <span class="s2">    ORDER BY id LIMIT 5</span>
 <span class="s2">"""</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="n">truncate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
-</code></pre></div>
-<div class="highlight"><pre><span></span><code>+--------+-------+------------------------------+------------------------+
-|id      |amenity|name                          |geom                    |
-+--------+-------+------------------------------+------------------------+
-|25191432|parking|Parking du Chemin des Pêcheurs|POINT (7.42711 43.73128)|
-|25230434|fuel   |Esso                          |POINT (7.41209 43.72851)|
-|25239190|parking|null                          |POINT (7.42919 43.74531)|
-|25239191|parking|Parking du centre commercial  |POINT (7.41792 43.7309) |
-|25249199|parking|Parking de la Gare            |POINT (7.41908 43.7389) |
-+--------+-------+------------------------------+------------------------+
 </code></pre></div>
 <h2 id="ways-are-just-node-ids-assemble-the-lines">Ways are just node IDs — assemble the lines<a class="headerlink" href="#ways-are-just-node-ids-assemble-the-lines" title="Permanent link">&para;</a></h2>
 <p>Here's the part that trips people up. A <strong>way</strong> (a road, a river, a building outline) has <strong>no coordinates of its own</strong> — only <code>refs</code>, an <em>ordered</em> list of the node IDs it passes through. To get a geometry you resolve those IDs back to node coordinates, in order, and connect them.</p>
@@ -6057,14 +6044,6 @@
 <span class="s2">    ORDER BY version DESC LIMIT 3</span>
 <span class="s2">"""</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="n">truncate</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>+--------+--------------------------+-------+
-|kind    |name                      |version|
-+--------+--------------------------+-------+
-|relation|France métropolitaine     |800    |
-|relation|Provence-Alpes-Côte d'Azur|774    |
-|relation|France (terres)           |614    |
-+--------+--------------------------+-------+
-</code></pre></div>
 <div class="admonition note">
 <p class="admonition-title">A note on the metadata fields</p>
 <p>The reader also exposes <code>user</code>, <code>uid</code>, and <code>changeset</code>. Public Geofabrik extracts <strong>strip these for privacy</strong>, so they arrive empty — as they do here. To analyze contributors by name you need a full-history or internal planet file; <code>timestamp</code> and <code>version</code> are always present.</p>
@@ -6108,7 +6087,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 24, 2026 15:06:57 UTC">July 24, 2026 15:06:57</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 14:50:12 UTC">January 1, 2027 14:50:12</span>
   </span>
 
     

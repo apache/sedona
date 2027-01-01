@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6055,29 +6054,33 @@
 <h2 id="interoperate-with-geopandas">Interoperate with GeoPandas<a class="headerlink" href="#interoperate-with-geopandas" title="Permanent link">&para;</a></h2>
 <p>Sedona Python has implemented serializers and deserializers which allows to convert Sedona Geometry objects into Shapely BaseGeometry objects. Based on that it is possible to load the data with geopandas from file (look at Fiona possible drivers) and create Spark DataFrame based on GeoDataFrame object.</p>
 <h3 id="from-geopandas-to-sedona-dataframe">From GeoPandas to Sedona DataFrame<a class="headerlink" href="#from-geopandas-to-sedona-dataframe" title="Permanent link">&para;</a></h3>
-<p>Loading the data from shapefile using geopandas read_file method and create Spark DataFrame based on GeoDataFrame:</p>
+<p>Run this example from the root of the Sedona repository. It reads 32 synthetic points of interest with GeoPandas.</p>
+<p>On Spark 4.2 and later, <code>to_spark_geometry</code> converts Shapely objects to Spark's native geometry values and requires Shapely 2 or later. On earlier Spark versions, it returns the Shapely objects unchanged. Pass the converted rows to Spark with <code>itertuples(index=False)</code> to avoid Arrow type inference for the geometry column.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gpd</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+<span class="kn">import</span><span class="w"> </span><span class="nn">pandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pd</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SedonaContext</span><span class="p">,</span> <span class="n">to_spark_geometry</span>
 
 <span class="n">config</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">builder</span><span class="p">()</span><span class="o">.</span><span class="n">getOrCreate</span><span class="p">()</span>
-
 <span class="n">sedona</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">config</span><span class="p">)</span>
 
-<span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"gis_osm_pois_free_1.shp"</span><span class="p">)</span>
-
-<span class="n">sedona</span><span class="o">.</span><span class="n">createDataFrame</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">()</span>
+<span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">read_file</span><span class="p">(</span><span class="s2">"docs/usecases/data/synthetic_pois.shp"</span><span class="p">)</span>
+<span class="n">df</span> <span class="o">=</span> <span class="n">pd</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">(</span><span class="n">gdf</span><span class="p">)</span>
+<span class="n">df</span><span class="p">[</span><span class="s2">"geometry"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"geometry"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">to_spark_geometry</span><span class="p">)</span>
+<span class="n">points</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">createDataFrame</span><span class="p">(</span><span class="n">df</span><span class="o">.</span><span class="n">itertuples</span><span class="p">(</span><span class="n">index</span><span class="o">=</span><span class="kc">False</span><span class="p">))</span>
+<span class="n">points</span><span class="o">.</span><span class="n">selectExpr</span><span class="p">(</span>
+    <span class="s2">"poi_id"</span><span class="p">,</span> <span class="s2">"code"</span><span class="p">,</span> <span class="s2">"fclass"</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="s2">"ST_AsText(geometry) AS geometry"</span>
+<span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
 </code></pre></div>
-<p>This query will show the following outputs:</p>
-<div class="highlight"><pre><span></span><code>+---------+----+-----------+--------------------+--------------------+
-|   osm_id|code|     fclass|                name|            geometry|
-+---------+----+-----------+--------------------+--------------------+
-| 26860257|2422|  camp_site|            de Kroon|POINT (15.3393145...|
-| 26860294|2406|     chalet|      Leśne Ustronie|POINT (14.8709625...|
-| 29947493|2402|      motel|                null|POINT (15.0946636...|
-| 29947498|2602|        atm|                null|POINT (15.0732014...|
-| 29947499|2401|      hotel|                null|POINT (15.0696777...|
-| 29947505|2401|      hotel|                null|POINT (15.0155749...|
-+---------+----+-----------+--------------------+--------------------+
+<div class="highlight"><pre><span></span><code>+----------+----+-------+------------+-----------------+
+|    poi_id|code| fclass|        name|         geometry|
++----------+----+-------+------------+-----------------+
+|P000000001|1001|   park|      Site 1|    POINT (15 52)|
+|P000000002|1002| school|      Site 2|POINT (15.002 52)|
+|P000000003|1003|   cafe|Café Central|POINT (15.004 52)|
+|P000000004|1004|library|      Site 4|POINT (15.006 52)|
+|P000000005|1001|   park|      Site 5|POINT (15.008 52)|
++----------+----+-------+------------+-----------------+
+only showing top 5 rows
 </code></pre></div>
 <p>To leverage Arrow optimization and speed up the conversion, you can use the <code>create_spatial_dataframe</code>
 that takes a SparkSession and GeoDataFrame as parameters and returns a Sedona DataFrame.</p>
@@ -6096,9 +6099,9 @@ that takes a SparkSession and GeoDataFrame as parameters and returns a Sedona Da
 <span class="n">create_spatial_dataframe</span><span class="p">(</span><span class="n">spark</span><span class="p">,</span> <span class="n">gdf</span><span class="p">)</span>
 </code></pre></div>
 <h3 id="from-sedona-dataframe-to-geopandas">From Sedona DataFrame to GeoPandas<a class="headerlink" href="#from-sedona-dataframe-to-geopandas" title="Permanent link">&para;</a></h3>
-<p>Reading data with Spark and converting to GeoPandas</p>
+<p>Use <code>to_shapely</code> to convert the collected geometry values before creating the GeoDataFrame.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">import</span><span class="w"> </span><span class="nn">geopandas</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">gpd</span>
-<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="o">*</span>
+<span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SedonaContext</span><span class="p">,</span> <span class="n">to_shapely</span>
 
 <span class="n">config</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">builder</span><span class="p">()</span><span class="o">.</span><span class="n">getOrCreate</span><span class="p">()</span>
 
@@ -6113,6 +6116,7 @@ that takes a SparkSession and GeoDataFrame as parameters and returns a Sedona Da
 <span class="n">counties_geom</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="s2">"SELECT *, st_geomFromWKT(geom) as geometry from county"</span><span class="p">)</span>
 
 <span class="n">df</span> <span class="o">=</span> <span class="n">counties_geom</span><span class="o">.</span><span class="n">toPandas</span><span class="p">()</span>
+<span class="n">df</span><span class="p">[</span><span class="s2">"geometry"</span><span class="p">]</span> <span class="o">=</span> <span class="n">df</span><span class="p">[</span><span class="s2">"geometry"</span><span class="p">]</span><span class="o">.</span><span class="n">map</span><span class="p">(</span><span class="n">to_shapely</span><span class="p">)</span>
 <span class="n">gdf</span> <span class="o">=</span> <span class="n">gpd</span><span class="o">.</span><span class="n">GeoDataFrame</span><span class="p">(</span><span class="n">df</span><span class="p">,</span> <span class="n">geometry</span><span class="o">=</span><span class="s2">"geometry"</span><span class="p">)</span>
 
 <span class="n">gdf</span><span class="o">.</span><span class="n">plot</span><span class="p">(</span>
@@ -6364,7 +6368,7 @@ significantly faster for large results (requires geopandas &gt;= 1.0).</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="July 31, 2025 18:13:18 UTC">July 31, 2025 18:13:18</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 14:50:12 UTC">January 1, 2027 14:50:12</span>
   </span>
 
     

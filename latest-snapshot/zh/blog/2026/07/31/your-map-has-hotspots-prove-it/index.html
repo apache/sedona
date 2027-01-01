@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -5893,13 +5892,13 @@
 <!-- more -->
 
 <p>Sedona ships a spatial statistics module — <code>sedona.stats</code> — that answers those questions as DataFrame operations: <strong>Moran's I</strong> for global autocorrelation, <strong>Getis-Ord Gi*</strong> for hotspot significance, <strong>DBSCAN</strong> for density clustering, and <strong>Local Outlier Factor</strong> for spatial anomalies. The classic exploratory-spatial-analysis toolkit, running distributed.</p>
-<p>This post works through all four as one investigation, on a dataset that ships in the Sedona repo: <strong>12,873 OpenStreetMap points of interest</strong> from western Poland's Lubusz region. (Poland is the home country of Sedona PMC member Pawel — which is how a slice of it became the project's sample data.) Loaded straight from the bundled shapefile:</p>
+<p>This investigation used <strong>12,873 OpenStreetMap points of interest</strong> from western Poland's Lubusz region. The results and maps below are based on that snapshot (© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>). To follow along, supply your own point shapefile in EPSG:4326 with <code>fclass</code> and <code>name</code> attributes. Replace the path below with the path to your file. The results will depend on the points you use.</p>
 <div class="highlight"><pre><span></span><code><span class="kn">from</span><span class="w"> </span><span class="nn">sedona.spark</span><span class="w"> </span><span class="kn">import</span> <span class="n">SedonaContext</span>
 
 <span class="n">sedona</span> <span class="o">=</span> <span class="n">SedonaContext</span><span class="o">.</span><span class="n">create</span><span class="p">(</span><span class="n">SedonaContext</span><span class="o">.</span><span class="n">builder</span><span class="p">()</span><span class="o">.</span><span class="n">master</span><span class="p">(</span><span class="s2">"local[*]"</span><span class="p">)</span><span class="o">.</span><span class="n">getOrCreate</span><span class="p">())</span>
 <span class="n">sedona</span><span class="o">.</span><span class="n">sparkContext</span><span class="o">.</span><span class="n">setCheckpointDir</span><span class="p">(</span><span class="s2">"/tmp/sedona-ckpt"</span><span class="p">)</span>
 
-<span class="n">pois</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"shapefile"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"docs/usecases/data"</span><span class="p">)</span>
+<span class="n">pois</span> <span class="o">=</span> <span class="n">sedona</span><span class="o">.</span><span class="n">read</span><span class="o">.</span><span class="n">format</span><span class="p">(</span><span class="s2">"shapefile"</span><span class="p">)</span><span class="o">.</span><span class="n">load</span><span class="p">(</span><span class="s2">"/path/to/points_of_interest.shp"</span><span class="p">)</span>
 <span class="n">pois</span><span class="o">.</span><span class="n">createOrReplaceTempView</span><span class="p">(</span><span class="s2">"pois"</span><span class="p">)</span>
 </code></pre></div>
 <p>Benches, tourist info, shops, restaurants, memorials — everyday map furniture. Four questions, four functions.</p>
@@ -5964,20 +5963,10 @@
 <span class="n">lof</span> <span class="o">=</span> <span class="n">local_outlier_factor</span><span class="p">(</span><span class="n">pois</span><span class="p">,</span> <span class="n">k</span><span class="o">=</span><span class="mi">20</span><span class="p">)</span>
 <span class="n">lof</span><span class="o">.</span><span class="n">orderBy</span><span class="p">(</span><span class="s2">"lof"</span><span class="p">,</span> <span class="n">ascending</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="s2">"fclass"</span><span class="p">,</span> <span class="s2">"name"</span><span class="p">,</span> <span class="s2">"lof"</span><span class="p">)</span><span class="o">.</span><span class="n">show</span><span class="p">(</span><span class="mi">5</span><span class="p">)</span>
 </code></pre></div>
-<div class="highlight"><pre><span></span><code>+-------------+----------------+-----+
-|fclass       |name            |lof  |
-+-------------+----------------+-----+
-|ruins        |                |35.44|
-|hunting_stand|                |31.18|
-|hunting_stand|                |30.67|
-|attraction   |Sosna „Waligóra”|30.19|
-|motel        |Motel Europa    |29.69|
-+-------------+----------------+-----+
-</code></pre></div>
 <p><img alt="The ten highest-LOF points highlighted against the dimmed dataset — isolated ruins, hunting stands, and one celebrity pine" src="../../../../spatial-stats-outliers.png" /></p>
 <p>The algorithm has no idea what these features are — and it independently surfaced ruins in the forest, hunting stands, a roadside motel, and <strong>Sosna Waligóra</strong>: a celebrity pine near Sulechów with a six-metre waistline, long billed as the thickest in Poland, holding court entirely alone beside a country road. The detector's verdict, in effect: <em>this tree has no neighbors</em>. Correct — and when your outlier detector independently rediscovers a beloved national monument whose whole scene is standing alone, it's working.</p>
 <h2 id="the-same-code-at-any-scale">The same code at any scale<a class="headerlink" href="#the-same-code-at-any-scale" title="Permanent link">&para;</a></h2>
-<p>Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's <code>ST_KNN</code> join — so the same snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.</p>
+<p>Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's <code>ST_KNN</code> join — so the same snippets run on 12 thousand points from a local shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.</p>
 <p>So next time someone squints at a dot map and says "looks clustered" — prove it, with a z-score, at scale.</p>
 <p><em>API details for every function are in the <a href="https://sedona.apache.org/latest/api/stats/sql/">Sedona stats reference</a>.</em></p>
 <div class="admonition tip">
@@ -6007,7 +5996,7 @@
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="December 11, 2026 18:31:30 UTC">December 11, 2026 18:31:30</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 14:50:12 UTC">January 1, 2027 14:50:12</span>
   </span>
 
     
