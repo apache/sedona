@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="en" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -14568,6 +14567,9 @@
 <li>@quatrecentdouze made their first contribution in <a href="https://github.com/apache/sedona/pull/3652">https://github.com/apache/sedona/pull/3652</a></li>
 <li>@Ayush21-AI made their first contribution in <a href="https://github.com/apache/sedona/pull/3654">https://github.com/apache/sedona/pull/3654</a></li>
 <li>@seunggabi made their first contribution in <a href="https://github.com/apache/sedona/pull/3710">https://github.com/apache/sedona/pull/3710</a></li>
+<li>@Tejasv-Singh made their first contribution in <a href="https://github.com/apache/sedona/pull/3756">https://github.com/apache/sedona/pull/3756</a></li>
+<li>@paulk-asert made their first contribution in <a href="https://github.com/apache/sedona/pull/3783">https://github.com/apache/sedona/pull/3783</a></li>
+<li>@Chetansahney made their first contribution in <a href="https://github.com/apache/sedona/pull/3785">https://github.com/apache/sedona/pull/3785</a></li>
 </ul>
 <h3 id="highlights">Highlights<a class="headerlink" href="#highlights" title="Permanent link">&para;</a></h3>
 <ul class="task-list">
@@ -14807,6 +14809,13 @@ the details and examples of these changes.</p>
 <li>[<a href='https://github.com/apache/sedona/issues/3713'>GH-3713</a>], [<a href='https://github.com/apache/sedona/issues/3716'>GH-3716</a>] - Keep the M range in <code>ST_BoundingDiagonal</code> and interpolate M for vertices added by <code>ST_Segmentize</code></li>
 <li>[<a href='https://github.com/apache/sedona/issues/3727'>GH-3727</a>] - Measure the extent across the date line in <code>ST_BestSRID</code> even when a geometry is split at the date line</li>
 <li>[<a href='https://github.com/apache/sedona/issues/3729'>GH-3729</a>], [<a href='https://github.com/apache/sedona/issues/3735'>GH-3735</a>] - Reject nonempty inputs without an M dimension in <code>ST_LocateAlong</code> while accepting measured coordinates with <code>NaN</code> values</li>
+<li>[<a href='https://github.com/apache/sedona/issues/3731'>GH-3731</a>] - Prevent <code>ST_DistanceSphere</code> from returning <code>NaN</code> for antipodal points</li>
+<li>[<a href='https://github.com/apache/sedona/issues/3742'>GH-3742</a>] - Skip empty polygons in <code>ST_TriangulatePolygon</code></li>
+<li>[<a href='https://github.com/apache/sedona/issues/3745'>GH-3745</a>] - Skip empty points and polygons in <code>ST_H3CellIDs</code></li>
+<li>[<a href='https://github.com/apache/sedona/issues/3755'>GH-3755</a>] - Return <code>NULL</code> from <code>ST_Azimuth</code> when either point is empty</li>
+<li>[<a href='https://github.com/apache/sedona/issues/3759'>GH-3759</a>] - Skip empty points in measured multipoints passed to <code>ST_LocateAlong</code></li>
+<li>[<a href='https://github.com/apache/sedona/issues/3761'>GH-3761</a>] - Fix <code>ST_BingTileCellIDs</code> for points and lines on tile boundaries</li>
+<li>[<a href='https://github.com/apache/sedona/pull/3809'>PR-3809</a>] - Fix <code>ST_GeometricMedian</code> returning the wrong location when more than half the input points coincide</li>
 </ul>
 <h4 id="spatial-joins">Spatial Joins<a class="headerlink" href="#spatial-joins" title="Permanent link">&para;</a></h4>
 <ul>
@@ -14890,6 +14899,10 @@ the details and examples of these changes.</p>
 <li>[<a href='https://github.com/apache/sedona/issues/3453'>GH-3453</a>] - Return <code>NULL</code> from Snowflake <code>ST_Distance</code> and <code>ST_HausdorffDistance</code> for empty geometries</li>
 <li>[<a href='https://github.com/apache/sedona/issues/3704'>GH-3704</a>] - Preserve the input SRID in Snowflake <code>ST_DumpPoints</code> and <code>ST_MinimumBoundingRadius</code></li>
 </ul>
+<h4 id="build">Build<a class="headerlink" href="#build" title="Permanent link">&para;</a></h4>
+<ul>
+<li>[<a href='https://github.com/apache/sedona/issues/3784'>GH-3784</a>] - Fix a Windows build failure caused by backslashes in generated Java source comments</li>
+</ul>
 <h3 id="improvements">Improvements<a class="headerlink" href="#improvements" title="Permanent link">&para;</a></h3>
 <ul>
 <li>[<a href='https://github.com/apache/sedona/issues/3609'>GH-3609</a>] - Upgrade GeoTools to 33.7 and geotools-wrapper to 2.0.0-33.7</li>
@@ -14912,6 +14925,11 @@ the details and examples of these changes.</p>
 <li>[<a href='https://github.com/apache/sedona/issues/2426'>GH-2426</a>] - Add a branded documentation 404 page</li>
 <li>[<a href='https://github.com/apache/sedona/issues/3004'>GH-3004</a>] - Publish sitemaps at documentation language roots</li>
 <li>[<a href='https://github.com/apache/sedona/issues/1328'>GH-1328</a>] - Add Open Graph and Twitter Card meta tags to the documentation website</li>
+<li>[<a href='https://github.com/apache/sedona/pull/3769'>PR-3769</a>] - Handle SQL <code>NULL</code> arguments consistently across scalar functions and generate checks for empty geometry inputs</li>
+<li>[<a href='https://github.com/apache/sedona/issues/3781'>GH-3781</a>] - Replace the <code>ST_GeometricMedian</code> implementation and the shapefile reader's DBF string decoder</li>
+<li>[<a href='https://github.com/apache/sedona/pull/3783'>PR-3783</a>] - Include third-party licenses and notices in the shaded Spark JARs and add <code>LICENSE</code> and <code>NOTICE</code> to the binary archive</li>
+<li>[<a href='https://github.com/apache/sedona/pull/3792'>PR-3792</a>] - Exclude PH-tree and unused classes with LGPL or proprietary license headers from the shaded JARs</li>
+<li>[<a href='https://github.com/apache/sedona/pull/3808'>PR-3808</a>] - Use reproducible synthetic data for the OpenStreetMap PBF reader tests and point-of-interest examples</li>
 </ul>
 <h2 id="sedona-191">Sedona 1.9.1<a class="headerlink" href="#sedona-191" title="Permanent link">&para;</a></h2>
 <p>Sedona 1.9.1 is compiled against:</p>
@@ -17298,7 +17316,7 @@ the details and examples of these changes.</p>
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 15:27:46 UTC">January 1, 2027 15:27:46</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 16:44:56 UTC">January 1, 2027 16:44:56</span>
   </span>
 
     
@@ -17386,7 +17404,7 @@ the details and examples of these changes.</p>
     <div class="footer__bot">
       <div class="md-copyright">
   
-  <div class="md-copyright__highlight">Copyright © 2026 The Apache Software Foundation. Apache Sedona, Sedona, Apache, the Apache feather logo, and the Apache Sedona project logo are either registered trademarks or trademarks of The Apache Software Foundation in the United States and other countries. All other marks mentioned may be trademarks or registered trademarks of their respective owners. Please visit <a href="https://www.apache.org/">Apache Software Foundation</a> for more details.<img referrerpolicy="no-referrer-when-downgrade" src="https://static.scarf.sh/a.png?x-pxid=f3e121f6-c909-4592-8be6-5bd345768cba" /><img referrerpolicy="no-referrer-when-downgrade" src="https://analytics.apache.org/matomo.php?idsite=74&rec=1" /></div>
+  <div class="md-copyright__highlight">Copyright © 2027 The Apache Software Foundation. Apache Sedona, Sedona, Apache, the Apache feather logo, and the Apache Sedona project logo are either registered trademarks or trademarks of The Apache Software Foundation in the United States and other countries. All other marks mentioned may be trademarks or registered trademarks of their respective owners. Please visit <a href="https://www.apache.org/">Apache Software Foundation</a> for more details.<img referrerpolicy="no-referrer-when-downgrade" src="https://static.scarf.sh/a.png?x-pxid=f3e121f6-c909-4592-8be6-5bd345768cba" /><img referrerpolicy="no-referrer-when-downgrade" src="https://analytics.apache.org/matomo.php?idsite=74&rec=1" /></div>
   
   <div class="md-copyright__asf-links">
     <a href="https://www.apache.org/licenses/">License</a> |
