@@ -123,11 +123,10 @@ public final class GenerateFunctions {
                 .resolve(Path.of(unit.getSourceFile().toUri()).getFileName());
         if (!generated.add(target))
           throw new IllegalArgumentException("Duplicate source " + target);
-        code =
-            "// Generated from "
-                + input.relativize(Path.of(unit.getSourceFile().toUri()))
-                + ". Do not edit.\n"
-                + code;
+        // Java reads unicode escapes in comments too, and the backslashes of a Windows path can
+        // start one.
+        String template = input.relativize(Path.of(unit.getSourceFile().toUri())).toString();
+        code = "// Generated from " + template.replace('\\', '/') + ". Do not edit.\n" + code;
         if (!Files.exists(target) || !Files.readString(target).equals(code)) {
           Files.createDirectories(target.getParent());
           Files.writeString(target, code);
