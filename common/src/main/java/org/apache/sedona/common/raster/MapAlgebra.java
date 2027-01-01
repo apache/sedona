@@ -383,9 +383,9 @@ public class MapAlgebra {
   /**
    * @param band band values
    * @return mean of the band values
-   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
-   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
-   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
+   * @deprecated since 2.0.0. Use a raster Python UDF that returns the band mean as a {@code
+   *     DOUBLE}. This method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/#raster-to-scalar
    */
   @Deprecated
   public static double mean(double[] band) {
@@ -397,8 +397,9 @@ public class MapAlgebra {
    * @param coordinates defines the region by minX, maxX, minY, and maxY respectively
    * @param dimension dimensions
    * @return an array of the specified region
-   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
-   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
+   * @deprecated since 2.0.0. Use a raster Python UDF that returns the selected pixels as a flat
+   *     {@code ARRAY<DOUBLE>}. A cropped region can be smaller than the input grid required by
+   *     {@code with_bands()}. This method will be removed in a future version. See
    *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
   @Deprecated
@@ -420,9 +421,9 @@ public class MapAlgebra {
    * @param band band values
    * @return an array with the most reoccurring value or if every value occurs once then return the
    *     provided array
-   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
-   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
-   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
+   * @deprecated since 2.0.0. Use a raster Python UDF that returns an {@code ARRAY<DOUBLE>}
+   *     containing the mode or the entire band if every value occurs once. This method will be
+   *     removed in a future version. See https://sedona.apache.org/latest/api/sql/Raster-UDF/
    */
   @Deprecated
   public static double[] mode(double[] band) {
@@ -538,9 +539,9 @@ public class MapAlgebra {
    * @param band band values
    * @param target target to count
    * @return count of the target in the band values
-   * @deprecated since 2.0.0, in favour of Python UDFs over rasters, which do the same calculation
-   *     on NumPy arrays and return a raster. This method will be removed in a future version. See
-   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/
+   * @deprecated since 2.0.0. Use a raster Python UDF that returns the count as an {@code INT}. This
+   *     method will be removed in a future version. See
+   *     https://sedona.apache.org/latest/api/sql/Raster-UDF/#raster-to-scalar
    */
   @Deprecated
   public static int countValue(double[] band, double target) {
