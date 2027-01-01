@@ -18,6 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertThrows;
@@ -3612,6 +3613,27 @@ public class RasterEditorsTest extends RasterTestBase {
         "Band 2 should be preserved unchanged",
         Arrays.toString(band2Values),
         Arrays.toString(resultBand2));
+  }
+
+  @Test
+  public void testInterpolateKeepsBandsWithNothingToInterpolate() throws FactoryException {
+    double[] full = {5, 6, 7, 8};
+    double[] onlyNoData = {-9999, -9999, -9999, -9999};
+    double[] withHole = {5, -9999, 5, 5};
+
+    GridCoverage2D raster = RasterConstructors.makeEmptyRaster(4, "D", 2, 2, 0, 0, 1);
+    raster = MapAlgebra.addBandFromArray(raster, full, 1);
+    raster = MapAlgebra.addBandFromArray(raster, full, 2, -9999.0);
+    raster = MapAlgebra.addBandFromArray(raster, onlyNoData, 3, -9999.0);
+    raster = MapAlgebra.addBandFromArray(raster, withHole, 4, -9999.0);
+
+    GridCoverage2D result = RasterEditors.interpolate(raster);
+
+    assertArrayEquals(full, MapAlgebra.bandAsArray(result, 1), 0.0);
+    assertArrayEquals(full, MapAlgebra.bandAsArray(result, 2), 0.0);
+    assertArrayEquals(onlyNoData, MapAlgebra.bandAsArray(result, 3), 0.0);
+    assertEquals(-9999.0, RasterUtils.getNoDataValue(result.getSampleDimension(2)), 0.0);
+    assertArrayEquals(new double[] {5, 5, 5, 5}, MapAlgebra.bandAsArray(result, 4), 1e-9);
   }
 
   @Test
