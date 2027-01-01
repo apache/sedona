@@ -278,6 +278,55 @@ public class GeometricMedianTest extends TestBase {
   }
 
   @Test
+  public void repeatingPointsPreservesTheMajorityMedian() throws Exception {
+    // The centroid is the second point, but a strict majority is at the last point. A
+    // rounding error in the centroid can give the second point an enormous weight.
+    assertRepeatedMedian(14, 97.1, 0, 100.1, 0, 101.1, 0);
+    assertRepeatedMedian(15, 501991, 4649758.11, 502000, 4649776.11, 502003, 4649782.11);
+    assertRepeatedMedian(500, 0.01, 0, 0.31, 0, 0.41, 0);
+    assertRepeatedMedian(50, 100, 0, 100.3, 0, 100.4, 0);
+  }
+
+  private void assertRepeatedMedian(
+      int copies, double x1, double y1, double x2, double y2, double x3, double y3)
+      throws Exception {
+    double[] group = {x1, y1, x2, y2, x3, y3, x3, y3, x3, y3};
+    double[] repeated = new double[copies * group.length];
+    for (int i = 0; i < copies; i++) {
+      System.arraycopy(group, 0, repeated, i * group.length, group.length);
+    }
+    assertPoint(x3, y3, Functions.geometricMedian(multiPoint(group)), 1e-5);
+    assertPoint(x3, y3, Functions.geometricMedian(multiPoint(repeated)), 1e-5);
+  }
+
+  @Test
+  public void largeVaryingOrdinateDoesNotHideOtherAxes() throws Exception {
+    // Two points coincide. The third is ten units away in X, even though the separation
+    // in Y is only two units in the last place at this magnitude.
+    Geometry points = multiPoint(0, 1e16, 0, 1e16, 10, 1e16 + 4);
+    assertPoint(0, 1e16, Functions.geometricMedian(points), 1e-5);
+    Geometry negative = multiPoint3d(0, 0, -1e16, 0, 0, -1e16, 0, 10, -1e16 - 4);
+    assertPoint(0, 0, -1e16, Functions.geometricMedian(negative), 1e-5);
+  }
+
+  @Test
+  public void majorityUsesAllThreeOrdinatesAndRespectsTheIterationLimit() throws Exception {
+    // No iterations still means the centroid, even when the median is known.
+    Geometry majority = multiPoint(2, 0, 8, 0, 2, 0);
+    assertPoint(4, 0, Functions.geometricMedian(majority, 0, 0), 0);
+    assertPoint(2, 0, Functions.geometricMedian(majority, 0, 1, true), 0);
+
+    // No strict majority. Equal counts keep the midpoint, and a surviving vote must be verified.
+    assertPoint(3, 0, Functions.geometricMedian(multiPoint(1, 0, 1, 0, 5, 0, 5, 0)), 0);
+    Geometry distinct = multiPoint3d(2, 3, 0, 2, 3, 2, 2, 3, 4);
+    assertPoint(2, 3, 2, Functions.geometricMedian(distinct, 0, 1, true), 0);
+
+    // Missing Z is zero for the distance calculation and the majority vote alike.
+    Geometry mixed = multiPoint3d(2, 3, 0, 2, 3, 9, 2, 3, Double.NaN);
+    assertPoint(2, 3, 0, Functions.geometricMedian(mixed, 0, 1, true), 0);
+  }
+
+  @Test
   public void identicalPoints() throws Exception {
     Geometry exact = multiPoint(3, 4, 3, 4, 3, 4);
     assertPoint(3, 4, Functions.geometricMedian(exact, 0, 1000, true), 0);
@@ -380,7 +429,8 @@ public class GeometricMedianTest extends TestBase {
     // The largest double as a shared ordinate. Multiplied by a weight above one it overflows in
     // the weighted sum, and the estimate still has exactly that ordinate.
     Coordinate[] extreme =
-        coordArray(Double.MAX_VALUE, 0, Double.MAX_VALUE, 0, Double.MAX_VALUE, 1);
+        coordArray(
+            Double.MAX_VALUE, 0, Double.MAX_VALUE, 0, Double.MAX_VALUE, -1, Double.MAX_VALUE, 1.5);
     GeometricMedian.Result result = GeometricMedian.compute(extreme, 1e-6, 1000);
     assertTrue(result.isConverged());
     assertEquals(Double.MAX_VALUE, result.getX(), 0);
@@ -400,14 +450,14 @@ public class GeometricMedianTest extends TestBase {
     assertEquals(0, result.getZ(), 0);
     assertPoint(2e200, 0, Functions.geometricMedian(line, 1e-6, 1000, true), 0);
 
-    // Three points at the origin, which is therefore the median, and one at x = 1.7e154. The
-    // first iteration squares nothing that overflows. The second does: it starts 1.53e154 from
-    // the far point. The estimate then approaches the origin until it is within rounding error of
-    // it, as it does for such points at any scale. Doubles near 1.7e154 are about 3e138 apart.
+    // Keep the median at the origin without a strict majority so refinement starts at the
+    // centroid. The first iteration squares nothing that overflows. The second starts about
+    // 1.53e154 from the far point, so its squared distance overflows.
     double far = 1.7e154;
-    Coordinate[] majority = coordArray(0, 0, 0, 0, 0, 0, far, 0);
-    result = GeometricMedian.compute(majority, 1e-6, 1000);
+    Coordinate[] lineWithOutlier = coordArray(-1, 0, 0, 0, 0, 0, far, 0);
+    result = GeometricMedian.compute(lineWithOutlier, 1e-6, 1000);
     assertTrue(result.isConverged());
+    assertTrue(result.getIterations() > 1);
     assertEquals(0, result.getX(), 1e-14 * far);
     assertEquals(0, result.getY(), 0);
 

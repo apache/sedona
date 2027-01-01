@@ -25,11 +25,12 @@ import org.locationtech.jts.geom.Coordinate;
  * Euclidean distances to the points. It is also known as the spatial median, the L1-median and the
  * Fermat-Weber point.
  *
- * <p>The estimate starts at the centroid of the points and is refined by Weiszfeld's iteration,
- * which replaces the estimate with the average of the points weighted by the reciprocal of their
- * distance to it. That average is undefined when the estimate sits on an input point, so such
- * iterations use the modified step of Vardi and Zhang, which either recognises that point as the
- * median or moves the estimate off it.
+ * <p>The estimate normally starts at the centroid. When a strict majority of the points coincide,
+ * their location is the median and can be used as the initial estimate. Weiszfeld's iteration
+ * replaces the estimate with the average of the points weighted by the reciprocal of their distance
+ * to it. That average is undefined when the estimate sits on an input point, so such iterations use
+ * the modified step of Vardi and Zhang, which either recognises that point as the median or moves
+ * the estimate off it.
  *
  * <p>The computation is three-dimensional. A point without a Z ordinate is placed at {@code z = 0}.
  *
@@ -134,10 +135,9 @@ public final class GeometricMedian {
   /**
    * Approximates the geometric median of the given points.
    *
-   * <p>Starting from the centroid, at most {@code maxIter} iterations are run. The run has
-   * converged once an iteration moves the estimate by no more than {@code tolerance}, and stops
-   * there. With {@code maxIter <= 0} no iteration runs: the estimate is the centroid and the run
-   * has not converged.
+   * <p>At most {@code maxIter} iterations are run. The run converges once an iteration moves the
+   * estimate by no more than {@code tolerance}, and stops there. With {@code maxIter <= 0} no
+   * iteration runs: the estimate is the centroid and the run has not converged.
    *
    * <p>A run whose estimate is not finite has never converged. If an iteration does not produce a
    * finite estimate, the run stops and returns the estimate it had before that iteration. This
@@ -161,7 +161,7 @@ public final class GeometricMedian {
     // from one and writes the next estimate into the other, and then the two change places.
     double[] estimate = new double[3];
     double[] next = new double[3];
-    problem.centroid(estimate);
+    problem.initialEstimate(estimate, maxIter);
     boolean converged = false;
     int iterations = 0;
     while (iterations < maxIter && !converged) {
@@ -181,9 +181,50 @@ public final class GeometricMedian {
     return new Result(estimate[0], estimate[1], estimate[2], iterations, converged);
   }
 
-  /** Writes the centroid of the points, which is the first estimate, into {@code target}. */
-  private void centroid(double[] target) {
-    store(target, mean(xs, minX, maxX), mean(ys, minY, maxY), mean(zs, minZ, maxZ));
+  private void initialEstimate(double[] target, int maxIter) {
+    int majority = maxIter > 0 ? majorityPoint() : -1;
+    // Keep the original iteration when distances can overflow. A finite bounding box diagonal
+    // bounds every distance from the majority point to the other points.
+    if (majority >= 0
+        && Double.isFinite(Math.hypot(Math.hypot(maxX - minX, maxY - minY), maxZ - minZ))) {
+      store(target, xs[majority], ys[majority], zs[majority]);
+    } else {
+      store(target, mean(xs, minX, maxX), mean(ys, minY, maxY), mean(zs, minZ, maxZ));
+    }
+  }
+
+  /**
+   * If more than half the points coincide, moving away increases their total distance by more than
+   * it can decrease the distance to all other points. Starting at that exact median avoids a
+   * spurious small step when the rounded centroid is very close to a different input point.
+   */
+  private int majorityPoint() {
+    // Boyer-Moore majority vote cancels pairs of distinct points. Verify the remaining candidate
+    // because it can survive cancellation without being a majority.
+    int candidate = 0;
+    int balance = 0;
+    for (int i = 0; i < xs.length; i++) {
+      if (balance == 0) {
+        candidate = i;
+        balance = 1;
+      } else {
+        balance += samePoint(i, candidate) ? 1 : -1;
+      }
+    }
+    if (balance == 0) {
+      return -1;
+    }
+    int count = 0;
+    for (int i = 0; i < xs.length; i++) {
+      if (samePoint(i, candidate)) {
+        count++;
+      }
+    }
+    return count > xs.length / 2 ? candidate : -1;
+  }
+
+  private boolean samePoint(int i, int j) {
+    return xs[i] == xs[j] && ys[i] == ys[j] && zs[i] == zs[j];
   }
 
   /**
