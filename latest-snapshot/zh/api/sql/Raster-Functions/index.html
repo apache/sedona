@@ -2,7 +2,6 @@
 <!doctype html>
 <html lang="zh" class="no-js">
   <head>
-    <meta name="robots" content="noindex, follow">
     
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -6582,7 +6581,7 @@ rasters, and <a href="../Raster-map-algebra/">Map algebra</a> for examples.</p>
 </tbody>
 </table>
 <h2 id="map-algebra-operators">Map Algebra Operators<a class="headerlink" href="#map-algebra-operators" title="Permanent link">&para;</a></h2>
-<p>These functions perform per-pixel mathematical operations on raster band arrays.</p>
+<p>These functions perform per-pixel mathematical operations on raster band arrays. They are deprecated since <code>v2.0.0</code> and will be removed in a future release. Use a <a href="../Raster-UDF/">Raster UDF</a> instead.</p>
 <table>
 <thead>
 <tr>
@@ -6596,133 +6595,133 @@ rasters, and <a href="../Raster-map-algebra/">Map algebra</a> for examples.</p>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Add/">RS_Add</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Add two spectral bands in a Geotiff image</td>
+<td style="text-align: left;">Add two spectral bands in a Geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Array/">RS_Array</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Create an array that is filled by the given value</td>
+<td style="text-align: left;">Create an array that is filled by the given value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_BitwiseAND/">RS_BitwiseAND</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Find Bitwise AND between two bands of Geotiff image</td>
+<td style="text-align: left;">Find Bitwise AND between two bands of Geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_BitwiseOR/">RS_BitwiseOR</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Find Bitwise OR between two bands of Geotiff image</td>
+<td style="text-align: left;">Find Bitwise OR between two bands of Geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_CountValue/">RS_CountValue</a></td>
 <td style="text-align: left;">Integer</td>
-<td style="text-align: left;">Returns count of a particular value from a spectral band in a raster image</td>
+<td style="text-align: left;">Returns count of a particular value from a spectral band in a raster image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Divide/">RS_Divide</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Divide band1 with band2 from a geotiff image</td>
+<td style="text-align: left;">Divide band1 with band2 from a geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_FetchRegion/">RS_FetchRegion</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Fetch a subset of region from given Geotiff image based on minimumX, minimumY, maximumX and maximumY index as well original height and width of image</td>
+<td style="text-align: left;">Fetch a subset of region from given Geotiff image based on minimumX, minimumY, maximumX and maximumY index as well original height and width of image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_GreaterThan/">RS_GreaterThan</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Mask all the values with 1 which are greater than a particular target value</td>
+<td style="text-align: left;">Mask all the values with 1 which are greater than a particular target value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_GreaterThanEqual/">RS_GreaterThanEqual</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Mask all the values with 1 which are greater than equal to a particular target value</td>
+<td style="text-align: left;">Mask all the values with 1 which are greater than equal to a particular target value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_LessThan/">RS_LessThan</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Mask all the values with 1 which are less than a particular target value</td>
+<td style="text-align: left;">Mask all the values with 1 which are less than a particular target value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_LessThanEqual/">RS_LessThanEqual</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Mask all the values with 1 which are less than equal to a particular target value</td>
+<td style="text-align: left;">Mask all the values with 1 which are less than equal to a particular target value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_LogicalDifference/">RS_LogicalDifference</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Return value from band 1 if a value in band1 and band2 are different, else return 0</td>
+<td style="text-align: left;">Return value from band 1 if a value in band1 and band2 are different, else return 0. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_LogicalOver/">RS_LogicalOver</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Return value from band1 if it's not equal to 0, else return band2 value</td>
+<td style="text-align: left;">Return value from band1 if it's not equal to 0, else return band2 value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Mean/">RS_Mean</a></td>
 <td style="text-align: left;">Double</td>
-<td style="text-align: left;">Returns Mean value for a spectral band in a Geotiff image</td>
+<td style="text-align: left;">Returns Mean value for a spectral band in a Geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Mode/">RS_Mode</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Returns Mode from a spectral band in a Geotiff image in form of an array</td>
+<td style="text-align: left;">Returns Mode from a spectral band in a Geotiff image in form of an array. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Modulo/">RS_Modulo</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Find modulo of pixels with respect to a particular value</td>
+<td style="text-align: left;">Find modulo of pixels with respect to a particular value. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Multiply/">RS_Multiply</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Multiply two spectral bands in a Geotiff image</td>
+<td style="text-align: left;">Multiply two spectral bands in a Geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_MultiplyFactor/">RS_MultiplyFactor</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Multiply a factor to a spectral band in a geotiff image</td>
+<td style="text-align: left;">Multiply a factor to a spectral band in a geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Normalize/">RS_Normalize</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Normalize the value in the array to [0, 255]. Uniform arrays are set to 0 after normalization.</td>
+<td style="text-align: left;">Normalize the value in the array to [0, 255]. Uniform arrays are set to 0 after normalization. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_NormalizedDifference/">RS_NormalizedDifference</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Returns Normalized Difference between two bands(band2 and band1) in a Geotiff image(example: NDVI, NDBI)</td>
+<td style="text-align: left;">Returns Normalized Difference between two bands(band2 and band1) in a Geotiff image(example: NDVI, NDBI). <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_SquareRoot/">RS_SquareRoot</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Find Square root of band values in a geotiff image</td>
+<td style="text-align: left;">Find Square root of band values in a geotiff image. <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 <tr>
 <td style="text-align: left;"><a href="../Map-Algebra-Operators/RS_Subtract/">RS_Subtract</a></td>
 <td style="text-align: left;"><code>Array&lt;Double&gt;</code></td>
-<td style="text-align: left;">Subtract two spectral bands in a Geotiff image(band2 - band1)</td>
+<td style="text-align: left;">Subtract two spectral bands in a Geotiff image(band2 - band1). <strong>Deprecated since v2.0.0, to be removed</strong> — use a <a href="../Raster-UDF/">Raster UDF</a>.</td>
 <td style="text-align: left;">v1.1.0</td>
 </tr>
 </tbody>
@@ -6823,7 +6822,7 @@ rasters, and <a href="../Raster-map-algebra/">Map algebra</a> for examples.</p>
     <span class="md-icon" title="最后更新">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 01:58:03 UTC">January 1, 2027 01:58:03</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="January 1, 2027 15:27:46 UTC">January 1, 2027 15:27:46</span>
   </span>
 
     
