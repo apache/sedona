@@ -19,6 +19,9 @@
 
 # RS_Mode
 
+!!!warning
+    `RS_Mode` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Returns Mode from a spectral band in a Geotiff image in form of an array
 
 Format: `RS_Mode (Band: ARRAY[Double])`

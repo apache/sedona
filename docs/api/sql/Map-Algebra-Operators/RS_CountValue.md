@@ -19,6 +19,9 @@
 
 # RS_CountValue
 
+!!!warning
+    `RS_CountValue` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Returns count of a particular value from a spectral band in a raster image
 
 Format: `RS_CountValue (Band1: ARRAY[Double], Target: Double)`

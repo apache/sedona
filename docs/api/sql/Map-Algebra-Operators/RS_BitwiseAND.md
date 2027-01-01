@@ -19,6 +19,9 @@
 
 # RS_BitwiseAND
 
+!!!warning
+    `RS_BitwiseAND` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Find Bitwise AND between two bands of Geotiff image
 
 Format: `RS_BitwiseAND (Band1: ARRAY[Double], Band2: ARRAY[Double])`

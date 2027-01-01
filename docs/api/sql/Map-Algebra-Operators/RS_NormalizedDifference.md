@@ -19,6 +19,9 @@
 
 # RS_NormalizedDifference
 
+!!!warning
+    `RS_NormalizedDifference` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Returns Normalized Difference between two bands(band2 and band1) in a Geotiff image(example: NDVI, NDBI)
 
 Format: `RS_NormalizedDifference (Band1: ARRAY[Double], Band2: ARRAY[Double])`

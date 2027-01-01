@@ -157,32 +157,32 @@ rasters, and [Map algebra](Raster-map-algebra.md) for examples.
 
 ## Map Algebra Operators
 
-These functions perform per-pixel mathematical operations on raster band arrays.
+These functions perform per-pixel mathematical operations on raster band arrays. They are deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](Raster-UDF.md) instead.
 
 | Function | Return type | Description | Since |
 | :--- | :--- | :--- | :--- |
-| [RS_Add](Map-Algebra-Operators/RS_Add.md) | `Array<Double>` | Add two spectral bands in a Geotiff image | v1.1.0 |
-| [RS_Array](Map-Algebra-Operators/RS_Array.md) | `Array<Double>` | Create an array that is filled by the given value | v1.1.0 |
-| [RS_BitwiseAND](Map-Algebra-Operators/RS_BitwiseAND.md) | `Array<Double>` | Find Bitwise AND between two bands of Geotiff image | v1.1.0 |
-| [RS_BitwiseOR](Map-Algebra-Operators/RS_BitwiseOR.md) | `Array<Double>` | Find Bitwise OR between two bands of Geotiff image | v1.1.0 |
-| [RS_CountValue](Map-Algebra-Operators/RS_CountValue.md) | Integer | Returns count of a particular value from a spectral band in a raster image | v1.1.0 |
-| [RS_Divide](Map-Algebra-Operators/RS_Divide.md) | `Array<Double>` | Divide band1 with band2 from a geotiff image | v1.1.0 |
-| [RS_FetchRegion](Map-Algebra-Operators/RS_FetchRegion.md) | `Array<Double>` | Fetch a subset of region from given Geotiff image based on minimumX, minimumY, maximumX and maximumY index as well original height and width of image | v1.1.0 |
-| [RS_GreaterThan](Map-Algebra-Operators/RS_GreaterThan.md) | `Array<Double>` | Mask all the values with 1 which are greater than a particular target value | v1.1.0 |
-| [RS_GreaterThanEqual](Map-Algebra-Operators/RS_GreaterThanEqual.md) | `Array<Double>` | Mask all the values with 1 which are greater than equal to a particular target value | v1.1.0 |
-| [RS_LessThan](Map-Algebra-Operators/RS_LessThan.md) | `Array<Double>` | Mask all the values with 1 which are less than a particular target value | v1.1.0 |
-| [RS_LessThanEqual](Map-Algebra-Operators/RS_LessThanEqual.md) | `Array<Double>` | Mask all the values with 1 which are less than equal to a particular target value | v1.1.0 |
-| [RS_LogicalDifference](Map-Algebra-Operators/RS_LogicalDifference.md) | `Array<Double>` | Return value from band 1 if a value in band1 and band2 are different, else return 0 | v1.1.0 |
-| [RS_LogicalOver](Map-Algebra-Operators/RS_LogicalOver.md) | `Array<Double>` | Return value from band1 if it's not equal to 0, else return band2 value | v1.1.0 |
-| [RS_Mean](Map-Algebra-Operators/RS_Mean.md) | Double | Returns Mean value for a spectral band in a Geotiff image | v1.1.0 |
-| [RS_Mode](Map-Algebra-Operators/RS_Mode.md) | `Array<Double>` | Returns Mode from a spectral band in a Geotiff image in form of an array | v1.1.0 |
-| [RS_Modulo](Map-Algebra-Operators/RS_Modulo.md) | `Array<Double>` | Find modulo of pixels with respect to a particular value | v1.1.0 |
-| [RS_Multiply](Map-Algebra-Operators/RS_Multiply.md) | `Array<Double>` | Multiply two spectral bands in a Geotiff image | v1.1.0 |
-| [RS_MultiplyFactor](Map-Algebra-Operators/RS_MultiplyFactor.md) | `Array<Double>` | Multiply a factor to a spectral band in a geotiff image | v1.1.0 |
-| [RS_Normalize](Map-Algebra-Operators/RS_Normalize.md) | `Array<Double>` | Normalize the value in the array to [0, 255]. Uniform arrays are set to 0 after normalization. | v1.1.0 |
-| [RS_NormalizedDifference](Map-Algebra-Operators/RS_NormalizedDifference.md) | `Array<Double>` | Returns Normalized Difference between two bands(band2 and band1) in a Geotiff image(example: NDVI, NDBI) | v1.1.0 |
-| [RS_SquareRoot](Map-Algebra-Operators/RS_SquareRoot.md) | `Array<Double>` | Find Square root of band values in a geotiff image | v1.1.0 |
-| [RS_Subtract](Map-Algebra-Operators/RS_Subtract.md) | `Array<Double>` | Subtract two spectral bands in a Geotiff image(band2 - band1) | v1.1.0 |
+| [RS_Add](Map-Algebra-Operators/RS_Add.md) | `Array<Double>` | Add two spectral bands in a Geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Array](Map-Algebra-Operators/RS_Array.md) | `Array<Double>` | Create an array that is filled by the given value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_BitwiseAND](Map-Algebra-Operators/RS_BitwiseAND.md) | `Array<Double>` | Find Bitwise AND between two bands of Geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_BitwiseOR](Map-Algebra-Operators/RS_BitwiseOR.md) | `Array<Double>` | Find Bitwise OR between two bands of Geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_CountValue](Map-Algebra-Operators/RS_CountValue.md) | Integer | Returns count of a particular value from a spectral band in a raster image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Divide](Map-Algebra-Operators/RS_Divide.md) | `Array<Double>` | Divide band1 with band2 from a geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_FetchRegion](Map-Algebra-Operators/RS_FetchRegion.md) | `Array<Double>` | Fetch a subset of region from given Geotiff image based on minimumX, minimumY, maximumX and maximumY index as well original height and width of image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_GreaterThan](Map-Algebra-Operators/RS_GreaterThan.md) | `Array<Double>` | Mask all the values with 1 which are greater than a particular target value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_GreaterThanEqual](Map-Algebra-Operators/RS_GreaterThanEqual.md) | `Array<Double>` | Mask all the values with 1 which are greater than equal to a particular target value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_LessThan](Map-Algebra-Operators/RS_LessThan.md) | `Array<Double>` | Mask all the values with 1 which are less than a particular target value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_LessThanEqual](Map-Algebra-Operators/RS_LessThanEqual.md) | `Array<Double>` | Mask all the values with 1 which are less than equal to a particular target value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_LogicalDifference](Map-Algebra-Operators/RS_LogicalDifference.md) | `Array<Double>` | Return value from band 1 if a value in band1 and band2 are different, else return 0. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_LogicalOver](Map-Algebra-Operators/RS_LogicalOver.md) | `Array<Double>` | Return value from band1 if it's not equal to 0, else return band2 value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Mean](Map-Algebra-Operators/RS_Mean.md) | Double | Returns Mean value for a spectral band in a Geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Mode](Map-Algebra-Operators/RS_Mode.md) | `Array<Double>` | Returns Mode from a spectral band in a Geotiff image in form of an array. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Modulo](Map-Algebra-Operators/RS_Modulo.md) | `Array<Double>` | Find modulo of pixels with respect to a particular value. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Multiply](Map-Algebra-Operators/RS_Multiply.md) | `Array<Double>` | Multiply two spectral bands in a Geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_MultiplyFactor](Map-Algebra-Operators/RS_MultiplyFactor.md) | `Array<Double>` | Multiply a factor to a spectral band in a geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Normalize](Map-Algebra-Operators/RS_Normalize.md) | `Array<Double>` | Normalize the value in the array to [0, 255]. Uniform arrays are set to 0 after normalization. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_NormalizedDifference](Map-Algebra-Operators/RS_NormalizedDifference.md) | `Array<Double>` | Returns Normalized Difference between two bands(band2 and band1) in a Geotiff image(example: NDVI, NDBI). **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_SquareRoot](Map-Algebra-Operators/RS_SquareRoot.md) | `Array<Double>` | Find Square root of band values in a geotiff image. **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
+| [RS_Subtract](Map-Algebra-Operators/RS_Subtract.md) | `Array<Double>` | Subtract two spectral bands in a Geotiff image(band2 - band1). **Deprecated since v2.0.0, to be removed** — use a [Raster UDF](Raster-UDF.md). | v1.1.0 |
 
 ## Raster Aggregate Functions
 

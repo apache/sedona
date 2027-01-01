@@ -19,6 +19,9 @@
 
 # RS_Multiply
 
+!!!warning
+    `RS_Multiply` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Multiply two spectral bands in a Geotiff image
 
 Format: `RS_Multiply (Band1: ARRAY[Double], Band2: ARRAY[Double])`

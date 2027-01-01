@@ -19,6 +19,9 @@
 
 # RS_Mean
 
+!!!warning
+    `RS_Mean` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Returns Mean value for a spectral band in a Geotiff image
 
 Format: `RS_Mean (Band: ARRAY[Double])`

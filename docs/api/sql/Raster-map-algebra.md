@@ -96,7 +96,15 @@ A UDF can take several raster columns, for example to subtract one scene from an
 
 ### Array based functions
 
-Sedona also has SQL functions that calculate on arrays of band values: `RS_BandAsArray` and the array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc. [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) lists them. Raster UDFs are the recommended way to process rasters.
+!!!warning
+    The [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) that work on band arrays,
+    such as `RS_Add` and `RS_NormalizedDifference`, are deprecated since `v2.0.0` and will be removed
+    in a future release. Use [Raster UDFs](Raster-UDF.md) instead.
+    The conversion functions `RS_BandAsArray` and `RS_AddBandFromArray` remain supported.
+
+To preserve the SQL result type, declare the UDF return type as `DOUBLE` for `RS_Mean`, `INT` for
+`RS_CountValue`, or `ARRAY<DOUBLE>` for `RS_Mode` and `RS_FetchRegion`. Return array results as a
+flat list of floats. Use `with_bands()` only when returning a raster on the original grid.
 
 We can implement the same NDVI calculation using the array based map algebra functions:
 
@@ -112,7 +120,7 @@ The `RS_BandAsArray` function extracts the specified band of the input raster to
 SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)) as ndvi FROM raster_table
 ```
 
-The result of array based map algebra functions is an array of double. User can use `RS_AddBandFromArray` to add the array to a raster as a new band.
+Both NDVI queries return an array of doubles. Use `RS_AddBandFromArray` to add the array to a raster as a new band.
 
 We can also implement the same AWEI calculation using array based map algebra functions. The code looks more verbose:
 

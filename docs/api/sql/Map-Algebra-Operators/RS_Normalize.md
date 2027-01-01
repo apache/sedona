@@ -19,6 +19,9 @@
 
 # RS_Normalize
 
+!!!warning
+    `RS_Normalize` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Normalize the value in the array to [0, 255]. Uniform arrays are set to 0 after normalization.
 
 Format: `RS_Normalize (Band: ARRAY[Double])`

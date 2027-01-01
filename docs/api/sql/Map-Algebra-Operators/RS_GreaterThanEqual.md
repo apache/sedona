@@ -19,6 +19,9 @@
 
 # RS_GreaterThanEqual
 
+!!!warning
+    `RS_GreaterThanEqual` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Mask all the values with 1 which are greater than equal to a particular target value
 
 Format: `RS_GreaterThanEqual (Band: ARRAY[Double], Target: Double)`

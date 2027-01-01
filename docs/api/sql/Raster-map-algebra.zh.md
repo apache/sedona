@@ -95,7 +95,12 @@ UDF 可以接收多个栅格列，例如用一个场景减去另一个场景，�
 
 ### 基于数组的函数
 
-Sedona 还提供了在波段值数组上进行计算的 SQL 函数：`RS_BandAsArray` 以及基于数组的地图代数函数，如 `RS_Add`、`RS_Multiply` 等，[Map Algebra Operators](Raster-Functions.md#map-algebra-operators) 列出了全部函数。在 Sedona 中处理栅格，推荐使用栅格 UDF。
+!!!warning
+    [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) 中基于波段数组的地图代数函数（如 `RS_Add` 和 `RS_NormalizedDifference`）自 `v2.0.0` 起弃用，并将在未来版本中移除。请改用[栅格 UDF](Raster-UDF.md)。
+    Sedona 仍支持 `RS_BandAsArray` 和 `RS_AddBandFromArray` 这两个转换函数。
+
+要保留原有的 SQL 返回类型，请在定义 UDF 时为 `RS_Mean` 指定 `DOUBLE`，为 `RS_CountValue` 指定 `INT`，为 `RS_Mode` 和 `RS_FetchRegion` 指定 `ARRAY<DOUBLE>`。
+数组结果应以一维浮点数列表返回。只有在输出栅格沿用原网格时，才使用 `with_bands()`。
 
 也可以使用基于数组的地图代数函数实现相同的 NDVI 计算：
 
@@ -111,7 +116,7 @@ SELECT RS_Divide(
 SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4)) as ndvi FROM raster_table
 ```
 
-基于数组的地图代数函数的结果是一个 double 数组。用户可以使用 `RS_AddBandFromArray` 将该数组作为新的波段添加到栅格中。
+以上两个 NDVI 查询都返回 double 数组。可以使用 `RS_AddBandFromArray` 将该数组作为新的波段添加到栅格中。
 
 也可以使用基于数组的地图代数函数实现同样的 AWEI 计算，代码看起来更冗长：
 

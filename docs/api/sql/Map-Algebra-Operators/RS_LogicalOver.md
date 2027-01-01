@@ -19,6 +19,9 @@
 
 # RS_LogicalOver
 
+!!!warning
+    `RS_LogicalOver` is deprecated since `v2.0.0` and will be removed in a future release. Use a [Raster UDF](../Raster-UDF.md) instead.
+
 Introduction: Return value from band1 if it's not equal to 0, else return band2 value
 
 Format: `RS_LogicalOver (Band1: ARRAY[Double], Band2: ARRAY[Double])`

@@ -388,3 +388,8 @@ The same change reaches the other APIs:
 
 * **`ST_Force_2D`** is deprecated in favour of `ST_Force2D`, the name PostGIS uses. The old name
   still works in 2.0 but logs a warning.
+* **The raster map algebra functions on band arrays**, such as `RS_Add` and
+  `RS_NormalizedDifference`, are deprecated in favour of
+  [Raster UDFs](../api/sql/Raster-UDF.md). They still work in 2.0 but log a warning. The
+  [Map Algebra Operators](../api/sql/Raster-Functions.md#map-algebra-operators) table lists
+  them.
