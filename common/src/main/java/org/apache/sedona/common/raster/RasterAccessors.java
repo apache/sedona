@@ -31,6 +31,7 @@ import org.geotools.api.referencing.crs.CoordinateReferenceSystem;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoverage2D;
 import org.geotools.coverage.grid.GridEnvelope2D;
+import org.geotools.referencing.crs.DefaultEngineeringCRS;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
 import org.geotools.referencing.wkt.Formattable;
 import org.locationtech.jts.geom.Coordinate;
@@ -376,6 +377,8 @@ public class RasterAccessors {
    * @param raster The input raster.
    * @param format The desired output format: "projjson", "wkt2", "wkt1", or "proj".
    * @return The CRS definition string in the requested format, or '0' if the raster has no CRS.
+   * @throws IllegalArgumentException if the format is not supported, or if it is "proj" and the
+   *     raster is in a local CRS, which has no PROJ string.
    */
   public static String crs(GridCoverage2D raster, String format) {
     String fmt;
@@ -400,6 +403,24 @@ public class RasterAccessors {
 
     if ("wkt1".equals(fmt) || "wkt".equals(fmt)) {
       return wkt1;
+    }
+
+    if (RasterUtils.isLocalCRS(crsDef)) {
+      // proj4sedona takes a local CRS for a longitude and latitude CRS.
+      DefaultEngineeringCRS localCrs = (DefaultEngineeringCRS) crsDef;
+      switch (fmt) {
+        case "projjson":
+          return LocalCrsFormats.toProjJson(localCrs);
+        case "wkt2":
+          return LocalCrsFormats.toWkt2(localCrs);
+        case "proj":
+        case "proj4":
+          throw new IllegalArgumentException(
+              "The raster is in a local CRS, which a PROJ string cannot describe. "
+                  + "Use the projjson, wkt2 or wkt1 format.");
+        default:
+          // Not a supported format, which is reported below
+      }
     }
 
     // For all other formats, convert through proj4sedona.

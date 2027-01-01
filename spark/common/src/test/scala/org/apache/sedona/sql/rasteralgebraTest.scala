@@ -589,6 +589,24 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
       assert(messages.exists(m => m != null && m.contains("local CRS")), error)
     }
 
+    it("Passed RS_SetCRS with the RS_CRS of a raster in a local CRS keeps its CRS") {
+      val site = "LOCAL_CS[\"site grid\", LOCAL_DATUM[\"site datum\", 0], UNIT[\"metre\", 1], " +
+        "AXIS[\"x\", EAST], AXIS[\"y\", NORTH]]"
+      val df = sparkSession.sql(
+        s"SELECT RS_SetCRS(RS_MakeEmptyRaster(1, 10, 10, 0, 10, 1), '$site') AS rast")
+      Seq("RS_CRS(rast)", "RS_CRS(rast, 'wkt2')", "RS_CRS(rast, 'wkt1')").foreach { crs =>
+        val copy = df.selectExpr("rast", s"RS_SetCRS(rast, $crs) AS copy")
+        val row = copy
+          .selectExpr("RS_CRS(rast, 'wkt1')", "RS_CRS(copy, 'wkt1')", "RS_Intersects(rast, copy)")
+          .first()
+        assert(row.getString(1) == row.getString(0), crs)
+        assert(row.getBoolean(2), crs)
+        // A raster in a local CRS is not compared with a geometry
+        intercept[Exception](
+          copy.selectExpr("RS_Intersects(copy, ST_SetSRID(ST_Point(5, 5), 4326))").collect())
+      }
+    }
+
     it("Passed RS_SetCRS with '0' leaves a raster without a CRS") {
       val row = sparkSession
         .sql("""

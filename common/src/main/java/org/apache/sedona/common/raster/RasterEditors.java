@@ -144,6 +144,7 @@ public class RasterEditors {
    * <ol>
    *   <li>GeoTools CRS.decode — handles authority codes like EPSG:4326
    *   <li>GeoTools CRS.parseWKT — handles WKT1 strings
+   *   <li>LocalCrsFormats — handles an engineering CRS in WKT2 or PROJJSON
    *   <li>proj4sedona — handles WKT2, PROJ strings, PROJJSON. If an EPSG authority can be resolved,
    *       uses CRS.decode for a lossless result. Otherwise falls back to WKT1 conversion.
    * </ol>
@@ -175,7 +176,17 @@ public class RasterEditors {
       // Not WKT1, continue
     }
 
-    // Step 3: Use proj4sedona (handles WKT2, PROJ, PROJJSON)
+    // Step 3: An engineering CRS in WKT2 or PROJJSON, which proj4sedona does not parse
+    String localCrs = LocalCrsFormats.toWkt1(crsString);
+    if (localCrs != null) {
+      try {
+        return crsFactory.createFromWKT(localCrs);
+      } catch (FactoryException e) {
+        throw new IllegalArgumentException("Cannot parse CRS string. Input: " + crsString, e);
+      }
+    }
+
+    // Step 4: Use proj4sedona (handles WKT2, PROJ, PROJJSON)
     Exception lastError = null;
     try {
       Proj proj = new Proj(crsString);

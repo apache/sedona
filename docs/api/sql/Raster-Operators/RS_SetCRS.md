@@ -40,6 +40,8 @@ Since: `v1.9.0`
 
 `'0'` removes the CRS of the raster, as `RS_SetSRID(raster, 0)` does. It is what [RS_CRS](RS_CRS.md) returns for a raster without a CRS, so `RS_SetCRS(a, RS_CRS(b))` gives `a` the CRS of `b` also when `b` has none. `'0'` is accepted since `v2.0.0`.
 
+A local CRS can be given as `LOCAL_CS[...]` in WKT1, and since `v2.0.1` also as `ENGCRS[...]` in WKT2 or as an `EngineeringCRS` in PROJJSON. All its axes must have the same unit of length.
+
 ## SQL Examples
 
 Setting CRS with an EPSG code:
