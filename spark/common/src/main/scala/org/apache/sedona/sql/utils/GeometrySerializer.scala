@@ -22,10 +22,9 @@ import java.nio.{ByteBuffer, ByteOrder}
 import java.util.Arrays
 
 import org.apache.sedona.common.geometrySerde.{GeometrySerializer => LayoutPolicy}
-import org.apache.spark.sql.sedona_sql.types.PublicWkbHeaderAdapter
-import org.datasyslab.jts.io.{WKBReader, WKBWriter}
+import org.datasyslab.jts.io.WKBReader
 import org.locationtech.jts.geom.{Geometry, GeometryFactory}
-import org.locationtech.jts.io.{ByteOrderValues, ParseException}
+import org.locationtech.jts.io.ParseException
 
 /**
  * SQL geometry transport: a signed little-endian int32 SRID followed by ISO WKB. RDD/index
@@ -44,15 +43,7 @@ object GeometrySerializer {
   def serialize(geometry: Geometry): Array[Byte] = {
     if (geometry == null) return null
     validateLayout(geometry)
-    val writer = new WKBWriter(4, ByteOrderValues.LITTLE_ENDIAN, false)
-    writer.setPreserveCoordinateDimensions(true)
-    val wkb = PublicWkbHeaderAdapter.toIsoWkb(writer.write(geometry))
-    ByteBuffer
-      .allocate(Integer.BYTES + wkb.length)
-      .order(ByteOrder.LITTLE_ENDIAN)
-      .putInt(geometry.getSRID)
-      .put(wkb)
-      .array()
+    GeometryWkbCodec.write(geometry)
   }
 
   // Preserve the existing layout contract without using compact byte serialization.
@@ -82,6 +73,9 @@ object GeometrySerializer {
     if (value.length < Integer.BYTES) {
       throw new IllegalArgumentException("Truncated spatial SRID header")
     }
+    // Values this serializer wrote are read directly; the JTS reader below takes everything else.
+    val geometry = GeometryWkbCodec.readCanonical(value)
+    if (geometry != null) return geometry
     val srid = ByteBuffer.wrap(value).order(ByteOrder.LITTLE_ENDIAN).getInt
     try {
       // The byte-array reader bounds declared counts by payload size; its stream entry point does not.
