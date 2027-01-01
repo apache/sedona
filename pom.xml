@@ -33,6 +33,7 @@
     <url>https://sedona.apache.org/</url>
     <description>Apache Sedona is a cluster computing system for processing large-scale spatial data.
     </description>
+    <inceptionYear>2020</inceptionYear>
     <developers>
         <developer><name>Apache Sedona</name></developer>
     </developers>
@@ -608,6 +609,15 @@
             </plugins>
         </pluginManagement>
         <plugins>
+            <!-- The ASF parent fixes the build timestamp in 2020. Set the NOTICE year here
+                 without changing archive timestamps. Use noon UTC to keep the year across time zones. -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-remote-resources-plugin</artifactId>
+                <configuration>
+                    <outputTimestamp>2027-01-01T12:00:00Z</outputTimestamp>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.apache.maven.plugins</groupId>
                 <artifactId>maven-gpg-plugin</artifactId>
