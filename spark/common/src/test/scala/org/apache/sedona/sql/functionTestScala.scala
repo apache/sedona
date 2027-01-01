@@ -758,6 +758,57 @@ class functionTestScala
       assert(actual == 4.0)
     }
 
+    it("ST_Z and ST_M return NULL for missing ordinates and preserve explicit NaN") {
+      val cases = Seq(
+        ("POINT (1 2)", None, None),
+        ("POINT Z (1 2 3)", Some(3.0), None),
+        ("POINT M (1 2 4)", None, Some(4.0)),
+        ("POINT ZM (1 2 3 4)", Some(3.0), Some(4.0)),
+        ("POINT Z (1 2 NaN)", Some(Double.NaN), None),
+        ("POINT M (1 2 NaN)", None, Some(Double.NaN)),
+        ("POINT ZM (1 2 NaN 4)", Some(Double.NaN), Some(4.0)),
+        ("POINT ZM (1 2 3 NaN)", Some(3.0), Some(Double.NaN)),
+        ("POINT ZM (1 2 NaN NaN)", Some(Double.NaN), Some(Double.NaN)),
+        ("POINT EMPTY", None, None),
+        ("POINT Z EMPTY", None, None),
+        ("POINT M EMPTY", None, None),
+        ("POINT ZM EMPTY", None, None),
+        ("MULTIPOINT ZM ((1 2 3 4))", None, None),
+        ("LINESTRING ZM (1 2 3 4, 2 3 4 5)", None, None),
+        (null, None, None))
+      val results = cases
+        .map(_._1)
+        .toDF("wkt")
+        .selectExpr("wkt", "ST_Z(ST_GeomFromWKT(wkt))", "ST_M(ST_GeomFromWKT(wkt))")
+        .collect()
+        .map(row => (row.getString(0), (row.get(1), row.get(2))))
+        .toMap
+      cases.foreach { case (wkt, z, m) =>
+        withClue(s"Input: $wkt") {
+          Seq((results(wkt)._1, z), (results(wkt)._2, m)).foreach {
+            case (actual, Some(expected)) if expected.isNaN =>
+              assert(actual != null && actual.asInstanceOf[Double].isNaN)
+            case (actual, expected) => assert(actual == expected.map(Double.box).orNull)
+          }
+        }
+      }
+    }
+
+    it("ST_Z preserves explicit NaN from point constructors") {
+      val result = sparkSession
+        .sql("""
+        SELECT ST_Z(ST_Point(1, 2)),
+               ST_Z(ST_MakePoint(1, 2)),
+               ST_Z(ST_PointZ(1, 2, CAST('NaN' AS DOUBLE))),
+               ST_Z(ST_MakePoint(1, 2, CAST('NaN' AS DOUBLE)))
+        """)
+        .first()
+      assert(result.isNullAt(0))
+      assert(result.isNullAt(1))
+      assert(result.getDouble(2).isNaN)
+      assert(result.getDouble(3).isNaN)
+    }
+
     it("Passed ST_MMin") {
       var baseDf = sparkSession.sql(
         "SELECT ST_GeomFromWKT('LINESTRING ZM(1 1 1 1, 2 2 2 2, 3 3 3 3, -1 -1 -1 -1)') as line")
