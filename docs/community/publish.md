@@ -429,8 +429,13 @@ rm -f /tmp/mvn-java11 /tmp/mvn-java17
 # Add LICENSE and NOTICE to the binary package. The jars already contain both, including the
 # entries for bundled third-party components (spark-shaded/src/main/appended-resources).
 LICENSE_JAR=apache-sedona-${SEDONA_VERSION}-bin/sedona-spark-shaded-4.1_2.13-${SEDONA_VERSION}.jar
-unzip -p "$LICENSE_JAR" META-INF/LICENSE > apache-sedona-${SEDONA_VERSION}-bin/LICENSE
-unzip -p "$LICENSE_JAR" META-INF/NOTICE | sed 's/^org.apache.sedona:.*/Apache Sedona/' > apache-sedona-${SEDONA_VERSION}-bin/NOTICE
+BIN_DIR="apache-sedona-${SEDONA_VERSION}-bin"
+unzip -p "$LICENSE_JAR" META-INF/LICENSE > "$BIN_DIR/LICENSE" || exit 1
+(set -o pipefail; unzip -p "$LICENSE_JAR" META-INF/NOTICE | sed 's/^org.apache.sedona:.*/Apache Sedona/' > "$BIN_DIR/NOTICE") || exit 1
+if [[ ! -s "$BIN_DIR/LICENSE" || ! -s "$BIN_DIR/NOTICE" ]]; then
+    echo "Cannot package Sedona with an empty LICENSE or NOTICE" >&2
+    exit 1
+fi
 
 tar czf apache-sedona-${SEDONA_VERSION}-bin.tar.gz apache-sedona-${SEDONA_VERSION}-bin
 
