@@ -261,6 +261,18 @@ The same change reaches the other APIs:
   SRID 0 matches only SRID 0. If one geometry lacks an SRID and you know its coordinates are
   already in the other geometry's CRS, assign that SRID with `ST_SetSRID`. If the coordinates
   are in different CRSs, use `ST_Transform` to bring them into the same CRS first.
+
+    In Spark, Sedona 2.0 can infer a shapefile's SRID from its `.prj` file even without GeoTools.
+    A WGS 84 shapefile that Sedona 1.9.1 read with SRID 0 can now have SRID 4326. A buffer
+    around `ST_Point(0.5, 0.5)` still has SRID 0, so `ST_Intersection` can fail after the upgrade.
+    Check `ST_SRID(geometry)` first. If it returns 4326 and the point coordinates are also in
+    WGS 84, assign the same SRID to the buffer.
+
+    ```sql
+    SELECT ST_Intersection(geometry, ST_SetSRID(ST_Buffer(ST_Point(0.5, 0.5), 0.25), 4326))
+    FROM shp
+    ```
+
 * **`ST_LocateAlong` requires an M dimension** on every nonempty point or line in the input.
   For an unmeasured line, use `ST_AddMeasure(line, startMeasure, endMeasure)` to assign measures
   before calling `ST_LocateAlong`.

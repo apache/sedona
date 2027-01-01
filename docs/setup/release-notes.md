@@ -66,6 +66,9 @@ This is a major release. It adds Spark 4.2 with Spark's native spatial types, Ge
 * @quatrecentdouze made their first contribution in https://github.com/apache/sedona/pull/3652
 * @Ayush21-AI made their first contribution in https://github.com/apache/sedona/pull/3654
 * @seunggabi made their first contribution in https://github.com/apache/sedona/pull/3710
+* @Tejasv-Singh made their first contribution in https://github.com/apache/sedona/pull/3756
+* @paulk-asert made their first contribution in https://github.com/apache/sedona/pull/3783
+* @Chetansahney made their first contribution in https://github.com/apache/sedona/pull/3785
 
 ### Highlights
 
@@ -308,6 +311,13 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/3713'>GH-3713</a>], [<a href='https://github.com/apache/sedona/issues/3716'>GH-3716</a>] - Keep the M range in `ST_BoundingDiagonal` and interpolate M for vertices added by `ST_Segmentize`
 * [<a href='https://github.com/apache/sedona/issues/3727'>GH-3727</a>] - Measure the extent across the date line in `ST_BestSRID` even when a geometry is split at the date line
 * [<a href='https://github.com/apache/sedona/issues/3729'>GH-3729</a>], [<a href='https://github.com/apache/sedona/issues/3735'>GH-3735</a>] - Reject nonempty inputs without an M dimension in `ST_LocateAlong` while accepting measured coordinates with `NaN` values
+* [<a href='https://github.com/apache/sedona/issues/3731'>GH-3731</a>] - Prevent `ST_DistanceSphere` from returning `NaN` for antipodal points
+* [<a href='https://github.com/apache/sedona/issues/3742'>GH-3742</a>] - Skip empty polygons in `ST_TriangulatePolygon`
+* [<a href='https://github.com/apache/sedona/issues/3745'>GH-3745</a>] - Skip empty points and polygons in `ST_H3CellIDs`
+* [<a href='https://github.com/apache/sedona/issues/3755'>GH-3755</a>] - Return `NULL` from `ST_Azimuth` when either point is empty
+* [<a href='https://github.com/apache/sedona/issues/3759'>GH-3759</a>] - Skip empty points in measured multipoints passed to `ST_LocateAlong`
+* [<a href='https://github.com/apache/sedona/issues/3761'>GH-3761</a>] - Fix `ST_BingTileCellIDs` for points and lines on tile boundaries
+* [<a href='https://github.com/apache/sedona/pull/3809'>PR-3809</a>] - Fix `ST_GeometricMedian` returning the wrong location when more than half the input points coincide
 
 #### Spatial Joins
 
@@ -391,6 +401,10 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/3453'>GH-3453</a>] - Return `NULL` from Snowflake `ST_Distance` and `ST_HausdorffDistance` for empty geometries
 * [<a href='https://github.com/apache/sedona/issues/3704'>GH-3704</a>] - Preserve the input SRID in Snowflake `ST_DumpPoints` and `ST_MinimumBoundingRadius`
 
+#### Build
+
+* [<a href='https://github.com/apache/sedona/issues/3784'>GH-3784</a>] - Fix a Windows build failure caused by backslashes in generated Java source comments
+
 ### Improvements
 
 * [<a href='https://github.com/apache/sedona/issues/3609'>GH-3609</a>] - Upgrade GeoTools to 33.7 and geotools-wrapper to 2.0.0-33.7
@@ -413,6 +427,11 @@ the details and examples of these changes.
 * [<a href='https://github.com/apache/sedona/issues/2426'>GH-2426</a>] - Add a branded documentation 404 page
 * [<a href='https://github.com/apache/sedona/issues/3004'>GH-3004</a>] - Publish sitemaps at documentation language roots
 * [<a href='https://github.com/apache/sedona/issues/1328'>GH-1328</a>] - Add Open Graph and Twitter Card meta tags to the documentation website
+* [<a href='https://github.com/apache/sedona/pull/3769'>PR-3769</a>] - Handle SQL `NULL` arguments consistently across scalar functions and generate checks for empty geometry inputs
+* [<a href='https://github.com/apache/sedona/issues/3781'>GH-3781</a>] - Replace the `ST_GeometricMedian` implementation and the shapefile reader's DBF string decoder
+* [<a href='https://github.com/apache/sedona/pull/3783'>PR-3783</a>] - Include third-party licenses and notices in the shaded Spark JARs and add `LICENSE` and `NOTICE` to the binary archive
+* [<a href='https://github.com/apache/sedona/pull/3792'>PR-3792</a>] - Exclude PH-tree and unused classes with LGPL or proprietary license headers from the shaded JARs
+* [<a href='https://github.com/apache/sedona/pull/3808'>PR-3808</a>] - Use reproducible synthetic data for the OpenStreetMap PBF reader tests and point-of-interest examples
 
 ## Sedona 1.9.1
 
