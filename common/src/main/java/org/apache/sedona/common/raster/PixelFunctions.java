@@ -30,6 +30,7 @@ import org.geotools.api.referencing.FactoryException;
 import org.geotools.api.referencing.operation.TransformException;
 import org.geotools.coverage.grid.GridCoordinates2D;
 import org.geotools.coverage.grid.GridCoverage2D;
+import org.geotools.coverage.grid.GridEnvelope2D;
 import org.geotools.geometry.Position2D;
 import org.geotools.referencing.operation.transform.AffineTransform2D;
 import org.locationtech.jts.geom.*;
@@ -83,7 +84,7 @@ public class PixelFunctions {
     int width = RasterAccessors.getWidth(rasterGeom);
     int height = RasterAccessors.getHeight(rasterGeom);
 
-    Raster r = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster r = RasterUtils.getRaster(rasterGeom);
     double[] pixels = r.getSamples(0, 0, width, height, band - 1, (double[]) null);
 
     AffineTransform2D gridToCRS = RasterUtils.getGDALAffineTransform(rasterGeom);
@@ -142,7 +143,7 @@ public class PixelFunctions {
     int width = RasterAccessors.getWidth(rasterGeom);
     int height = RasterAccessors.getHeight(rasterGeom);
 
-    Raster r = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster r = RasterUtils.getRaster(rasterGeom);
     double[] pixels = r.getSamples(0, 0, width, height, band - 1, (double[]) null);
 
     AffineTransform2D gridToCRS = RasterUtils.getGDALAffineTransform(rasterGeom);
@@ -193,7 +194,7 @@ public class PixelFunctions {
     int width = RasterAccessors.getWidth(rasterGeom);
     int height = RasterAccessors.getHeight(rasterGeom);
 
-    Raster r = RasterUtils.getRaster(rasterGeom.getRenderedImage());
+    Raster r = RasterUtils.getRaster(rasterGeom);
     double[] pixels = r.getSamples(0, 0, width, height, band - 1, (double[]) null);
 
     AffineTransform2D gridToCRS = RasterUtils.getGDALAffineTransform(rasterGeom);
@@ -234,14 +235,15 @@ public class PixelFunctions {
     double noDataValue = RasterUtils.getNoDataValue(rasterGeom.getSampleDimension(band - 1));
     List<Double> result = new ArrayList<>(xCoordinates.length);
     double[] pixelBuffer = new double[numBands];
+    GridEnvelope2D range = rasterGeom.getGridGeometry().getGridRange2D();
 
     for (int i = 0; i < xCoordinates.length; i++) {
       int x = xCoordinates[i];
       int y = yCoordinates[i];
 
-      // Pixel coordinates are 1-based (PostGIS semantics), like RS_PixelAsPoint; GeoTools
-      // grid space is 0-based.
-      GridCoordinates2D gridCoord = new GridCoordinates2D(x - 1, y - 1);
+      // Pixel coordinates are 1-based (PostGIS semantics), like RS_PixelAsPoint, relative to this
+      // raster's first cell. GeoTools grid space is 0-based and may not start at (0, 0).
+      GridCoordinates2D gridCoord = new GridCoordinates2D(range.x + x - 1, range.y + y - 1);
 
       try {
         pixelBuffer = rasterGeom.evaluate(gridCoord, pixelBuffer);

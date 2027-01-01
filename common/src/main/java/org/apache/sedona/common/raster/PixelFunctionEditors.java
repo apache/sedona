@@ -18,9 +18,7 @@
  */
 package org.apache.sedona.common.raster;
 
-import java.awt.*;
 import java.awt.image.Raster;
-import java.awt.image.RenderedImage;
 import java.awt.image.WritableRaster;
 import javax.media.jai.RasterFactory;
 import org.apache.sedona.common.utils.RasterUtils;
@@ -165,7 +163,7 @@ public class PixelFunctionEditors {
       return RasterUtils.clone(rasterCopied, raster.getSampleDimensions(), raster, null, true);
     }
 
-    Raster rasterizedGeomData = RasterUtils.getRaster(rasterizedGeom.getRenderedImage());
+    Raster rasterizedGeomData = RasterUtils.getRaster(rasterizedGeom);
     double colX = RasterAccessors.getUpperLeftX(rasterizedGeom),
         rowY = RasterAccessors.getUpperLeftY(rasterizedGeom);
     int heightGeometryRaster = RasterAccessors.getHeight(rasterizedGeom),
@@ -291,17 +289,15 @@ public class PixelFunctionEditors {
    * @return A WritableRaster object
    */
   private static WritableRaster makeCopiedRaster(GridCoverage2D raster) {
-    RenderedImage originalImage = raster.getRenderedImage();
-    Raster rasterTemp = RasterUtils.getRaster(originalImage);
-    Point location = rasterTemp.getBounds().getLocation();
+    Raster rasterTemp = RasterUtils.getRaster(raster);
     WritableRaster wr =
         RasterFactory.createBandedRaster(
             rasterTemp.getDataBuffer().getDataType(),
-            originalImage.getWidth(),
-            originalImage.getHeight(),
+            rasterTemp.getWidth(),
+            rasterTemp.getHeight(),
             raster.getNumSampleDimensions(),
-            location);
-
-    return raster.getRenderedImage().copyData(wr);
+            null);
+    wr.setRect(rasterTemp);
+    return wr;
   }
 }
