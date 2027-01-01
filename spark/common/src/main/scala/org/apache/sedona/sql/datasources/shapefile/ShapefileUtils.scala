@@ -23,8 +23,7 @@ import org.apache.spark.sql.sedona_sql.types.SpatialTypeSupport
 import org.apache.spark.sql.catalyst.analysis.SqlApiAnalysis.Resolver
 import org.apache.spark.sql.types.BooleanType
 import org.apache.spark.sql.types.DateType
-import org.apache.spark.sql.types.Decimal
-import org.apache.spark.sql.types.DecimalType
+import org.apache.spark.sql.types.DoubleType
 import org.apache.spark.sql.types.LongType
 import org.apache.spark.sql.types.StringType
 import org.apache.spark.sql.types.StructField
@@ -93,12 +92,10 @@ object ShapefileUtils {
       val dataType = desc.getFieldType match {
         case 'C' => StringType
         case 'N' | 'F' =>
-          val scale = desc.getFieldDecimalCount
-          if (scale == 0) LongType
-          else {
-            val precision = desc.getFieldLength
-            DecimalType(precision, scale)
-          }
+          // The width and decimal count say how the number is written as text, not which values it
+          // can hold. Writers such as ArcGIS store 3.57583543179e+011 in a F(19,11) field, which is
+          // too large for DecimalType(19, 11).
+          if (desc.getFieldDecimalCount == 0) LongType else DoubleType
         case 'L' => BooleanType
         case 'D' => DateType
         case _ =>
@@ -171,7 +168,7 @@ object ShapefileUtils {
           }
         } else { (bytes: Array[Byte]) =>
           try {
-            Decimal.fromString(UTF8String.fromBytes(bytes))
+            new String(bytes, StandardCharsets.ISO_8859_1).trim.toDouble
           } catch {
             case _: Exception => null
           }
