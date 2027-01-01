@@ -19,6 +19,7 @@
 package org.apache.sedona.core.spatialOperator;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 import org.locationtech.jts.geom.Geometry;
@@ -27,6 +28,24 @@ import org.locationtech.jts.io.ParseException;
 import org.locationtech.jts.io.WKTReader;
 
 public class SpatialPredicateEvaluatorsTest {
+  @Test
+  public void testCollectionContainment() throws ParseException {
+    WKTReader reader = new WKTReader();
+    Geometry collection =
+        reader.read(
+            "GEOMETRYCOLLECTION (POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0)), "
+                + "POLYGON ((2 0, 4 0, 4 2, 2 2, 2 0)))");
+    Geometry line = reader.read("LINESTRING (1 1, 3 1)");
+    SpatialPredicateEvaluators.SpatialPredicateEvaluator contains =
+        SpatialPredicateEvaluators.create(SpatialPredicate.CONTAINS);
+    SpatialPredicateEvaluators.SpatialPredicateEvaluator within =
+        SpatialPredicateEvaluators.create(SpatialPredicate.WITHIN);
+    assertTrue(contains.eval(collection, line));
+    assertTrue(contains.eval(PreparedGeometryFactory.prepare(collection), line));
+    assertTrue(within.eval(line, collection));
+    assertTrue(within.eval(PreparedGeometryFactory.prepare(line), collection));
+  }
+
   @Test
   public void testCrossesGeometryCollections() throws ParseException {
     SpatialPredicateEvaluators.SpatialPredicateEvaluator evaluator =

@@ -300,6 +300,18 @@ class predicateTestScala extends TestBaseScala {
       assert(!notCrosses.take(1)(0).get(0).asInstanceOf[Boolean])
     }
 
+    it("ST_Contains and ST_Within use the union of adjacent collection members") {
+      val result = sparkSession.sql("""
+        WITH t AS (
+          SELECT ST_GeomFromWKT('GEOMETRYCOLLECTION (POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0)),
+                    POLYGON ((2 0, 4 0, 4 2, 2 2, 2 0)))') AS a,
+                 ST_GeomFromWKT('POLYGON ((1 0.5, 3 0.5, 3 1.5, 1 1.5, 1 0.5))') AS b
+        )
+        SELECT ST_Contains(a, b), ST_Within(b, a) FROM t
+      """)
+      assert(result.first() == Row(true, true))
+    }
+
     it("Passed ST_Crosses with GeometryCollections") {
       val cases = Seq(
         ("GEOMETRYCOLLECTION (POINT (1 1))", "LINESTRING (1 1, 1 2)", false),

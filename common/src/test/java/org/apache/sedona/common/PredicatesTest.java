@@ -51,6 +51,33 @@ public class PredicatesTest extends TestBase {
   private static final GeometryFactory GEOMETRY_FACTORY = new GeometryFactory();
 
   @Test
+  public void testContainsAcrossCollectionMembers() throws ParseException {
+    Geometry adjacent =
+        geomFromEWKT(
+            "GEOMETRYCOLLECTION (POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0)), "
+                + "POLYGON ((2 0, 4 0, 4 2, 2 2, 2 0)))");
+    Geometry spanning = geomFromEWKT("POLYGON ((1 0.5, 3 0.5, 3 1.5, 1 1.5, 1 0.5))");
+    assertTrue(Predicates.contains(adjacent, spanning));
+    assertTrue(Predicates.within(spanning, adjacent));
+    assertFalse(Predicates.contains(spanning, adjacent));
+    assertFalse(Predicates.within(adjacent, spanning));
+  }
+
+  @Test
+  public void testContainsWithOverlappingCollectionMembers() throws ParseException {
+    Geometry overlapping =
+        geomFromEWKT(
+            "GEOMETRYCOLLECTION (POLYGON ((0 0, 2 0, 2 2, 0 2, 0 0)), "
+                + "POLYGON ((1 0, 3 0, 3 2, 1 2, 1 0)))");
+    Geometry interior = geomFromEWKT("POINT (2 1)");
+    Geometry boundary = geomFromEWKT("POINT (2 0)");
+    assertTrue(Predicates.contains(overlapping, interior));
+    assertTrue(Predicates.within(interior, overlapping));
+    assertFalse(Predicates.contains(overlapping, boundary));
+    assertFalse(Predicates.within(boundary, overlapping));
+  }
+
+  @Test
   public void testCrossesGeometryCollections() throws ParseException {
     // The original report: a collection containing a line endpoint does not cross the line.
     assertCrosses("LINESTRING (1 1, 1 2)", "GEOMETRYCOLLECTION (POINT (1 1))", false);

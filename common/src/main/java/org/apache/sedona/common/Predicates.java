@@ -29,7 +29,20 @@ import org.locationtech.jts.operation.relateng.RelateNG;
 import org.locationtech.jts.operation.relateng.RelatePredicate;
 
 public class Predicates {
+  /**
+   * Checks for a generic GeometryCollection, excluding MultiPoint, MultiLineString and
+   * MultiPolygon.
+   */
+  public static boolean hasGeometryCollection(Geometry left, Geometry right) {
+    return Geometry.TYPENAME_GEOMETRYCOLLECTION.equals(left.getGeometryType())
+        || Geometry.TYPENAME_GEOMETRYCOLLECTION.equals(right.getGeometryType());
+  }
+
   public static boolean contains(Geometry leftGeometry, Geometry rightGeometry) {
+    // RelateNG evaluates adjacent and overlapping collection members as a union.
+    if (hasGeometryCollection(leftGeometry, rightGeometry)) {
+      return RelateNG.relate(leftGeometry, rightGeometry, RelatePredicate.contains());
+    }
     return leftGeometry.contains(rightGeometry);
   }
 
@@ -131,7 +144,7 @@ public class Predicates {
   }
 
   public static boolean within(Geometry leftGeometry, Geometry rightGeometry) {
-    return leftGeometry.within(rightGeometry);
+    return contains(rightGeometry, leftGeometry);
   }
 
   public static boolean covers(Geometry leftGeometry, Geometry rightGeometry) {

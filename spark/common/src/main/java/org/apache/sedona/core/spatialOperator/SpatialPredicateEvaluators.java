@@ -35,10 +35,13 @@ public class SpatialPredicateEvaluators {
 
   public interface ContainsEvaluator extends SpatialPredicateEvaluator {
     default boolean eval(Geometry left, Geometry right) {
-      return left.contains(right);
+      return Predicates.contains(left, right);
     }
 
     default boolean eval(PreparedGeometry left, Geometry right) {
+      if (Predicates.hasGeometryCollection(left.getGeometry(), right)) {
+        return eval(left.getGeometry(), right);
+      }
       return left.contains(right);
     }
   }
@@ -55,10 +58,13 @@ public class SpatialPredicateEvaluators {
 
   public interface WithinEvaluator extends SpatialPredicateEvaluator {
     default boolean eval(Geometry left, Geometry right) {
-      return left.within(right);
+      return Predicates.within(left, right);
     }
 
     default boolean eval(PreparedGeometry left, Geometry right) {
+      if (Predicates.hasGeometryCollection(left.getGeometry(), right)) {
+        return eval(left.getGeometry(), right);
+      }
       return left.within(right);
     }
   }
