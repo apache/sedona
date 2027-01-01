@@ -30,19 +30,25 @@ Sedona Python has implemented serializers and deserializers which allows to conv
 
 ### From GeoPandas to Sedona DataFrame
 
-Run this example from the root of the Sedona repository. Read the shapefile of 32 synthetic points of interest with GeoPandas, then convert the GeoDataFrame to a Spark DataFrame.
+Run this example from the root of the Sedona repository. It reads 32 synthetic points of interest with GeoPandas.
+
+On Spark 4.2 and later, `to_spark_geometry` converts Shapely objects to Spark's native geometry values and requires Shapely 2 or later. On earlier Spark versions, it returns the Shapely objects unchanged. Pass the converted rows to Spark with `itertuples(index=False)` to avoid Arrow type inference for the geometry column.
 
 ```python
 import geopandas as gpd
-from sedona.spark import *
+import pandas as pd
+from sedona.spark import SedonaContext, to_spark_geometry
 
 config = SedonaContext.builder().getOrCreate()
-
 sedona = SedonaContext.create(config)
 
 gdf = gpd.read_file("docs/usecases/data/synthetic_pois.shp")
-
-sedona.createDataFrame(gdf).show(5)
+df = pd.DataFrame(gdf)
+df["geometry"] = df["geometry"].map(to_spark_geometry)
+points = sedona.createDataFrame(df.itertuples(index=False))
+points.selectExpr(
+    "poi_id", "code", "fclass", "name", "ST_AsText(geometry) AS geometry"
+).show(5)
 ```
 
 ```
@@ -81,11 +87,11 @@ create_spatial_dataframe(spark, gdf)
 
 ### From Sedona DataFrame to GeoPandas
 
-Reading data with Spark and converting to GeoPandas
+Use `to_shapely` to convert the collected geometry values before creating the GeoDataFrame.
 
 ```python
 import geopandas as gpd
-from sedona.spark import *
+from sedona.spark import SedonaContext, to_shapely
 
 config = SedonaContext.builder().getOrCreate()
 
@@ -100,6 +106,7 @@ counties.createOrReplaceTempView("county")
 counties_geom = sedona.sql("SELECT *, st_geomFromWKT(geom) as geometry from county")
 
 df = counties_geom.toPandas()
+df["geometry"] = df["geometry"].map(to_shapely)
 gdf = gpd.GeoDataFrame(df, geometry="geometry")
 
 gdf.plot(
