@@ -10,7 +10,7 @@
 <g font-family="Inter, 'Helvetica Neue', Arial, sans-serif">
 <rect x="30" y="74" width="330" height="300" rx="14" fill="#2a181c" stroke="#6e3a24" stroke-width="1.5"/>
 <rect x="30" y="74" width="330" height="40" rx="14" fill="#3a2119"/><rect x="30" y="94" width="330" height="20" fill="#3a2119"/>
-<text x="50" y="100" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="600" fill="#f2913a">WAY · id 239592573</text>
+<text x="50" y="100" font-family="ui-monospace, Menlo, monospace" font-size="13" font-weight="600" fill="#f2913a">WAY · id 2001</text>
 <text x="52" y="150" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#c6ab9c">tags: {highway: <tspan fill="#f7efe7">primary</tspan>}</text>
 <text x="52" y="182" font-family="ui-monospace, Menlo, monospace" font-size="13" fill="#c6ab9c">refs:  <tspan fill="#a8897a">(ordered)</tspan></text>
 <!-- ordered ref chips -->

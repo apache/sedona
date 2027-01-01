@@ -47,14 +47,6 @@
                     <groupId>com.fasterxml.jackson.core</groupId>
                     <artifactId>*</artifactId>
                 </exclusion>
-                <exclusion>
-                    <groupId>it.geosolutions.jaiext.jiffle</groupId>
-                    <artifactId>jt-jiffle-language</artifactId>
-                </exclusion>
-                <exclusion>
-                    <groupId>org.codehaus.janino</groupId>
-                    <artifactId>*</artifactId>
-                </exclusion>
             </exclusions>
         </dependency>
         <dependency>
@@ -170,6 +162,26 @@
                                         <exclude>META-INF/*.SF</exclude>
                                         <exclude>META-INF/*.DSA</exclude>
                                         <exclude>META-INF/*.RSA</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- These classes are derived from j3d.org code under LGPL-2.1, which an ASF
+                                     release must not contain. The straight skeleton code does not use them. -->
+                                <filter>
+                                    <artifact>org.datasyslab:campskeleton</artifact>
+                                    <excludes>
+                                        <exclude>org/twak/utils/triangulate/**</exclude>
+                                    </excludes>
+                                </filter>
+                                <!-- Three tinspin-indexes source files (PointArray, RectArray and TestDraw) say
+                                     they are proprietary to ETH Zurich, unlike the rest of the library, which is
+                                     under the Apache License 2.0. The straight skeleton code does not use them. The
+                                     phtree package wraps the excluded phtree library and cannot work without it. -->
+                                <filter>
+                                    <artifact>org.tinspin:tinspin-indexes</artifact>
+                                    <excludes>
+                                        <exclude>org/tinspin/index/array/**</exclude>
+                                        <exclude>org/tinspin/index/rtree/TestDraw*</exclude>
+                                        <exclude>org/tinspin/index/phtree/**</exclude>
                                     </excludes>
                                 </filter>
                             </filters>

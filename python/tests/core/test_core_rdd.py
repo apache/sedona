@@ -33,6 +33,7 @@ class TestSpatialRDD(TestBase):
         point_rdd = PointRDD(self.spark._sc, point_path, 4, FileDataSplitter.WKT, True)
 
         point_rdd.analyze()
+        assert point_rdd.rawSpatialRDD.count() == 12873
         cnt = point_rdd.countWithoutDuplicates()
         assert cnt == 12796, f"Point RDD should have 12796 but found {cnt}"
 

@@ -79,9 +79,6 @@
         <jts2geojson.version>0.16.1</jts2geojson.version>
         <spatial4j.version>0.8</spatial4j.version>
 
-        <jt-jiffle.version>1.1.31</jt-jiffle.version>
-        <janino-version>3.1.12</janino-version>
-
         <!-- Actual scala, spark and log4j version will be set by activated profiles.
              Setting a default value helps IDE:s that can't make sense of profiles. -->
         <scala.compat.version>2.12</scala.compat.version>
@@ -278,21 +275,6 @@
                 <version>${geotools.version}</version>
                 <scope>${geotools.scope}</scope>
             </dependency>
-            <dependency>
-                <groupId>it.geosolutions.jaiext.jiffle</groupId>
-                <artifactId>jt-jiffle-language</artifactId>
-                <version>${jt-jiffle.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>javax.media</groupId>
-                        <artifactId>*</artifactId>
-                    </exclusion>
-                    <exclusion>
-                        <groupId>it.geosolutions.jaiext.utilities</groupId>
-                        <artifactId>jt-utilities</artifactId>
-                    </exclusion>
-                </exclusions>
-            </dependency>
            <dependency>
                 <groupId>org.apache.hadoop</groupId>
                 <artifactId>hadoop-client</artifactId>
@@ -397,6 +379,16 @@
                 <groupId>org.datasyslab</groupId>
                 <artifactId>campskeleton</artifactId>
                 <version>0.0.2-20260823</version>
+                <exclusions>
+                    <!-- Some phtree source files have a GPL-3.0-or-later header. phtree comes in
+                         through campskeleton's dependency on tinspin-indexes, and Sedona does
+                         not use it. Excluding it here keeps it out of every module and shaded
+                         jar, and out of the dependencies of projects that use Sedona. -->
+                    <exclusion>
+                        <groupId>ch.ethz.globis.phtree</groupId>
+                        <artifactId>phtree</artifactId>
+                    </exclusion>
+                </exclusions>
             </dependency>
             <!-- proj4sedona for CRS transformation (pure Java, no LGPL dependencies) -->
             <dependency>

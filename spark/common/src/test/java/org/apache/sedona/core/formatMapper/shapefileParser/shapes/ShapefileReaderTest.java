@@ -393,7 +393,7 @@ public class ShapefileReaderTest extends TestBase {
     String outputLocation = getShapeFilePath("multipleshapefiles") + "-multischema";
     try {
       String inputLocation = getShapeFilePath("multipleshapefiles");
-      String inputLocation2 = getShapeFilePath("gis_osm_pois_free_1");
+      String inputLocation2 = getShapeFilePath("synthetic_pois");
       FileUtils.copyDirectory(new File(inputLocation), new File(outputLocation));
       FileUtils.copyDirectory(new File(inputLocation2), new File(outputLocation));
       SparkException exception =

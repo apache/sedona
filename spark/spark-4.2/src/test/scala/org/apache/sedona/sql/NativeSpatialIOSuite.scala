@@ -165,7 +165,7 @@ class NativeSpatialIOSuite extends FunSuite with BeforeAndAfterAll {
   }
 
   Seq(
-    ("shapefile", "shapefiles/gis_osm_pois_free_1", Map.empty[String, String]),
+    ("shapefile", "shapefiles/synthetic_pois", Map.empty[String, String]),
     ("geopackage", "geopackage/example.gpkg", Map("tableName" -> "point1")),
     ("stac", "datasource_stac/collection.json", Map.empty[String, String])).foreach {
     case (format, resource, options) =>

@@ -20,7 +20,7 @@
 Sedona SQL 在矢量之外也原生支持栅格数据。本教程使用同一份数据集，把它从加载、检视、可视化、处理、再次可视化到落盘走完一遍完整的流水线，让你能直接看到每一步产出的结果。其他格式、所有算子的速查、以及 Python 端的额外用法，放在文末的参考章节。
 
 !!!note
-    Sedona 中所有栅格函数均使用从 1 开始的索引，唯一例外是 [map algebra](../api/sql/Raster-map-algebra.md)，它使用从 0 开始的索引。
+    Sedona 中所有栅格函数均使用从 1 开始的索引。在[栅格 UDF](../api/sql/Raster-UDF.md) 内部，NumPy 数组的索引从 0 开始。
 
 !!!note
     Sedona 假定地理坐标按经度/纬度顺序排列。若数据是 lat/lon 顺序，请使用 `ST_FlipCoordinates` 交换 X 与 Y。
@@ -103,7 +103,7 @@ Scala、Java、Python、R 等所有 Sedona 语言绑定都已支持栅格能力�
     | :--- | :--- |
     | ![多波段](../image/raster-tutorial/real-rgb.png) | ![单波段](../image/raster-tutorial/real-singleband.png) |
 
-    它们的 `RS_NumBands(rast)` 分别返回 `3` 和 `1`。`RS_Band(rast, ARRAY(1,2,3))`、`RS_MapAlgebra` 等波段级函数在两类栅格上用法一致。
+    它们的 `RS_NumBands(rast)` 分别返回 `3` 和 `1`。`RS_Band(rast, ARRAY(1,2,3))` 等波段级函数在两类栅格上用法一致，[栅格 UDF](../api/sql/Raster-UDF.md) 也是如此。
 
 ### 1. 准备输入场景
 
@@ -254,7 +254,7 @@ SedonaUtils.display_image(
 
 如果不在 notebook 环境，使用 [`RS_AsImage(rast, width)`](../api/sql/Raster-Output/RS_AsImage.md) 得到 HTML `<img>` 标签，或者用 [`RS_AsBase64`](../api/sql/Raster-Output/RS_AsBase64.md) 得到任意图像查看器都能解码的 Base64 字符串。
 
-### 5. 处理 —— 用 map algebra 计算 NDVI
+### 5. 处理 —— 计算 NDVI
 
 归一化植被指数（NDVI）可以把活体植被从其他地物中分离出来：
 
@@ -262,28 +262,29 @@ SedonaUtils.display_image(
 NDVI = (NIR − Red) / (NIR + Red)
 ```
 
-[`RS_MapAlgebra`](../api/sql/Raster-map-algebra.md) 在一个或多个波段上按像素运行一段脚本。输出类型 `'D'`（double）保留 NDVI 的负值范围：
+[栅格 UDF](../api/sql/Raster-UDF.md) 在一个或多个波段上执行逐像素计算。它以 NumPy 数组的形式获得像素，并返回同一网格上的新栅格。先转换为 `float64`（double）可以保留 NDVI 的负值范围，`nodata=float("nan")` 表示结果没有 NODATA 值；如果不传，结果会继承输入栅格第一个波段的 NODATA 值：
 
 ```python
-ndviDf = sedona.sql("""
-    SELECT RS_MapAlgebra(
-               rast, 'D',
-               'out[0] = (rast[1] - rast[0]) / (rast[1] + rast[0] + 1e-6);'
-           ) AS rast
-    FROM rasterDf
-""")
+import numpy as np
+from pyspark.sql.functions import col, udf
+
+from sedona.spark.sql.types import RasterType
+
+
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)  # （波段、高、宽）
+    red, nir = a[0], a[1]
+    return raster.with_bands((nir - red) / (nir + red + 1e-6), nodata=float("nan"))
+
+
+ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
 ndviDf.createOrReplaceTempView("ndviDf")
 ```
 
-![NDVI map algebra 示意](../image/raster-tutorial/ndvi-math.svg)
+![NDVI 示意](../image/raster-tutorial/ndvi-math.svg)
 
-Map algebra 是最通用的处理原语 —— 裁剪、遮罩、阈值过滤、不同波段或不同栅格之间的算术运算，都可以用同样的 `RS_MapAlgebra(rast, pixelType, script)`（或双栅格版本）写出来。脚本语法见 [Map algebra](../api/sql/Raster-map-algebra.md)；其他备选算子（`RS_Clip`、`RS_Resample`、`RS_SetValues`）见下文的 [栅格处理参考](#raster-processing-reference)。
-
-!!!warning
-    `RS_MapAlgebra` 自 `v1.9.1` 起弃用，并将在**未来版本中移除**，请改用
-    [栅格 UDF](../api/sql/Raster-UDF.md)：它用 Python 表达同样的逐像素计算，而且还能直接使用 NumPy、SciPy、
-    scikit-learn 与 rasterio。该函数目前仍然可用，所以本教程照原样运行没有问题，但新代码应改用 UDF；两种写法的
-    对照见 [NDVI：地图代数写法与 UDF 写法](../api/sql/Raster-UDF.md#ndvi-as-map-algebra-and-as-a-udf)。
+栅格 UDF 是最通用的处理原语 —— 遮罩、阈值过滤、不同波段或不同栅格之间的算术运算，都可以用同样的形式写出来，而且像素可以直接交给 NumPy、SciPy、scikit-learn 与 rasterio 处理。详情见[栅格 UDF](../api/sql/Raster-UDF.md)；更多用 UDF 实现的指数见 [Map algebra](../api/sql/Raster-map-algebra.md)；其他备选算子（`RS_Clip`、`RS_Resample`、`RS_SetValues`）见下文的 [栅格处理参考](#raster-processing-reference)。
 
 ### 6. 可视化处理结果
 
@@ -498,7 +499,7 @@ FROM rawdf
 
 {% endraw %}
 
-教程主线使用 `RS_MapAlgebra` 计算 NDVI。完整的算子集合：
+教程主线使用栅格 UDF 计算 NDVI。完整的算子集合：
 
 ### 坐标转换
 
@@ -527,8 +528,8 @@ FROM rawdf
 
 ### 逐像素计算
 
-请使用[栅格 UDF](../api/sql/Raster-UDF.md)。UDF 可以接收一个或多个栅格列，因此已弃用的 `RS_MapAlgebra` 的两种
-形式都有直接对应的写法 —— 下面是双栅格的变化检测场景：
+请使用[栅格 UDF](../api/sql/Raster-UDF.md)。UDF 可以接收一个或多个栅格列 —— 教程主线中的 NDVI 是单栅格的情形，
+下面是双栅格的变化检测场景：
 
 ```python
 import numpy as np
@@ -556,7 +557,7 @@ def delta(after, before):
 )
 ```
 
-单栅格写法、NDVI 的两种写法对照，以及需要注意的限制，见[栅格 UDF](../api/sql/Raster-UDF.md)。
+详情以及需要注意的限制见[栅格 UDF](../api/sql/Raster-UDF.md)。
 
 ## 栅格与矢量互通
 
@@ -721,7 +722,7 @@ band1 = ds.read(1)
 
 ## 在栅格上编写 Python UDF
 
-Python UDF 接收栅格数据，使用 NumPy / SciPy / scikit-learn 等处理，并返回标量或新栅格。本节是入门介绍；完整内容见 [栅格 UDF](../api/sql/Raster-UDF.md)，其中包括何时该选 UDF 而不是 `RS_MapAlgebra`、双栅格 UDF，以及需要注意的各项限制。
+Python UDF 接收栅格数据，使用 NumPy / SciPy / scikit-learn 等处理，并返回标量或新栅格。本节是入门介绍；完整内容见 [栅格 UDF](../api/sql/Raster-UDF.md)，其中包括双栅格 UDF，以及需要注意的各项限制。
 
 ### 栅格 → 标量
 

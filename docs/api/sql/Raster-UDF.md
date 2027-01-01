@@ -26,10 +26,9 @@ scikit-learn, rasterio, or any other library in your Python environment.
 Raster **input** to Python UDFs has been supported since `v1.6.0`. Returning a raster **from** a UDF is
 supported since `v1.9.1`.
 
-UDFs are the recommended way to process rasters in Sedona.
-[`RS_MapAlgebra`](Raster-map-algebra.md) is deprecated since `v1.9.1` and will be removed in a future
-version; [the NDVI example below](#ndvi-as-map-algebra-and-as-a-udf) shows the same calculation in both
-forms to help with migrating.
+UDFs are the recommended way to process rasters in Sedona. They replace the `RS_MapAlgebra` function,
+which has been removed: the [migration guide](../../setup/migration-2.0.md#rs_mapalgebra-removed) shows
+how to rewrite a script as a UDF.
 
 ### Reading pixel data
 
@@ -122,8 +121,7 @@ the output means something different from the scene it came from: a 0/1 mask bui
 `0` would have every unset pixel treated as NODATA by [`RS_ZonalStats`](Raster-Band-Accessors/RS_ZonalStats.md),
 [`RS_Count`](Raster-Band-Accessors/RS_Count.md), and every other function that respects it.
 
-Pass `nodata=` to say what the output means. This is the equivalent of `RS_MapAlgebra`'s `noDataValue`
-argument:
+Pass `nodata=` to say what the output means:
 
 ```python
 NODATA = -9999.0
@@ -152,22 +150,15 @@ Pass `nodata=` explicitly in that case, or clean the holes out of the pixel data
     corrected afterwards with
     [`RS_SetBandNoDataValue`](Raster-Operators/RS_SetBandNoDataValue.md), which also still works.
 
-### NDVI, as map algebra and as a UDF
+### NDVI
 
-The same computation written both ways. With `RS_MapAlgebra`:
-
-```sql
-SELECT RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') AS ndvi
-FROM raster_table
-```
-
-As a UDF:
+A per-pixel calculation over the bands of one raster:
 
 ```python
 @udf(returnType=RasterType())
 def ndvi(raster):
-    # Reads raw values, exactly like the Jiffle script above. If the scene carries
-    # NODATA, use as_numpy_masked() and re-mark the holes — see "Two rasters" below.
+    # Reads raw values. If the scene carries NODATA, use as_numpy_masked() and
+    # re-mark the holes — see "Two rasters" below.
     a = raster.as_numpy().astype(np.float64)
     red, nir = a[0], a[3]
     return raster.with_bands((nir - red) / (nir + red + 1e-10))
@@ -176,15 +167,14 @@ def ndvi(raster):
 df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-Both produce a single-band `double` raster on the input's grid. Note that band indexing differs: Jiffle's
-`rast[0]` and NumPy's `a[0]` are both the first band, but the SQL functions that consume the result
-(`RS_BandAsArray`, `RS_BandNoDataValue`, …) number bands from 1.
+The result is a single-band `double` raster on the input's grid. Note that band indexing differs: NumPy's
+`a[0]` is the first band, but the SQL functions that consume the result (`RS_BandAsArray`,
+`RS_BandNoDataValue`, …) number bands from 1.
 
 ### Two rasters
 
-A UDF takes as many raster columns as you need, which covers what the five-argument form of
-`RS_MapAlgebra` does. Whichever raster you call `with_bands()` on donates the metadata, so pick the one whose
-grid the result belongs to:
+A UDF takes as many raster columns as you need. Whichever raster you call `with_bands()` on donates the
+metadata, so pick the one whose grid the result belongs to:
 
 ```python
 NODATA = -9999.0
@@ -267,8 +257,6 @@ resampling, and cropping to a new extent cannot be done inside a Python UDF. Use
 or [`RS_Clip`](Raster-Operators/RS_Clip.md) before or after the UDF instead, or write the UDF
 [in Scala](#scala-and-java), where this restriction does not apply.
 
-`RS_MapAlgebra` is grid-preserving in the same way, so this is not a difference between the two.
-
 #### Not every NumPy dtype survives
 
 The array you hand to `with_bands()` is mapped onto a Java data buffer type, and three cases need care:
@@ -315,6 +303,6 @@ to write it today.
 
 ### Further reading
 
-* [Map algebra](Raster-map-algebra.md) — the `RS_MapAlgebra` alternative and its Jiffle script syntax
+* [Map algebra](Raster-map-algebra.md) — NDVI and AWEI written as raster UDFs
 * [Raster DataFrames in Python](../../tutorial/raster.md#working-with-raster-dataframes-in-python) — collecting rasters to the driver
 * [Raster functions](Raster-Functions.md) — the full `RS_` operator surface

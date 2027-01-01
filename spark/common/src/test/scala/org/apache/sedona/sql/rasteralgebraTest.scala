@@ -30,7 +30,7 @@ import org.junit.Assert.{assertEquals, assertNotNull, assertNull, assertTrue}
 import org.locationtech.jts.geom.{Coordinate, Geometry}
 import org.scalatest.{BeforeAndAfter, GivenWhenThen}
 
-import java.awt.image.{DataBuffer, SinglePixelPackedSampleModel}
+import java.awt.image.SinglePixelPackedSampleModel
 import java.io.File
 import java.net.URLConnection
 import scala.collection.mutable
@@ -2885,134 +2885,6 @@ class rasteralgebraTest extends TestBaseScala with BeforeAndAfter with GivenWhen
         assert(tile.getRenderedImage.getData != null)
         assert(tile.getNumSampleDimensions == 2)
         tile.dispose(true)
-      }
-    }
-
-    it("Passed RS_MapAlgebra with two raster columns") {
-      var df = sparkSession.read
-        .format("binaryFile")
-        .option("recursiveFileLookup", "true")
-        .option("pathGlobFilter", "*.tif*")
-        .load(resourceFolder + "raster")
-        .selectExpr("path", "RS_FromGeoTiff(content) as rast")
-      df = df
-        .as("r1")
-        .join(df.as("r2"), col("r1.path") === col("r2.path"), "inner")
-        .select(col("r1.rast").alias("rast0"), col("r2.rast").alias("rast1"), col("r1.path"))
-      Seq(null, "b", "s", "i", "f", "d").foreach { pixelType =>
-        val pixelTypeExpr = if (pixelType == null) null else s"'$pixelType'"
-        val dfResult = df
-          .withColumn(
-            "rast_2",
-            expr(
-              s"RS_MapAlgebra(rast0, rast1, $pixelTypeExpr, 'out[0] = rast0[0] * 0.5 + rast1[0] * 0.5;', null)"))
-          .select("path", "rast0", "rast1", "rast_2")
-        dfResult.collect().foreach { row =>
-          val rast0 = row.getAs[GridCoverage2D]("rast0")
-          val rast1 = row.getAs[GridCoverage2D]("rast1")
-          val resultRaster = row.getAs[GridCoverage2D]("rast_2")
-          assert(
-            rast0.getGridGeometry.getGridToCRS2D == resultRaster.getGridGeometry.getGridToCRS2D)
-          val dataType = pixelType match {
-            case null => rast0.getRenderedImage.getSampleModel.getDataType
-            case _ => RasterUtils.getDataTypeCode(pixelType)
-          }
-          assert(resultRaster.getRenderedImage.getSampleModel.getDataType == dataType)
-          val noDataValue = RasterUtils.getNoDataValue(resultRaster.getSampleDimension(0))
-          assert(noDataValue.isNaN)
-          val band0 = MapAlgebra.bandAsArray(rast0, 1)
-          val band1 = MapAlgebra.bandAsArray(rast1, 1)
-          val bandResult = MapAlgebra.bandAsArray(resultRaster, 1)
-          assert(band0.size == bandResult.size)
-          for (i <- band0.indices) {
-            pixelType match {
-              case "b" =>
-                assert(((band0(i) * 0.5 + band1(i) * 0.5).toInt & 0xff) == bandResult(i).toInt)
-              case "s" => assert((band0(i) * 0.5 + band1(i) * 0.5).toShort == bandResult(i))
-              case "i" | null => assert((band0(i) * 0.5 + band1(i) * 0.5).toInt == bandResult(i))
-              case "f" | "d" =>
-                if (band0(i) != 0) {
-                  assert((band0(i) * 0.5 + band1(i) * 0.5) == bandResult(i))
-                } else {
-                  // If the source image has NoDataContainer.GC_NODATA property, Jiffle may convert nodata values in
-                  // source raster to NaN.
-                  assert(bandResult(i) == 0 || bandResult(i).isNaN)
-                }
-            }
-          }
-        }
-      }
-    }
-
-    it("Passed RS_MapAlgebra") {
-      val df = sparkSession.read
-        .format("binaryFile")
-        .option("recursiveFileLookup", "true")
-        .option("pathGlobFilter", "*.tif*")
-        .load(resourceFolder + "raster")
-        .selectExpr("path", "RS_FromGeoTiff(content) as rast")
-      Seq(null, "b", "s", "i", "f", "d").foreach { pixelType =>
-        val pixelTypeExpr = if (pixelType == null) null else s"'$pixelType'"
-        val dfResult = df
-          .withColumn(
-            "rast_2",
-            expr(s"RS_MapAlgebra(rast, $pixelTypeExpr, 'out[0] = rast[0] * 0.5;')"))
-          .select("path", "rast", "rast_2")
-        dfResult.collect().foreach { row =>
-          val rast = row.getAs[GridCoverage2D]("rast")
-          val rast2 = row.getAs[GridCoverage2D]("rast_2")
-          assert(rast.getGridGeometry.getGridToCRS2D == rast2.getGridGeometry.getGridToCRS2D)
-          val dataType = pixelType match {
-            case null => rast.getRenderedImage.getSampleModel.getDataType
-            case _ => RasterUtils.getDataTypeCode(pixelType)
-          }
-          assert(rast2.getRenderedImage.getSampleModel.getDataType == dataType)
-          val noDataValue = RasterUtils.getNoDataValue(rast2.getSampleDimension(0))
-          assert(noDataValue.isNaN)
-          val band = MapAlgebra.bandAsArray(rast, 1)
-          val band2 = MapAlgebra.bandAsArray(rast2, 1)
-          assert(band.size == band2.size)
-          for (i <- band.indices) {
-            pixelType match {
-              case "b" => assert(((band(i) * 0.5).toInt & 0xff) == band2(i).toInt)
-              case "s" => assert((band(i) * 0.5).toShort == band2(i))
-              case "i" | null => assert((band(i) * 0.5).toInt == band2(i))
-              case "f" | "d" =>
-                if (band(i) != 0) {
-                  assert((band(i) * 0.5) == band2(i))
-                } else {
-                  // If the source image has NoDataContainer.GC_NODATA property, Jiffle may convert nodata values in
-                  // source raster to NaN.
-                  assert(band2(i) == 0 || band2(i).isNaN)
-                }
-            }
-          }
-        }
-      }
-    }
-
-    it("Passed RS_MapAlgebra with nodata value") {
-      val df = sparkSession.read
-        .format("binaryFile")
-        .option("recursiveFileLookup", "true")
-        .option("pathGlobFilter", "*.tif*")
-        .load(resourceFolder + "raster")
-        .selectExpr("RS_FromGeoTiff(content) as rast")
-      val dfResult = df
-        .withColumn("rast_2", expr("RS_MapAlgebra(rast, 'us', 'out[0] = rast[0] * 0.2;', 10)"))
-        .select("rast", "rast_2")
-      dfResult.collect().foreach { row =>
-        val rast = row.getAs[GridCoverage2D]("rast")
-        val rast2 = row.getAs[GridCoverage2D]("rast_2")
-        assert(rast2.getRenderedImage.getSampleModel.getDataType == DataBuffer.TYPE_USHORT)
-        val noDataValue = RasterUtils.getNoDataValue(rast2.getSampleDimension(0))
-        assert(noDataValue == 10)
-        val band = MapAlgebra.bandAsArray(rast, 1)
-        val band2 = MapAlgebra.bandAsArray(rast2, 1)
-        assert(band.size == band2.size)
-        for (i <- band.indices) {
-          assert((band(i) * 0.2).toShort == band2(i))
-        }
       }
     }
 

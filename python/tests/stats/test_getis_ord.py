@@ -57,7 +57,10 @@ class TestGetisOrd(TestBase):
         points = [(datum["x"], datum["y"]) for datum in data]
         w = DistanceBand(points, threshold=1.0)
         y = [datum["val"] for datum in data]
-        expected_data = G_Local(y, w, transform="B")
+        # n_jobs=1 keeps PySAL's permutation step in this process. The default
+        # (n_jobs=-1) runs it in joblib worker processes, which have aborted
+        # intermittently in the Spark Connect CI run.
+        expected_data = G_Local(y, w, transform="B", n_jobs=1)
 
         # assert
         actuals = actual_df.orderBy(f.col("id").asc()).collect()
@@ -85,7 +88,7 @@ class TestGetisOrd(TestBase):
         points = [(datum["x"], datum["y"]) for datum in data]
         w = DistanceBand(points, threshold=1.0)
         y = [datum["val"] for datum in data]
-        expected_data = G_Local(y, w, transform="B", star=True)
+        expected_data = G_Local(y, w, transform="B", star=True, n_jobs=1)
 
         # assert
         actuals = actual_df.orderBy(f.col("id").asc()).collect()
@@ -113,7 +116,7 @@ class TestGetisOrd(TestBase):
         points = [(datum["x"], datum["y"]) for datum in data]
         w = DistanceBand(points, threshold=1.0, binary=False)
         y = [datum["val"] for datum in data]
-        expected_data = G_Local(y, w, transform="B")
+        expected_data = G_Local(y, w, transform="B", n_jobs=1)
 
         # assert
         actuals = actual_df.orderBy(f.col("id").asc()).collect()
@@ -141,7 +144,7 @@ class TestGetisOrd(TestBase):
         points = [(datum["x"], datum["y"]) for datum in data]
         w = DistanceBand(points, threshold=1.0, binary=False)
         y = [datum["val"] for datum in data]
-        expected_data = G_Local(y, w, transform="B", star=True)
+        expected_data = G_Local(y, w, transform="B", star=True, n_jobs=1)
 
         # assert
         actuals = actual_df.orderBy(f.col("id").asc()).collect()
