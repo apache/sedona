@@ -159,8 +159,8 @@ class TestFlexibleBands(TestBase):
                 expected = 1.0 + y * 4 + x
                 assert abs(band[y * 4 + x] - expected) < 0.01
 
-    def test_jvm_mapalgebra_after_band_change(self):
-        """JVM-side RS_MapAlgebra works on a raster that had bands changed by UDF."""
+    def test_jvm_band_write_after_band_change(self):
+        """A JVM-side band write works on a raster that had bands changed by UDF."""
         spark = self.spark
 
         @udf(returnType=RasterType())
@@ -177,7 +177,10 @@ class TestFlexibleBands(TestBase):
         )
         result = (
             df.select(select_band1(col("rast")).alias("rast2"))
-            .selectExpr("RS_MapAlgebra(rast2, 'D', 'out[0] = rast[0] + 100;') as rast3")
+            .selectExpr(
+                "RS_AddBandFromArray(rast2, "
+                "transform(RS_BandAsArray(rast2, 1), v -> v + 100), 1) as rast3"
+            )
             .selectExpr("RS_BandAsArray(rast3, 1) as band")
             .first()
         )

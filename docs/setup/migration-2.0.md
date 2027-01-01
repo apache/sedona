@@ -108,6 +108,52 @@ so queries that use it fail until rewritten:
   `RS_SetBandNoDataValue(raster, band, value)`, which declares the new value and leaves the pixels
   as they are.
 
+## `RS_MapAlgebra` is removed { #rs_mapalgebra-removed }
+
+`RS_MapAlgebra`, deprecated since 1.9.1, is removed together with the Jiffle script library it
+ran on, so queries that use it fail until rewritten. The Java methods behind it,
+`org.apache.sedona.common.raster.MapAlgebra.mapAlgebra(...)`, are removed too. Sedona's jars no
+longer contain Jiffle, or the ANTLR and Janino classes that were bundled for it.
+
+Replace a script with a [Raster UDF](../api/sql/Raster-UDF.md). The UDF receives the pixels as a
+NumPy array and returns a raster, and it takes one raster or several, so it covers both forms of
+`RS_MapAlgebra`. For example, NDVI from a raster whose first band is red and fourth band is
+near-infrared:
+
+```python
+# Sedona 1.x
+df.selectExpr(
+    "RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') AS ndvi"
+)
+
+
+# Sedona 2.0
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)
+    return raster.with_bands((a[3] - a[0]) / (a[3] + a[0]), nodata=float("nan"))
+
+
+df.select(ndvi(col("rast")).alias("ndvi"))
+```
+
+The NumPy array numbers bands from 0, as the script did. The array's dtype sets the pixel type
+of the result, which was the `pixelType` argument. `nodata=` replaces the `noDataValue`
+argument: `float("nan")` gives a result with no NODATA value, as `RS_MapAlgebra` did when that
+argument was omitted, and a number sets the value. Without `nodata=`, each band of the result
+inherits the NODATA value of the input band in the same position.
+
+`RS_MapAlgebra` did not read NODATA pixels the same way for every raster. A script saw NaN at
+them in a raster made by `RS_FromGeoTiff`, and the stored values in a raster loaded by
+`sedona.read.format("raster")` with its default options. A UDF reads the same way whatever the
+source of the raster: `as_numpy()` returns the stored values, and
+[`as_numpy_masked()`](../api/sql/Raster-UDF.md#reading-pixel-data) returns NaN at NODATA
+pixels. Read with `as_numpy_masked()` where a result relied on the NaN.
+
+To keep a SQL query, register the UDF with `sedona.udf.register("ndvi", ndvi)` and call
+`ndvi(rast)` in the query. [Raster UDFs](../api/sql/Raster-UDF.md) covers UDFs over two
+rasters, NODATA handling and UDFs written in Scala or Java.
+
 ## `ST_KNN` ranks geometries in the plane only { #st_knn-use_spheroid }
 
 The `use_spheroid` argument of `ST_KNN(a, b, k, use_spheroid)` is removed. `ST_KNN` ranks

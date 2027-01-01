@@ -478,12 +478,10 @@ object Catalog extends AbstractCatalog with Logging {
     function[RS_SquareRoot](),
     function[RS_Subtract]())
 
-  // Raster-Map-Algebra-Operators (the meta map algebra entry point and
-  // band/array conversion helpers used to express map algebra)
-  val rasterMapAlgebraExprs: Seq[FunctionDescription] = Seq(
-    function[RS_AddBandFromArray](),
-    function[RS_BandAsArray](),
-    function[RS_MapAlgebra](null))
+  // Raster-Map-Algebra-Operators (band/array conversion helpers used to
+  // express map algebra)
+  val rasterMapAlgebraExprs: Seq[FunctionDescription] =
+    Seq(function[RS_AddBandFromArray](), function[RS_BandAsArray]())
 
   // Raster-Tiles
   val rasterTileExprs: Seq[FunctionDescription] =

@@ -19,70 +19,26 @@
 
 ## Map Algebra
 
-!!!warning
-    `RS_MapAlgebra` is deprecated since `v1.9.1` and **will be removed in a future version**, in favour of
-    [Raster UDFs](Raster-UDF.md), which cover the same per-pixel calculations in Python and additionally
-    reach NumPy, SciPy, scikit-learn, and rasterio. It still works for now, but existing scripts should be
-    migrated. The [NDVI example below](#ndvi) is written both ways on the Raster UDF page.
-
-    The array-based functions described on this page — `RS_BandAsArray`, `RS_Add`, `RS_NormalizedDifference`
-    and friends — are not deprecated.
-
 Map algebra is a way to perform raster calculations using mathematical expressions. The expression can be a simple arithmetic operation or a complex combination of multiple operations. The expression can be applied to a single raster band or multiple raster bands. The result of the expression is a new raster.
+
+In Sedona, map algebra is written as a [Raster UDF](Raster-UDF.md): a Python function that receives the pixels of a raster as a NumPy array and returns a new raster on the same grid. A UDF takes one raster or several, and the pixels are available to NumPy, SciPy, scikit-learn and rasterio.
+
+!!!note
+    The script-based `RS_MapAlgebra` function has been removed. See the
+    [migration guide](../../setup/migration-2.0.md#rs_mapalgebra-removed) for how to rewrite a script as a
+    Raster UDF.
 
 !!!tip
     To visually inspect the result of a map algebra operation in a Jupyter notebook, use `SedonaUtils.display_image(df)`. It automatically detects raster columns and renders them as images. See [Raster Output docs](Raster-Functions.md#raster-output) for details.
 
-Apache Sedona provides two ways to perform map algebra operations:
+The examples on this page use these imports:
 
-1. Using the `RS_MapAlgebra` function.
-2. Using `RS_BandAsArray` and array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc.
+```python
+import numpy as np
+from pyspark.sql.functions import col, udf
 
-Generally, the `RS_MapAlgebra` function is more flexible and can be used to perform more complex operations. The function takes three to four arguments:
-
-```sql
-RS_MapAlgebra(rast: Raster, pixelType: String, script: String, [noDataValue: Double])
+from sedona.spark.sql.types import RasterType
 ```
-
-* `rast`: The raster to apply the map algebra expression to.
-* `pixelType`: The data type of the output raster. This can be one of `D` (double), `F` (float), `I` (integer), `S` (short), `US` (unsigned short) or `B` (byte). If specified `NULL`, the output raster will have the same data type as the input raster.
-* `script`: The map algebra script. [Refer here for more details on the format.](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`: (Optional) The nodata value of the output raster.
-
-As of version `v1.5.1`, the `RS_MapAlgebra` function allows two raster column inputs, with multi-band rasters supported. The function accepts 5 parameters:
-
-```sql
-RS_MapAlgebra(rast0: Raster, rast1: Raster, pixelType: String, script: String, noDataValue: Double)
-```
-
-* `rast0`: The first raster to apply the map algebra expression to.
-* `rast1`: The second raster to apply the map algebra expression to.
-* `pixelType`: The data type of the output raster. This can be one of `D` (double), `F` (float), `I` (integer), `S` (short), `US` (unsigned short) or `B` (byte). If specified `NULL`, the output raster will have the same data type as the input raster.
-* `script`: The map algebra script. [Refer here for more details on the format.](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle)
-* `noDataValue`: (Not optional) The nodata value of the output raster, `null` is allowed.
-
-Spark SQL Example for two raster input `RS_MapAlgebra`:
-
-```sql
-RS_MapAlgebra(rast0, rast1, 'D', 'out = rast0[0] * 0.5 + rast1[0] * 0.5;', null)
-```
-
-`RS_MapAlgebra` also has good performance, since it is backed by [Jiffle](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle) and can be compiled to Java bytecode for
-execution. We'll demonstrate both approaches to implementing commonly used map algebra operations.
-
-!!!Note
-    The `RS_MapAlgebra` function can cast the output raster to a different data type specified by `pixelType`:
-
-    - If `pixelType` is smaller than the input raster data type, narrowing casts will be performed, which may result in loss of data.
-
-    - If `pixelType` is larger, widening casts will retain data accuracy.
-
-    - If `pixelType` matches the input raster data type, no casting occurs.
-
-    This allows controlling the output pixel data type. Users should consider potential precision impacts when coercing to a smaller type.
-
-!!!Note
-    Jiffle limits scripts to 200 loop iterations per pixel by default, so a runaway `while` loop fails fast instead of hanging the executor. If a script legitimately needs more iterations per pixel, raise (or disable) the limit with the JVM system property `it.geosolutions.jaiext.jiffle.maxIterations` (a negative value disables the limit), e.g. `--conf "spark.executor.extraJavaOptions=-Dit.geosolutions.jaiext.jiffle.maxIterations=10000"`.
 
 ### NDVI
 
@@ -94,17 +50,53 @@ NDVI = (NIR - Red) / (NIR + Red)
 
 where NIR is the near-infrared band and Red is the red band.
 
-Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use the `RS_MapAlgebra` function to do this:
+Assume that we have a bunch of rasters with 4 bands: red, green, blue, and near-infrared. We want to calculate the NDVI for each raster. We can use a Raster UDF to do this:
 
-```sql
-SELECT RS_MapAlgebra(rast, 'D', 'out = (rast[3] - rast[0]) / (rast[3] + rast[0]);') as ndvi FROM raster_table
+```python
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
+    red, nir = a[0], a[3]
+    return raster.with_bands((nir - red) / (nir + red), nodata=float("nan"))
+
+
+df.select(ndvi(col("rast")).alias("ndvi"))
 ```
 
-The Jiffle script is `out = (rast[3] - rast[0]) / (rast[3] + rast[0]);`. The `rast` variable is always bound to the input raster, and
-the `out` variable is bound to the output raster. Jiffle iterates over all the pixels in the input raster and executes the script for each pixel. the `rast[3]` and `rast[0]`
-refers to the current pixel values of the near-infrared and red bands, respectively. The `out` variable is the current output pixel value.
+`as_numpy()` returns the pixels of the raster as an array of shape (bands, height, width), so `a[0]` and `a[3]` are the red and near-infrared bands. NumPy evaluates the expression for all the pixels at once. `with_bands()` puts the new values on the grid of the input raster, and `nodata=float("nan")` says that the result has no NODATA value. Without `nodata=`, the result inherits the NODATA value of the input band in the same position, which here is the red band.
 
-The result of the `RS_MapAlgebra` function is a raster with a single band. The band is of type double, since we specified `D` as the `pixelType` argument.
+The result of the UDF is a raster with a single band. The band is of type double, since the array is `float64`.
+
+### AWEI
+
+The Automated Water Extraction Index (AWEI) is a spectral index that can be used to extract water bodies from remote sensing imagery. The AWEI is calculated from these individual measurements as follows:
+
+```
+AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
+```
+
+AWEI can be implemented in the same way:
+
+```python
+# Assume that the raster includes all 13 Sentinel-2 bands
+@udf(returnType=RasterType())
+def awei(raster):
+    a = raster.as_numpy().astype(np.float64)
+    green, nir, swir2, swir1 = a[2], a[7], a[11], a[12]
+    index = 4 * (green - swir2) - (0.25 * nir + 2.75 * swir1)
+    return raster.with_bands(index, nodata=float("nan"))
+
+
+df.select(awei(col("rast")).alias("awei"))
+```
+
+### More than one raster, and NODATA
+
+A UDF can take several raster columns, for example to subtract one scene from another. See [Two rasters](Raster-UDF.md#two-rasters). The examples above read the raw pixel values and return a raster with no NODATA value. If a raster carries NODATA, read it with `as_numpy_masked()` and declare the NODATA value of the result with `with_bands(..., nodata=)`, as the same section shows.
+
+### Array based functions
+
+Sedona also has SQL functions that calculate on arrays of band values: `RS_BandAsArray` and the array based map algebra functions, such as `RS_Add`, `RS_Multiply`, etc. [Map Algebra Operators](Raster-Functions.md#map-algebra-operators) lists them. Raster UDFs are the recommended way to process rasters.
 
 We can implement the same NDVI calculation using the array based map algebra functions:
 
@@ -122,21 +114,6 @@ SELECT RS_NormalizedDifference(RS_BandAsArray(rast, 1), RS_BandAsArray(rast, 4))
 
 The result of array based map algebra functions is an array of double. User can use `RS_AddBandFromArray` to add the array to a raster as a new band.
 
-### AWEI
-
-The Automated Water Extraction Index (AWEI) is a spectral index that can be used to extract water bodies from remote sensing imagery. The AWEI is calculated from these individual measurements as follows:
-
-```
-AWEI = 4 * (Green - SWIR2) - (0.25 * NIR + 2.75 * SWIR1)
-```
-
-AWEI can be implemented easily using `RS_MapAlgebra`:
-
-```sql
--- Assume that the raster includes all 13 Sentinel-2 bands
-SELECT RS_MapAlgebra(rast, 'D', 'out = 4 * (rast[2] - rast[11]) - (0.25 * rast[7] + 2.75 * rast[12]);') as awei FROM raster_table
-```
-
 We can also implement the same AWEI calculation using array based map algebra functions. The code looks more verbose:
 
 ```sql
@@ -153,6 +130,5 @@ FROM raster_table) t
 
 ### Further Reading
 
-* [Jiffle language summary](https://github.com/geosolutions-it/jai-ext/wiki/Jiffle---language-summary)
-* [Raster UDFs](Raster-UDF.md) — the same operations in Python, with NumPy and rasterio
+* [Raster UDFs](Raster-UDF.md) — reading pixels, NODATA, UDFs over two rasters, rasterio, and the limits
 * [Raster operators](Raster-Functions.md#raster-operators)

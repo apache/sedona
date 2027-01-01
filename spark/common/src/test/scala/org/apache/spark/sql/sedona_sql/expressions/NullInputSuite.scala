@@ -144,18 +144,6 @@ class NullInputSuite extends TestBaseScala {
     assert(row.isNullAt(4) && row.getInt(5) == 2)
   }
 
-  it("requires map algebra scripts and source rasters") {
-    val row = sparkSession
-      .sql("""
-        |SELECT RS_MapAlgebra(r, NULL, NULL),
-        |       RS_MapAlgebra(NULL, NULL, 'out = rast[0];', NULL),
-        |       RS_MapAlgebra(r, NULL, NULL, 'out = rast[0];', NULL)
-        |FROM (SELECT RS_MakeEmptyRaster(1, 1, 1, 0.0, 0.0, 1.0) AS r)
-        |""".stripMargin)
-      .head()
-    assert(row.toSeq.forall(_ == null))
-  }
-
   it("propagates null arrays in raster expressions") {
     val row = sparkSession
       .sql("""

@@ -3,7 +3,7 @@ date:
   created: 2026-09-25
 links:
   - "SEDONA-231: Redundant Serde Elimination": https://github.com/apache/sedona/pull/792
-  - Map algebra in Sedona: https://sedona.apache.org/latest/api/sql/Raster-Map-Algebra-Operators/RS_MapAlgebra/
+  - Map algebra in Sedona: https://sedona.apache.org/1.9.1/api/sql/Raster-Map-Algebra-Operators/RS_MapAlgebra/
   - Sedona Python setup: https://sedona.apache.org/latest/setup/install-python/
 authors:
   - jia

@@ -20,7 +20,7 @@
 Sedona SQL works with raster data alongside vectors. This tutorial walks a single dataset through a complete pipeline — load, inspect, visualize, process, visualize again, save — so you can see what each step produces. Reference material for additional formats, operators, and Python-side workflows follows at the end.
 
 !!!note
-    Sedona uses 1-based indexing for all raster functions except [map algebra](../api/sql/Raster-map-algebra.md), which uses 0-based indexing.
+    Sedona uses 1-based indexing for all raster functions. Inside a [Raster UDF](../api/sql/Raster-UDF.md), the NumPy arrays are indexed from 0.
 
 !!!note
     Sedona assumes geographic coordinates are in longitude/latitude order. If your data is lat/lon, swap axes with `ST_FlipCoordinates`.
@@ -103,7 +103,7 @@ The walkthrough uses a single 2-band GeoTIFF — red and near-infrared reflectan
     | :--- | :--- |
     | ![Multi-band](../image/raster-tutorial/real-rgb.png) | ![Single-band](../image/raster-tutorial/real-singleband.png) |
 
-    `RS_NumBands(rast)` would return `3` and `1` respectively. Band-level functions like `RS_Band(rast, ARRAY(1,2,3))` and `RS_MapAlgebra` work the same way on both.
+    `RS_NumBands(rast)` would return `3` and `1` respectively. Band-level functions like `RS_Band(rast, ARRAY(1,2,3))` work the same way on both, and so do [Raster UDFs](../api/sql/Raster-UDF.md).
 
 ### 1. Create the input scene
 
@@ -257,7 +257,7 @@ Band 1 is the red channel — mostly featureless bare ground. Band 2 (NIR) light
 
 Outside a notebook, use [`RS_AsImage(rast, width)`](../api/sql/Raster-Output/RS_AsImage.md) to get an HTML `<img>` tag, or [`RS_AsBase64`](../api/sql/Raster-Output/RS_AsBase64.md) for a Base64 string that any image viewer can decode.
 
-### 5. Process — compute NDVI with map algebra
+### 5. Process — compute NDVI
 
 The Normalized Difference Vegetation Index isolates live vegetation:
 
@@ -265,30 +265,29 @@ The Normalized Difference Vegetation Index isolates live vegetation:
 NDVI = (NIR − Red) / (NIR + Red)
 ```
 
-[`RS_MapAlgebra`](../api/sql/Raster-map-algebra.md) runs a per-pixel script over one or more bands. Output type `'D'` (double) preserves the negative side of the NDVI range:
+A [Raster UDF](../api/sql/Raster-UDF.md) runs a per-pixel calculation over one or more bands. It receives the pixels as a NumPy array and returns a new raster on the same grid. Converting to `float64` (double) preserves the negative side of the NDVI range, and `nodata=float("nan")` says that the result has no NODATA value. Without it, the result would inherit the NODATA value of the input's first band:
 
 ```python
-ndviDf = sedona.sql("""
-    SELECT RS_MapAlgebra(
-               rast, 'D',
-               'out[0] = (rast[1] - rast[0]) / (rast[1] + rast[0] + 1e-6);'
-           ) AS rast
-    FROM rasterDf
-""")
+import numpy as np
+from pyspark.sql.functions import col, udf
+
+from sedona.spark.sql.types import RasterType
+
+
+@udf(returnType=RasterType())
+def ndvi(raster):
+    a = raster.as_numpy().astype(np.float64)  # (bands, height, width)
+    red, nir = a[0], a[1]
+    return raster.with_bands((nir - red) / (nir + red + 1e-6), nodata=float("nan"))
+
+
+ndviDf = rasterDf.select(ndvi(col("rast")).alias("rast"))
 ndviDf.createOrReplaceTempView("ndviDf")
 ```
 
-![NDVI map-algebra detail](../image/raster-tutorial/ndvi-math.svg)
+![NDVI detail](../image/raster-tutorial/ndvi-math.svg)
 
-Map algebra is the most general processing primitive — clipping, masking, thresholding, and arithmetic between bands or between rasters all fit the same `RS_MapAlgebra(rast, pixelType, script)` (or two-raster) shape. See [Map algebra](../api/sql/Raster-map-algebra.md) for the script syntax and [Raster processing](#raster-processing-reference) below for alternatives (`RS_Clip`, `RS_Resample`, `RS_SetValues`).
-
-!!!warning
-    `RS_MapAlgebra` is deprecated since `v1.9.1` and **will be removed in a future version**, in favour of
-    [Raster UDFs](../api/sql/Raster-UDF.md), which express the same per-pixel calculations in Python and
-    additionally reach NumPy, SciPy, scikit-learn, and rasterio. It still works, so this walkthrough runs as
-    written, but new code should use a UDF — see
-    [NDVI as map algebra and as a UDF](../api/sql/Raster-UDF.md#ndvi-as-map-algebra-and-as-a-udf) for the
-    same calculation written both ways.
+A Raster UDF is the most general processing primitive — masking, thresholding, and arithmetic between bands or between rasters all fit the same shape, and the pixels are available to NumPy, SciPy, scikit-learn, and rasterio. See [Raster UDFs](../api/sql/Raster-UDF.md) for the details, [Map algebra](../api/sql/Raster-map-algebra.md) for more indices written as UDFs, and [Raster processing](#raster-processing-reference) below for alternatives (`RS_Clip`, `RS_Resample`, `RS_SetValues`).
 
 ### 6. Visualize the processed raster
 
@@ -533,7 +532,7 @@ FROM rawdf
 
 ## Raster processing reference
 
-The walkthrough used `RS_MapAlgebra` for NDVI. The full operator surface:
+The walkthrough used a Raster UDF for NDVI. The full operator surface:
 
 ### Coordinate translation
 
@@ -562,8 +561,8 @@ The walkthrough used `RS_MapAlgebra` for NDVI. The full operator surface:
 
 ### Per-pixel calculations
 
-Use a [Raster UDF](../api/sql/Raster-UDF.md). A UDF takes one raster column or several, so both shapes of the
-deprecated `RS_MapAlgebra` have a direct equivalent — here is the two-raster change-detection case:
+Use a [Raster UDF](../api/sql/Raster-UDF.md). A UDF takes one raster column or several — the walkthrough's
+NDVI is the single-raster case, and here is the two-raster change-detection case:
 
 ```python
 import numpy as np
@@ -591,8 +590,7 @@ def delta(after, before):
 )
 ```
 
-See [Raster UDFs](../api/sql/Raster-UDF.md) for the single-raster form, NDVI written both ways, and the
-limits to be aware of.
+See [Raster UDFs](../api/sql/Raster-UDF.md) for the details and the limits to be aware of.
 
 ## Raster–vector interop
 
@@ -749,7 +747,7 @@ band1 = ds.read(1)
 
 ## Python UDFs over rasters
 
-Python UDFs receive raster data, process it with NumPy / SciPy / scikit-learn / etc., and return either a scalar value or a new raster. This section is an introduction; see [Raster UDFs](../api/sql/Raster-UDF.md) for the full treatment, including when to prefer a UDF over `RS_MapAlgebra`, two-raster UDFs, and the limits to be aware of.
+Python UDFs receive raster data, process it with NumPy / SciPy / scikit-learn / etc., and return either a scalar value or a new raster. This section is an introduction; see [Raster UDFs](../api/sql/Raster-UDF.md) for the full treatment, including two-raster UDFs and the limits to be aware of.
 
 ### Raster to scalar
 

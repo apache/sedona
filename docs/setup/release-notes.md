@@ -116,6 +116,10 @@ This is a major release. It adds Spark 4.2 with Spark's native spatial types, Ge
   `RS_ReplaceBandNoDataValue(raster, bandIndex, noDataValue)`. Change
   `RS_SetBandNoDataValue(raster, band, value, true)` to `RS_ReplaceBandNoDataValue(raster, band, value)`,
   and drop a `false` fourth argument.
+* **`RS_MapAlgebra` is removed**: the function, deprecated since 1.9.1, is removed together with
+  the Jiffle script library it ran on, and Sedona's jars no longer contain Jiffle. Rewrite a
+  script as a [Raster UDF](../api/sql/Raster-UDF.md). See
+  [`RS_MapAlgebra` is removed](migration-2.0.md#rs_mapalgebra-removed) for an example.
 * **`ST_KNN` no longer takes `use_spheroid`**: the fourth argument of `ST_KNN` is now
   `include_tie_breakers`. A query that still passes `ST_KNN(a, b, k, true)` does not fail: it
   ranks the neighbors in the plane and also returns ties. To rank neighbors on the sphere, use the

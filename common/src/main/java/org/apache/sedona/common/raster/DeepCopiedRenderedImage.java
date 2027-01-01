@@ -438,9 +438,9 @@ public final class DeepCopiedRenderedImage
    * IllegalArgumentException} when wrapping this image in a {@link
    * javax.media.jai.RenderedImageAdapter}.
    *
-   * <p>This method applies the same self-healing pattern used by {@link MapAlgebra#fetchColorModel}
-   * and {@link RasterUtils#clone}: check compatibility first, then try {@link
-   * PlanarImage#createColorModel}, then fall back to {@link BogusColorSpace}.
+   * <p>This method applies the same self-healing pattern used by {@link RasterUtils#clone}: check
+   * compatibility first, then try {@link PlanarImage#createColorModel}, then fall back to {@link
+   * BogusColorSpace}.
    *
    * @param colorModel the deserialized ColorModel (may be incompatible)
    * @param sampleModel the actual SampleModel from the deserialized raster data
