@@ -18,7 +18,9 @@ OpenStreetMap is the world's map — every road, café, and coastline, edited by
 
 <!-- more -->
 
-SedonaSpark reads `.osm.pbf` natively. Point the `osmpbf` format at a file and you get a Sedona DataFrame of raw OSM elements — no conversion step. And because Sedona is a distributed engine, that one-line read fans out across a cluster: a planet-scale file is just more partitions. From there it's ordinary Spatial SQL: assemble geometries, filter by tag, measure, join. Every snippet below runs against the small **Monaco** extract that ships in Sedona's test resources, so you can reproduce it verbatim — and scale it up unchanged.
+SedonaSpark reads `.osm.pbf` natively. Point the `osmpbf` format at a file and you get a Sedona DataFrame of raw OSM elements — no conversion step. And because Sedona is a distributed engine, that one-line read fans out across a cluster: a planet-scale file is just more partitions. From there it's ordinary Spatial SQL: assemble geometries, filter by tag, measure, join.
+
+To follow along, download the [Monaco extract from Geofabrik](https://download.geofabrik.de/europe/monaco.html) and save it as `monaco-latest.osm.pbf` in your working directory. The results below reflect an earlier snapshot of data from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright). Counts will vary as the map changes.
 
 ## One line to raw OSM
 
@@ -27,10 +29,7 @@ from sedona.spark import SedonaContext
 
 sedona = SedonaContext.create(SedonaContext.builder().master("local[*]").getOrCreate())
 
-# a regional extract from Geofabrik, or Sedona's bundled Monaco sample
-osm = sedona.read.format("osmpbf").load(
-    "spark/common/src/test/resources/osmpbf/monaco-latest.osm.pbf"
-)
+osm = sedona.read.format("osmpbf").load("monaco-latest.osm.pbf")
 osm.createOrReplaceTempView("osm")
 osm.printSchema()
 ```
@@ -76,18 +75,6 @@ sedona.sql("""
     WHERE  kind = 'node' AND tags['amenity'] IS NOT NULL
     ORDER BY id LIMIT 5
 """).show(truncate=False)
-```
-
-```
-+--------+-------+------------------------------+------------------------+
-|id      |amenity|name                          |geom                    |
-+--------+-------+------------------------------+------------------------+
-|25191432|parking|Parking du Chemin des Pêcheurs|POINT (7.42711 43.73128)|
-|25230434|fuel   |Esso                          |POINT (7.41209 43.72851)|
-|25239190|parking|null                          |POINT (7.42919 43.74531)|
-|25239191|parking|Parking du centre commercial  |POINT (7.41792 43.7309) |
-|25249199|parking|Parking de la Gare            |POINT (7.41908 43.7389) |
-+--------+-------+------------------------------+------------------------+
 ```
 
 ## Ways are just node IDs — assemble the lines
@@ -182,16 +169,6 @@ sedona.sql("""
     FROM   osm WHERE tags['name'] IS NOT NULL
     ORDER BY version DESC LIMIT 3
 """).show(truncate=False)
-```
-
-```
-+--------+--------------------------+-------+
-|kind    |name                      |version|
-+--------+--------------------------+-------+
-|relation|France métropolitaine     |800    |
-|relation|Provence-Alpes-Côte d'Azur|774    |
-|relation|France (terres)           |614    |
-+--------+--------------------------+-------+
 ```
 
 !!! note "A note on the metadata fields"

@@ -19,7 +19,7 @@ Anyone can look at a map and see clumps. The interesting questions are the ones 
 
 Sedona ships a spatial statistics module — `sedona.stats` — that answers those questions as DataFrame operations: **Moran's I** for global autocorrelation, **Getis-Ord Gi\*** for hotspot significance, **DBSCAN** for density clustering, and **Local Outlier Factor** for spatial anomalies. The classic exploratory-spatial-analysis toolkit, running distributed.
 
-This post works through all four as one investigation, on a dataset that ships in the Sedona repo: **12,873 OpenStreetMap points of interest** from western Poland's Lubusz region. (Poland is the home country of Sedona PMC member Pawel — which is how a slice of it became the project's sample data.) Loaded straight from the bundled shapefile:
+This investigation used **12,873 OpenStreetMap points of interest** from western Poland's Lubusz region. The results and maps below are based on that snapshot (© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)). To follow along, supply your own point shapefile in EPSG:4326 with `fclass` and `name` attributes. Replace the path below with the path to your file. The results will depend on the points you use.
 
 ```python
 from sedona.spark import SedonaContext
@@ -27,7 +27,7 @@ from sedona.spark import SedonaContext
 sedona = SedonaContext.create(SedonaContext.builder().master("local[*]").getOrCreate())
 sedona.sparkContext.setCheckpointDir("/tmp/sedona-ckpt")
 
-pois = sedona.read.format("shapefile").load("docs/usecases/data")
+pois = sedona.read.format("shapefile").load("/path/to/points_of_interest.shp")
 pois.createOrReplaceTempView("pois")
 ```
 
@@ -120,25 +120,13 @@ lof = local_outlier_factor(pois, k=20)
 lof.orderBy("lof", ascending=False).select("fclass", "name", "lof").show(5)
 ```
 
-```
-+-------------+----------------+-----+
-|fclass       |name            |lof  |
-+-------------+----------------+-----+
-|ruins        |                |35.44|
-|hunting_stand|                |31.18|
-|hunting_stand|                |30.67|
-|attraction   |Sosna „Waligóra”|30.19|
-|motel        |Motel Europa    |29.69|
-+-------------+----------------+-----+
-```
-
 ![The ten highest-LOF points highlighted against the dimmed dataset — isolated ruins, hunting stands, and one celebrity pine](spatial-stats-outliers.png)
 
 The algorithm has no idea what these features are — and it independently surfaced ruins in the forest, hunting stands, a roadside motel, and **Sosna Waligóra**: a celebrity pine near Sulechów with a six-metre waistline, long billed as the thickest in Poland, holding court entirely alone beside a country road. The detector's verdict, in effect: *this tree has no neighbors*. Correct — and when your outlier detector independently rediscovers a beloved national monument whose whole scene is standing alone, it's working.
 
 ## The same code at any scale
 
-Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's `ST_KNN` join — so the same snippets run on 12 thousand points from a bundled shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.
+Everything above is a DataFrame in, a DataFrame out. The neighborhood weights are built with distributed distance joins, DBSCAN's connectivity resolves through connected components across partitions, and LOF's neighbor search rides Sedona's `ST_KNN` join — so the same snippets run on 12 thousand points from a local shapefile or on hundreds of millions of GPS pings on a cluster. No sampling step, no "export to a stats package." The one exception is DBSCAN on geographies: it sends the points to every machine, so they have to fit in memory.
 
 So next time someone squints at a dot map and says "looks clustered" — prove it, with a z-score, at scale.
 

@@ -30,36 +30,38 @@ Sedona Python 已实现序列化器与反序列化器，可以将 Sedona Geometr
 
 ### 从 GeoPandas 到 Sedona DataFrame
 
-使用 GeoPandas 的 `read_file` 方法从 shapefile 加载数据，并基于 GeoDataFrame 创建 Spark DataFrame：
+在 Sedona 仓库的根目录下运行以下示例，使用 GeoPandas 读取 32 个模拟兴趣点。
+
+在 Spark 4.2 及以上版本中，`to_spark_geometry` 将 Shapely 对象转换为 Spark 原生几何值，需要 Shapely 2 及以上版本。在较早的 Spark 版本中，该函数原样返回 Shapely 对象。使用 `itertuples(index=False)` 将转换后的数据逐行传给 Spark，避免由 Arrow 推断几何列的类型。
 
 ```python
 import geopandas as gpd
-from sedona.spark import *
+import pandas as pd
+from sedona.spark import SedonaContext, to_spark_geometry
 
 config = SedonaContext.builder().getOrCreate()
-
 sedona = SedonaContext.create(config)
 
-gdf = gpd.read_file("gis_osm_pois_free_1.shp")
-
-sedona.createDataFrame(gdf).show()
+gdf = gpd.read_file("docs/usecases/data/synthetic_pois.shp")
+df = pd.DataFrame(gdf)
+df["geometry"] = df["geometry"].map(to_spark_geometry)
+points = sedona.createDataFrame(df.itertuples(index=False))
+points.selectExpr(
+    "poi_id", "code", "fclass", "name", "ST_AsText(geometry) AS geometry"
+).show(5)
 ```
 
-输出如下：
-
 ```
-
-+---------+----+-----------+--------------------+--------------------+
-|   osm_id|code|     fclass|                name|            geometry|
-+---------+----+-----------+--------------------+--------------------+
-| 26860257|2422|  camp_site|            de Kroon|POINT (15.3393145...|
-| 26860294|2406|     chalet|      Leśne Ustronie|POINT (14.8709625...|
-| 29947493|2402|      motel|                null|POINT (15.0946636...|
-| 29947498|2602|        atm|                null|POINT (15.0732014...|
-| 29947499|2401|      hotel|                null|POINT (15.0696777...|
-| 29947505|2401|      hotel|                null|POINT (15.0155749...|
-+---------+----+-----------+--------------------+--------------------+
-
++----------+----+-------+------------+-----------------+
+|    poi_id|code| fclass|        name|         geometry|
++----------+----+-------+------------+-----------------+
+|P000000001|1001|   park|      Site 1|    POINT (15 52)|
+|P000000002|1002| school|      Site 2|POINT (15.002 52)|
+|P000000003|1003|   cafe|Café Central|POINT (15.004 52)|
+|P000000004|1004|library|      Site 4|POINT (15.006 52)|
+|P000000005|1001|   park|      Site 5|POINT (15.008 52)|
++----------+----+-------+------------+-----------------+
+only showing top 5 rows
 ```
 
 如需借助 Arrow 优化加快转换速度，可以使用 `create_spatial_dataframe`，它接收 SparkSession 与 GeoDataFrame 作为参数，返回 Sedona DataFrame：
@@ -84,11 +86,11 @@ create_spatial_dataframe(spark, gdf)
 
 ### 从 Sedona DataFrame 到 GeoPandas
 
-用 Spark 读取数据并转换为 GeoPandas：
+创建 GeoDataFrame 之前，使用 `to_shapely` 将收集到的几何值转换为 Shapely 对象。
 
 ```python
 import geopandas as gpd
-from sedona.spark import *
+from sedona.spark import SedonaContext, to_shapely
 
 config = SedonaContext.builder().getOrCreate()
 
@@ -103,6 +105,7 @@ counties.createOrReplaceTempView("county")
 counties_geom = sedona.sql("SELECT *, st_geomFromWKT(geom) as geometry from county")
 
 df = counties_geom.toPandas()
+df["geometry"] = df["geometry"].map(to_shapely)
 gdf = gpd.GeoDataFrame(df, geometry="geometry")
 
 gdf.plot(

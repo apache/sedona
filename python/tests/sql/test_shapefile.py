@@ -33,23 +33,28 @@ class TestShapefile(TestBase):
             assert len(row) == 1
             assert to_shapely(row["geometry"]).geom_type in ("Polygon", "MultiPolygon")
 
-    def test_read_osm_pois(self):
+    def test_read_synthetic_pois(self):
         input_location = os.path.join(
-            tests_resource, "shapefiles/gis_osm_pois_free_1/gis_osm_pois_free_1.shp"
+            tests_resource, "shapefiles/synthetic_pois/synthetic_pois.shp"
         )
         df = self.spark.read.format("shapefile").load(input_location)
         assert df.count() == 12873
+        names = {
+            row["poi_id"]: row["name"]
+            for row in df.where("poi_id IN ('P000000003', 'P000000201')").collect()
+        }
+        assert names == {"P000000003": "Café Central", "P000000201": "Garden\nPavilion"}
         rows = df.take(100)
         for row in rows:
             assert len(row) == 5
             assert to_shapely(row["geometry"]).geom_type == "Point"
-            assert isinstance(row["osm_id"], str)
+            assert isinstance(row["poi_id"], str)
             assert isinstance(row["fclass"], str)
             assert isinstance(row["name"], str)
             assert isinstance(row["code"], int)
 
     def test_customize_geom_and_key_columns(self):
-        input_location = os.path.join(tests_resource, "shapefiles/gis_osm_pois_free_1")
+        input_location = os.path.join(tests_resource, "shapefiles/synthetic_pois")
         df = (
             self.spark.read.format("shapefile")
             .option("geometry.name", "geom")
@@ -62,7 +67,7 @@ class TestShapefile(TestBase):
             assert len(row) == 6
             assert to_shapely(row["geom"]).geom_type == "Point"
             assert isinstance(row["fid"], int)
-            assert isinstance(row["osm_id"], str)
+            assert isinstance(row["poi_id"], str)
             assert isinstance(row["fclass"], str)
             assert isinstance(row["name"], str)
             assert isinstance(row["code"], int)
