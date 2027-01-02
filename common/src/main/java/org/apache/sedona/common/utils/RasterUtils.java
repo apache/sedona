@@ -700,7 +700,7 @@ public class RasterUtils {
    * @return Data type code
    */
   public static int getDataTypeCode(String s) {
-    switch (s.toUpperCase()) {
+    switch (s.toUpperCase(Locale.ROOT)) {
       case "D":
       case "REAL_64BITS":
         return 5;
