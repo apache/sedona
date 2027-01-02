@@ -48,7 +48,6 @@ public class GeometryLocateAlongProcessor {
     BiFunction<Geometry, double[], Geometry> function =
         processor.geometryFunctions.get(geometry.getClass());
     if (function != null) {
-      // without M every measure is NaN, and the line case would return NaN points
       if (!hasMeasures(geometry)) {
         throw new IllegalArgumentException("Input geometry does not have a measure dimension");
       }
@@ -111,6 +110,10 @@ public class GeometryLocateAlongProcessor {
       double position;
 
       double measure1 = coordinate1.getM(), measure2 = coordinate2.getM();
+
+      if (Double.isNaN(measure) || Double.isNaN(measure1) || Double.isNaN(measure2)) {
+        continue;
+      }
 
       if ((measure < Math.min(measure1, measure2)) || (measure > Math.max(measure1, measure2))) {
         continue;
