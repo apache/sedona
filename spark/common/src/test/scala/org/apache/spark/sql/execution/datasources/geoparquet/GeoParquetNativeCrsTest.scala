@@ -34,6 +34,28 @@ class GeoParquetNativeCrsTest extends FunSuite {
     intercept[IllegalArgumentException] { GeoParquetNativeCrs.readSrid("g", custom) }
   }
 
+  test("a BoundCRS uses the source identifier only when no outer identifier resolves") {
+    val bound = parse("""{"type":"BoundCRS",
+        | "source_crs":{"ids":[{"authority":"EPSG","code":"27700"}]},
+        | "target_crs":{"id":{"authority":"EPSG","code":4326}}}""".stripMargin)
+    assert(GeoParquetNativeCrs.readSrid("g", Some(bound)) == 27700)
+    assert(GeoParquetNativeCrs.readSrid("g", Some(bound merge epsg3857)) == 3857)
+
+    val targetOnly =
+      parse("""{"type":"BoundCRS","target_crs":{"id":{"authority":"EPSG","code":4326}}}""")
+    assert(GeoParquetMetaData.extractSridFromCrs(Some(targetOnly)) == 0)
+    intercept[IllegalArgumentException] { GeoParquetNativeCrs.readSrid("g", Some(targetOnly)) }
+  }
+
+  test("a BoundCRS source identifier retains its registry version for native write checks") {
+    val bound = parse(
+      """{"type":"BoundCRS","source_crs":{"id":{"authority":"EPSG","code":27700,"version":"v1"}}}""")
+    val error = intercept[IllegalArgumentException] {
+      GeoParquetNativeCrs.writeCrs("g", 27700, Some(Some(bound)))
+    }
+    assert(error.getMessage.contains("names version"))
+  }
+
   test("fixed native type supplies CRS even when a file has no non-null geometry") {
     assert(GeoParquetNativeCrs.writeCrs("g", 4326, None).isEmpty)
     assert(GeoParquetNativeCrs.writeCrs("g", 0, None).contains(JNull))

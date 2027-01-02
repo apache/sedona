@@ -196,7 +196,8 @@ object GeoParquetMetaData {
    *   - If the CRS field is absent (None), the CRS is OGC:CRS84 (EPSG:4326).
    *   - If the CRS field is explicitly null, the CRS is unknown (SRID 0).
    *   - If the CRS field is a PROJJSON object with an "id" or "ids" containing "authority" and
-   *     "code", the first recognized identifier is used as the SRID.
+   *     "code", the first recognized identifier is used as the SRID. A BoundCRS without a
+   *     recognized identifier uses the identifier of its source CRS.
    *
    * @param crs
    *   The CRS field from GeoParquet column metadata.
@@ -215,7 +216,6 @@ object GeoParquetMetaData {
         // CRS explicitly null: unknown CRS
         0
       case Some(projjson) =>
-        // GeoParquet uses a declared top-level PROJJSON identifier as the SRID.
         // Reading the identifier directly also supports CRS objects that omit the
         // optional definition fields that a projection engine would need.
         sridIdentifier(projjson).map(_._2).getOrElse(0)
@@ -255,10 +255,19 @@ object GeoParquetMetaData {
 
   /**
    * The identifier of a PROJJSON object that gives its SRID, together with that SRID: `id` when
-   * it names a known CRS, otherwise the first entry of `ids` that does. None when no identifier
-   * names a known CRS.
+   * it names a known CRS, otherwise the first entry of `ids` that does. For a BoundCRS, the
+   * coordinates are in the source CRS, not the target of the transformation.
    */
   private[geoparquet] def sridIdentifier(projjson: JValue): Option[(JValue, Int)] = {
+    directIdentifier(projjson).orElse {
+      projjson \ "type" match {
+        case JString("BoundCRS") => directIdentifier(projjson \ "source_crs")
+        case _ => None
+      }
+    }
+  }
+
+  private def directIdentifier(projjson: JValue): Option[(JValue, Int)] = {
     val identifiers = (projjson \ "id") +: (projjson \ "ids" match {
       case JArray(ids) => ids
       case _ => Nil
