@@ -1400,6 +1400,7 @@ public class Functions {
   }
 
   public static Geometry closestPoint(Geometry left, Geometry right) {
+    GeomUtils.checkSameSRID(left, right);
     DistanceOp distanceOp = new DistanceOp(left, right);
     try {
       Coordinate[] closestPoints = distanceOp.nearestPoints();
@@ -1409,8 +1410,14 @@ public class Functions {
     }
   }
 
-  @NullOnEmpty
   public static Geometry shortestLine(Geometry left, Geometry right) {
+    GeomUtils.checkSameSRID(left, right);
+    return shortestLineInSameSRID(left, right);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Geometry shortestLineInSameSRID(Geometry left, Geometry right) {
     DistanceOp distanceOp = new DistanceOp(left, right);
     Coordinate[] closestPoints = distanceOp.nearestPoints();
     return left.getFactory().createLineString(closestPoints);
@@ -1866,8 +1873,14 @@ public class Functions {
         geom.getFactory().createMultiPolygon(polygons.toArray(new Polygon[0])));
   }
 
-  @NullOnEmpty
   public static Double lineLocatePoint(Geometry geom, Geometry point) {
+    GeomUtils.checkSameSRID(geom, point);
+    return lineLocatePointInSameSRID(geom, point);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Double lineLocatePointInSameSRID(Geometry geom, Geometry point) {
     double length = geom.getLength();
     LengthIndexedLine indexedLine = new LengthIndexedLine(geom);
     return indexedLine.indexOf(point.getCoordinate()) / length;
@@ -2025,8 +2038,14 @@ public class Functions {
     return longestLine.getLength();
   }
 
-  @NullOnEmpty
   public static Geometry longestLine(Geometry geom1, Geometry geom2) {
+    GeomUtils.checkSameSRID(geom1, geom2);
+    return longestLineInSameSRID(geom1, geom2);
+  }
+
+  // An empty geometry must not mask an SRID error in the input pair.
+  @NullOnEmpty
+  private static Geometry longestLineInSameSRID(Geometry geom1, Geometry geom2) {
     double maxLength = -Double.MAX_VALUE;
     Coordinate longestStart = null;
     Coordinate longestEnd = null;
