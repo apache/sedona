@@ -7408,6 +7408,62 @@ public class FunctionsTest extends TestBase {
         "LINESTRING M(0 0 0, 2 0 102, 4 0 104)", writer.write(Functions.segmentize(stop, 2)));
   }
 
+  @Test
+  public void segmentizeKeepsALineOfOneRepeatedPoint() throws ParseException {
+    WKTWriter writer = new WKTWriter(4);
+    // such a line came back empty, and was left out of a multi line string or a collection
+    String[][] cases = {
+      {"LINESTRING (0 0, 0 0)", "LINESTRING (0 0, 0 0)"},
+      {"LINESTRING (0 0, 0 0, 0 0)", "LINESTRING (0 0, 0 0, 0 0)"},
+      {"LINESTRING M (0 0 1, 0 0 2)", "LINESTRING M(0 0 1, 0 0 2)"},
+      {"MULTILINESTRING ((0 0, 0 0), (1 1, 5 1))", "MULTILINESTRING ((0 0, 0 0), (1 1, 3 1, 5 1))"},
+      {
+        "GEOMETRYCOLLECTION (LINESTRING (0 0, 0 0), POINT (1 1))",
+        "GEOMETRYCOLLECTION (LINESTRING (0 0, 0 0), POINT (1 1))"
+      },
+      // with the member kept, the vertex added to the other line gets its measure
+      {
+        "MULTILINESTRING M ((0 0 1, 0 0 2), (1 1 0, 5 1 8))",
+        "MULTILINESTRING M((0 0 1, 0 0 2), (1 1 0, 3 1 4, 5 1 8))"
+      },
+    };
+    for (String[] c : cases) {
+      Geometry input = Constructors.geomFromWKT(c[0], 4326);
+      Geometry actual = Functions.segmentize(input, 2);
+      assertEquals(c[0], c[1], writer.write(actual));
+      assertEquals(c[0], 4326, actual.getSRID());
+    }
+  }
+
+  @Test
+  public void segmentizeKeepsAMultiLineStringOfRingsAndLines() throws ParseException {
+    // the boundary of a polygon with a hole is a multi line string of rings
+    Geometry polygon =
+        Constructors.geomFromWKT("POLYGON ((0 0,4 0,4 4,0 4,0 0),(1 1,1 2,2 2,2 1,1 1))", 4326);
+    Geometry line = Constructors.geomFromWKT("LINESTRING (6 0,10 0)", 4326);
+    Geometry lines =
+        Functions.collectionExtract(
+            Functions.createMultiGeometry(new Geometry[] {Functions.boundary(polygon), line}));
+    assertTrue(lines.getGeometryN(0).getClass() == LineString.class);
+    assertTrue(lines.getGeometryN(1) instanceof LinearRing);
+
+    Geometry actual = Functions.segmentize(lines, 2);
+    assertEquals(
+        "MULTILINESTRING ((6 0, 8 0, 10 0), (0 0, 2 0, 4 0, 4 2, 4 4, 2 4, 0 4, 0 2, 0 0), "
+            + "(1 1, 1 2, 2 2, 2 1, 1 1))",
+        actual.toText());
+    assertEquals(4326, actual.getSRID());
+    assertEquals(3, Functions.lineMerge(actual).getNumGeometries());
+
+    // a ring whose points are all the same is kept as a line too
+    LinearRing onePoint = GEOMETRY_FACTORY.createLinearRing(coordArray(0, 0, 0, 0, 0, 0, 0, 0));
+    LineString other = GEOMETRY_FACTORY.createLineString(coordArray(1, 1, 5, 1));
+    Geometry mixed = GEOMETRY_FACTORY.createMultiLineString(new LineString[] {onePoint, other});
+    assertEquals(
+        "MULTILINESTRING ((0 0, 0 0, 0 0, 0 0), (1 1, 3 1, 5 1))",
+        Functions.segmentize(mixed, 2).toText());
+  }
+
   /**
    * Computes the intersection over union (IoU) between two geometries. 1.0 indicates a perfect
    * match, while 0.0 indicates no overlap.
